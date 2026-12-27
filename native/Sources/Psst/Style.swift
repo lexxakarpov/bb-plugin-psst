@@ -1,0 +1,212 @@
+import SwiftUI
+
+enum Ink {
+    static let text = Color.white.opacity(0.94)
+    static let soft = Color.white.opacity(0.70)
+    static let faint = Color.white.opacity(0.48)
+    static let fill = Color.white.opacity(0.08)
+    static let hover = Color.white.opacity(0.13)
+    static let line = Color.white.opacity(0.09)
+    static let project = Color(red: 0.42, green: 0.80, blue: 1.0)
+    static let model = Color(red: 0.80, green: 0.62, blue: 1.0)
+    static let thread = Color(red: 0.45, green: 0.90, blue: 0.68)
+    static let screen = Color(red: 1.0, green: 0.76, blue: 0.42)
+    static func status(_ status: ThreadStatus) -> Color {
+        switch status {
+        case .needs: Color(red: 1.0, green: 0.70, blue: 0.28)
+        case .failed: Color(red: 1.0, green: 0.42, blue: 0.42)
+        case .running: Color(red: 0.42, green: 0.70, blue: 1.0)
+        case .done: Color(red: 0.36, green: 0.86, blue: 0.56)
+        case .idle: Color.white.opacity(0.26)
+        }
+    }
+}
+
+enum Motion {
+    static let open = Animation.spring(response: 0.42, dampingFraction: 0.80)
+    /// No bounce: the island must not dip under the notch and come back.
+    static let close = Animation.spring(response: 0.40, dampingFraction: 1)
+    static let small = Animation.spring(response: 0.28, dampingFraction: 0.86)
+    /// The sidebar, out of the edge and back.
+    static let slide = Animation.spring(response: 0.34, dampingFraction: 1)
+}
+
+/// What a picker lies on: the glass of the island. It needs no shade of its own, the one of the island shows through.
+struct Card<Outline: InsettableShape>: View {
+    let shape: Outline
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
+    var body: some View {
+        ZStack {
+            // Around the card only: under the glass its own shadow would make it a grey slab.
+            shape.fill(.black).shadow(color: .black.opacity(0.36), radius: 16, y: 8)
+                .overlay { shape.fill(.black).blendMode(.destinationOut) }
+                .compositingGroup()
+            if solid { shape.fill(Color(white: 0.11)) } else { Color.clear.glassEffect(.regular, in: shape) }
+            shape.strokeBorder(.white.opacity(0.13), lineWidth: 1)
+        }
+    }
+}
+
+struct IconButton: View {
+    let symbol: String
+    let help: String
+    var active = false
+    /// Its menu is open.
+    var held = false
+    let action: () -> Void
+    @State private var hovering = false
+    /// A symbol is centred together with what sticks out of it, so the body of this one hangs a point below its neighbours.
+    private static let hanging = "square.and.pencil"
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12.5, weight: .medium))
+                .offset(y: symbol == Self.hanging ? -1 : 0)
+                .foregroundStyle(active ? Color.black : hovering || held ? Ink.text : Ink.soft)
+                .frame(width: 26, height: 26)
+                .background(active ? Color.white : hovering || held ? Ink.hover : .clear, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// The button that opens a picker. It lights up when the words themselves chose the value.
+struct Chip: View {
+    let symbol: String
+    let title: String
+    var detail: String?
+    let tint: Color
+    let heard: Bool
+    /// Shown in place of the mark for a value taken from the words.
+    var mark = "sparkles"
+    /// The model is still reading the words, so the value may change.
+    var pending = false
+    let open: Bool
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+    @State private var pop = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: heard ? mark : symbol).font(.system(size: 10.5, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).contentTransition(.interpolate)
+                if let detail { Text(detail).font(.system(size: 12)).opacity(0.62).lineLimit(1).contentTransition(.interpolate) }
+                Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).opacity(0.5).rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .foregroundStyle(heard ? tint : hovering || open ? Ink.text : Ink.soft)
+            .shimmer(pending)
+            .padding(.horizontal, 10).frame(height: 26)
+            .background(heard ? tint.opacity(0.17) : hovering || open ? Ink.hover : Ink.fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(heard ? tint.opacity(0.45) : .clear, lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .scaleEffect(pop ? 1.09 : 1)
+        .onHover { hovering = $0 }
+        .animation(Motion.small, value: heard)
+        .animation(Motion.small, value: title)
+        .animation(Motion.small, value: detail)
+        .animation(Motion.small, value: open)
+        .onChange(of: title) {
+            guard heard else { return }
+            withAnimation(.spring(response: 0.18, dampingFraction: 0.5)) { pop = true }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.6).delay(0.13)) { pop = false }
+        }
+        .help(help)
+        .accessibilityLabel("\(help): \(title)")
+    }
+}
+
+/// A light that runs over a label while its value is being worked out.
+private struct Shimmer: ViewModifier {
+    let on: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.asleep) private var asleep
+    func body(content: Content) -> some View {
+        content
+            .opacity(on ? 0.6 : 1)
+            .overlay { if on, !still, !asleep { Sweep().mask { content }.transition(.opacity) } }
+            .animation(.easeOut(duration: 0.25), value: on)
+    }
+    private struct Sweep: View {
+        @State private var run = false
+        var body: some View {
+            GeometryReader { box in
+                LinearGradient(colors: [.white.opacity(0), .white, .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: max(36, box.size.width * 0.55))
+                    .offset(x: run ? box.size.width : -max(36, box.size.width * 0.55))
+            }
+            .onAppear { withAnimation(.linear(duration: 1.15).repeatForever(autoreverses: false)) { run = true } }
+        }
+    }
+}
+extension View { func shimmer(_ on: Bool) -> some View { modifier(Shimmer(on: on)) } }
+
+/// One beside the other, and those without room in the next line.
+struct Flow: Layout {
+    var gap: CGFloat = 8
+    /// The lines end at the right.
+    var trailing = false
+
+    private func lines(_ room: CGFloat, _ views: Subviews) -> [(views: [(Int, CGSize)], size: CGSize)] {
+        views.indices.reduce(into: []) { lines, at in
+            var size = views[at].sizeThatFits(.unspecified)
+            size.width = min(size.width, room)
+            if let last = lines.last, last.size.width + gap + size.width <= room {
+                lines[lines.count - 1].views.append((at, size))
+                lines[lines.count - 1].size = CGSize(width: last.size.width + gap + size.width, height: max(last.size.height, size.height))
+            } else { lines.append(([(at, size)], size)) }
+        }
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let lines = lines(proposal.width ?? .infinity, subviews)
+        return CGSize(width: lines.map(\.size.width).max() ?? 0, height: lines.reduce(CGFloat(max(0, lines.count - 1)) * gap) { $0 + $1.size.height })
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for line in lines(bounds.width, subviews) {
+            var x = trailing ? bounds.maxX - line.size.width : bounds.minX
+            for (at, size) in line.views {
+                subviews[at].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + gap
+            }
+            y += line.size.height + gap
+        }
+    }
+}
+
+/// The island's own progress ring.
+struct Spinner: View {
+    var size: CGFloat = 13
+    var color = Color.white
+    @State private var turn = false
+    @Environment(\.asleep) private var asleep
+    var body: some View {
+        Circle().trim(from: 0, to: 0.7)
+            .stroke(AngularGradient(colors: [color.opacity(0), color], center: .center, startAngle: .zero, endAngle: .degrees(252)), style: StrokeStyle(lineWidth: size * 0.14, lineCap: .round))
+            .frame(width: size, height: size).padding(size * 0.07)
+            .rotationEffect(.degrees(turn ? 360 : 0))
+            .onAppear { if !asleep { withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) { turn = true } } }
+            .id(asleep)
+            .accessibilityLabel("Please wait")
+    }
+}
+
+/// An on/off switch in the island's own look.
+struct Switch: View {
+    let on: Bool
+    var body: some View {
+        Capsule().fill(on ? Color.white : Ink.hover).frame(width: 30, height: 18)
+            .overlay(alignment: on ? .trailing : .leading) { Circle().fill(on ? Color.black : Ink.soft).padding(2.5) }
+            .animation(Motion.small, value: on)
+    }
+}

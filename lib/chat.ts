@@ -1,0 +1,162 @@
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { letterOf, type Sender } from "./letters.ts";
+import { type ChatPart, splitMessage } from "./parts.ts";
+import { concept, foldedTurn, oneLine, type Row, type Step, summary, type System, toSteps, troubles, type Work } from "./steps.ts";
+
+/** Turns bb's timeline into the short list of bubbles the island draws. */
+export interface ChatItem {
+  id: string;
+  role: "user" | "assistant" | "work" | "error";
+  /** For work: what a group of steps is called. Empty: the steps are shown as they are. */
+  text: string;
+  /** The message itself: text, pictures and inline pages. Empty for work and errors. */
+  parts: ChatPart[];
+  steps: Step[];
+  note: string;
+  pending: boolean;
+  /** A message the user has not written. */
+  from?: Sender;
+}
+
+const MAX_TEXT = 24_000;
+const blank = { text: "", parts: [], steps: [], note: "", pending: false };
+
+/** Finished thoughts and ordinary work go into groups; questions, permissions and system notes stand alone. */
+function groupable(row: Work | System) {
+  if (row.kind === "system") return row.systemKind === "operation" && row.operationKind === "reasoning" && row.status === "completed";
+  return !["approval", "question", "workflow"].includes(row.workKind);
+}
+const alone = (row: Work | System): ChatItem => ({ ...blank, id: row.id, role: "work", steps: toSteps([row]), pending: row.status === "pending" });
+function group(rows: (Work | System)[], active: boolean): ChatItem {
+  if (rows.length === 1) return alone(rows[0]!);
+  const pending = rows.some((row) => row.status === "pending");
+  return { ...blank, id: "group:" + rows[0]!.id, role: "work", text: summary(rows, active), steps: toSteps(rows), note: troubles(rows), pending };
+}
+
+/** Work followed by a message is one group. */
+const closed = (rows: (Work | System)[]) => (rows.some((row) => row.kind === "work") ? [group(rows, false)] : rows.map(alone));
+
+/** The rest is grouped by kind, so that what happens now can be followed. */
+function open(rows: (Work | System)[], running: boolean): ChatItem[] {
+  const runs: { kind: string | null; rows: (Work | System)[] }[] = [];
+  for (const row of rows) {
+    const last = runs.at(-1);
+    const kind = row.kind === "work" ? concept(row) : null;
+    if (last && (kind === null || last.kind === null || last.kind === kind)) {
+      last.rows.push(row);
+      last.kind ??= kind;
+    } else runs.push({ kind, rows: [row] });
+  }
+  return runs.flatMap(({ kind, rows }, i) => (kind === null ? rows.map(alone) : [group(rows, running && i === runs.length - 1)]));
+}
+
+function message(row: Extract<Row, { kind: "conversation" }>): ChatItem[] {
+  const letter = letterOf(row);
+  if (letter === null) return [];
+  if (letter && "step" in letter) return [{ ...blank, id: row.id, role: "work", steps: [letter.step] }];
+  const text = (letter?.text ?? row.text).trim().slice(0, MAX_TEXT);
+  const parts: ChatPart[] = [
+    ...(row.attachments?.localImagePaths ?? []).map((path) => ({ kind: "image", source: "attachment", path, alt: "" }) as const),
+    ...(row.attachments?.imageUrls ?? []).map((path) => ({ kind: "image", source: "web", path, alt: "" }) as const),
+  ];
+  // Only an agent's pictures and pages are taken out of the text around them.
+  if (text) parts.push(...(row.role === "user" ? [{ kind: "text", text } as const] : splitMessage(text)));
+  if (letter) return [{ ...blank, id: row.id, role: "user", text, parts, from: letter.from }];
+  return parts.length ? [{ ...blank, id: row.id, role: row.role, text, parts }] : [];
+}
+
+/** `end`: whether the last steps are still going on, may be followed by more, or are over for good. */
+export function toChatItems(rows: readonly Row[], end: "running" | "idle" | "over" = "idle"): ChatItem[] {
+  const items: ChatItem[] = [];
+  const last = (rows: (Work | System)[]) => (end === "over" ? closed(rows) : open(rows, end === "running"));
+  let run: (Work | System)[] = [];
+  const flush = (how: (rows: (Work | System)[]) => ChatItem[]) => {
+    items.push(...how(run));
+    run = [];
+  };
+  const visit = (row: Row) => {
+    if (row.kind === "conversation") {
+      // A message still waiting for its turn does not end the work before it.
+      const waiting = row.role === "user" && row.turnRequest.status === "pending";
+      flush(waiting ? last : closed);
+      items.push(...message(row));
+    } else if (row.kind === "turn") {
+      flush(closed);
+      if (!row.children) return void items.push({ ...blank, id: row.id, role: "work", steps: [foldedTurn(row)], pending: row.status === "pending" });
+      row.children.forEach(visit);
+      flush(closed);
+    } else if (groupable(row)) run.push(row);
+    // The island has its own sign for thinking.
+    else if (row.kind === "work" || row.status !== "pending" || row.systemKind !== "operation" || row.operationKind !== "reasoning") {
+      flush((rows) => open(rows, false));
+      if (row.kind === "system" && (row.systemKind === "error" || row.status === "error")) {
+        items.push({ ...blank, id: row.id, role: "error", text: oneLine([row.title, row.detail].filter(Boolean).join(": "), 400) });
+      } else items.push(alone(row));
+    }
+  };
+  rows.forEach(visit);
+  flush(last);
+  return items;
+}
+
+/** Where the page before this one begins, as bb names it. The island hands it back unread. */
+export const pageBefore = z.object({ anchorSeq: z.coerce.number().int().nonnegative(), anchorId: z.string().min(1).max(4000) });
+export type PageBefore = z.infer<typeof pageBefore>;
+
+/** What a step shows when it is opened. */
+export interface StepDetail {
+  command: string;
+  output: string;
+  /** The output is a diff. */
+  diff: boolean;
+  parts: ChatPart[];
+  /** What is inside a folded turn. */
+  items: ChatItem[];
+}
+
+const place = z.object({
+  turnId: z.string().min(1).max(300),
+  from: z.string().regex(/^\d+$/),
+  to: z.string().regex(/^\d+$/),
+  item: z.string().min(1).max(600).optional(),
+});
+const MAX_OUTPUT = 20_000;
+const cut = (text: string | null | undefined) => {
+  const trimmed = (text ?? "").trimEnd();
+  return trimmed.length > MAX_OUTPUT ? `${trimmed.slice(0, MAX_OUTPUT)}\n…` : trimmed;
+};
+
+/** `more` is what the step itself was given in toSteps. */
+export async function readStep({ sdk }: Pick<BbPluginApi, "sdk">, threadId: string, more: string): Promise<StepDetail> {
+  const { turnId, from, to, item } = place.parse(Object.fromEntries(new URLSearchParams(more)));
+  const { rows } = await sdk.threads.timelineTurnSummaryDetails({
+    threadId,
+    turnId,
+    sourceSeqStart: from,
+    sourceSeqEnd: to,
+    ...(item ? { itemId: item } : { deferContent: true }),
+  });
+  const detail: StepDetail = { command: "", output: "", diff: false, parts: [], items: [] };
+  if (!item) return { ...detail, items: toChatItems(rows, "over") };
+  for (const row of rows) {
+    if (row.kind === "system" && "reasoningId" in row && row.reasoningId === item) return { ...detail, parts: [{ kind: "text", text: cut(row.detail) }] };
+    if (row.kind !== "work" || !("callId" in row) || row.callId !== item) continue;
+    switch (row.workKind) {
+      case "command":
+        return { ...detail, command: cut(row.command), output: cut(row.output) };
+      case "tool":
+        return { ...detail, output: cut(row.output) };
+      case "delegation":
+        return { ...detail, parts: [{ kind: "text", text: cut(row.output) }] };
+      case "file-change": {
+        // The step already names the file.
+        const diff = row.change.diff?.replace(/^--- .*\n\+\+\+ .*\n/, "");
+        return { ...detail, output: cut(diff ?? row.stderr ?? row.stdout), diff: diff !== undefined };
+      }
+      case "image-view":
+        return { ...detail, parts: [{ kind: "image", source: row.path.startsWith("/") ? "absolute" : "workspace", path: row.path, alt: "", seq: row.sourceSeqStart }] };
+    }
+  }
+  return detail;
+}

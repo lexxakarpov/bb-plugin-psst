@@ -1,0 +1,303 @@
+import AppKit
+import PsstCore
+import SwiftUI
+
+/// A round button with a symbol. It looks like `IconButton`, and works the same however much moves around it.
+@MainActor
+final class GlyphButton: NSView {
+    private let ground = PlainLayer(), glyph = GlyphLayer()
+    private var spinner: SpinLayer?, area: NSTrackingArea?, down = false
+    private let symbol: String, action: () -> Void
+    private(set) var hovering = false { didSet { if hovering != oldValue { paint() } } }
+    var enabled = true { didSet { if enabled != oldValue { paint(); setAccessibilityEnabled(enabled) } } }
+    var spins = false {
+        didSet {
+            guard spins != oldValue else { return }
+            spinner?.removeFromSuperlayer()
+            spinner = nil
+            if spins {
+                let next = SpinLayer(11)
+                next.position = CGPoint(x: 13, y: 13)
+                layer?.addSublayer(next)
+                spinner = next
+            }
+            paint()
+        }
+    }
+
+    init(_ symbol: String, _ help: String, action: @escaping () -> Void) {
+        (self.symbol, self.action) = (symbol, action)
+        super.init(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        ground.frame = bounds
+        ground.cornerRadius = 13
+        ground.backgroundColor = Paint.hover
+        ground.opacity = 0
+        glyph.show(symbol, 12.5, .medium)
+        glyph.position = CGPoint(x: 13, y: 13)
+        layer?.addSublayer(ground)
+        layer?.addSublayer(glyph)
+        toolTip = help
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(help)
+        paint()
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func paint() {
+        now {
+            glyph.opacity = spins ? 0 : !enabled ? 0.245 : hovering ? 0.94 : 0.70
+            ground.opacity = hovering && enabled && !spins ? down ? 1.6 : 1 : 0
+        }
+    }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard area == nil else { return }
+        let next = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(next)
+        area = next
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    /// It has been moved under the pointer, or away from it.
+    func look() { hovering = window.map { bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false && !isHiddenOrHasHiddenAncestor }
+    override func mouseDown(with event: NSEvent) { down = true; hovering = true; paint() }
+    override func mouseDragged(with event: NSEvent) { hovering = bounds.contains(convert(event.locationInWindow, from: nil)) }
+    override func mouseUp(with event: NSEvent) {
+        guard down else { return }
+        down = false
+        paint()
+        if enabled, !spins, bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override func accessibilityPerformPress() -> Bool { if enabled, !spins { action() }; return enabled }
+}
+
+/// The name of a chat or of a file, and what can be done with it. All of it that is no button is there to take it by.
+@MainActor
+final class HeadView: NSView {
+    static let height: CGFloat = 30
+    private let model: IslandModel, geometry: Geometry, id: String
+    private var back: GlyphButton!, fork: GlyphButton!, archive: GlyphButton!, close: GlyphButton!
+    private let buttons = NSView()
+    private let name = LabelLayer(), project = LabelLayer(), runs = LabelLayer(), effort = LabelLayer(), icon = GlyphLayer()
+    private let dot: NSHostingView<AnyView>
+    private var field: NSHostingView<AnyView>?
+    private var area: NSTrackingArea?
+    private var hovering = false { didSet { if hovering != oldValue { paint(0.12) } } }
+
+    /// What it shows.
+    struct Face: Equatable {
+        var thread = "", title = "", project = "", model = "", effort = ""
+        var status = ThreadStatus.idle, background = false, unread = false, forking = false, canFork = true
+        /// The new name so far, while it is being changed.
+        var typed: String?
+        /// It is the one that is written to; there are others; it is the first of them; there is another place for it.
+        var front = true, several = false, first = true, movable = false
+        /// `back`: it was opened from another file.
+        struct File: Equatable { let path: String, icon: String, here: Bool, back: Bool }
+        /// It is a file. Its folder stands in the place of the project.
+        var file: File?
+    }
+    private var face = Face()
+
+    init(_ id: String, model: IslandModel, geometry: Geometry) {
+        (self.id, self.model, self.geometry) = (id, model, geometry)
+        dot = NSHostingView(rootView: AnyView(EmptyView()))
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        let isFile = Tiles.owner(of: id) != nil
+        back = GlyphButton("chevron.left", isFile ? "Back to the file before (Esc)" : "Back (Esc). ⌥↓ and ⌥↑ go through the active threads") { [weak self] in
+            guard let self else { return }
+            if isFile { self.model.leaveFile(of: face.thread) } else { self.model.openComposer() }
+        }
+        fork = GlyphButton("plus.bubble", "Side chat (⌘S). It knows this thread and says nothing in it") { [weak self] in if let self { self.model.sideChat(of: face.thread) } }
+        archive = GlyphButton("archivebox", "Archive") { [weak self] in if let self { self.model.archive(face.thread) } }
+        close = GlyphButton("xmark", "Close (⌘W)") { [weak self] in if let self { self.model.close(tile) } }
+        for label in [name, project, runs, effort, icon] { layer?.addSublayer(label) }
+        icon.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        icon.opacity = 0.70
+        dot.isHidden = isFile
+        fork.isHidden = isFile
+        archive.isHidden = isFile
+        dot.sizingOptions = []
+        dot.safeAreaRegions = []
+        dot.frame.size = CGSize(width: 33, height: 33)
+        addSubview(back)
+        addSubview(dot)
+        buttons.wantsLayer = true
+        [fork, archive, close].forEach { buttons.addSubview($0!) }
+        addSubview(buttons)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func show(_ next: Face) {
+        guard next != face || name.text == nil else { return }
+        let old = face, first = name.text == nil
+        face = next
+        now {
+            // Out of sight while the name is being changed, it still says how much room the new one takes.
+            name.write(Paint.words(next.typed.map { $0.isEmpty ? NameField.empty : $0 } ?? next.title, .systemFont(ofSize: 13, weight: .semibold), Paint.white(1)))
+            project.write(Paint.words(next.project, .systemFont(ofSize: 12), Paint.faint))
+            runs.write(Paint.words(next.model, .systemFont(ofSize: 12), Paint.soft))
+            effort.write(Paint.words(next.effort, .systemFont(ofSize: 12), Paint.faint))
+            back.isHidden = !goesBack
+            close.isHidden = !next.several && next.file == nil
+            if let file = next.file { icon.show(file.icon, 12.5) }
+            toolTip = next.file?.path
+            (fork.spins, fork.enabled) = (next.forking, next.canFork)
+            place()
+        }
+        if next.file == nil, first || old.thread != next.thread || old.status != next.status || old.background != next.background || old.unread != next.unread {
+            let thread = next.thread
+            let hold = HoldDot(status: next.status, background: next.background, next: next.unread ? .done : nil, help: "Hold to mark unread (⌘U)") { [weak self] in self?.model.setAside(thread) }
+            dot.rootView = AnyView(Sleeper { hold }.frame(width: 33, height: 33).environment(model).environment(geometry).environment(\.colorScheme, .dark))
+        }
+        if next.typed != nil, field == nil {
+            let next = NSHostingView(rootView: AnyView(NameField(bold: true).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).environment(model).environment(geometry).environment(\.colorScheme, .dark).tint(.white)))
+            next.sizingOptions = []
+            next.safeAreaRegions = []
+            addSubview(next)
+            field = next
+            now { place() }
+        } else if next.typed == nil, let old = field { old.removeFromSuperview(); field = nil }
+        name.isHidden = next.typed != nil
+        setAccessibilityLabel(next.title)
+        paint(first ? 0 : 0.15)
+    }
+
+    override func layout() { super.layout(); now { place() } }
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        now { place() }
+    }
+    private var goesBack: Bool { face.file?.back ?? face.first }
+    /// Its place in the window. While the next chat is being read, that is still named after the last one.
+    private var tile: String { face.file == nil ? face.thread : id }
+    private var wide: Bool { bounds.width > 430 }
+    /// With many chats, only the one that is meant shows its buttons. Where there is room, nothing moves for them.
+    private var armed: Bool { !face.several || hovering || face.front }
+    private var roomy: Bool { bounds.width > 300 }
+    private func place() {
+        let middle: CGFloat = 17, count: CGFloat = face.file != nil ? 1 : face.several ? 3 : 2, right = bounds.width - 10
+        var left: CGFloat = goesBack ? 10 : 18
+        if goesBack { back.setFrameOrigin(CGPoint(x: left, y: middle - 13)); left += 34 }
+        dot.setFrameOrigin(CGPoint(x: left + 3.5 - 16.5, y: middle - 16.5))
+        icon.position = CGPoint(x: left + 5, y: middle)
+        left += face.file == nil ? 15 : 19
+        buttons.frame = CGRect(x: right - 26 * count, y: middle - 13, width: 26 * count, height: 26)
+        for (at, button) in [fork!, archive!, close!].suffix(Int(max(count, face.file == nil ? 3 : 1))).enumerated() { button.setFrameOrigin(CGPoint(x: CGFloat(at) * 26, y: 0)) }
+        var end = roomy || armed ? buttons.frame.minX - 8 : right
+        [project, runs, effort].forEach { $0.isHidden = !wide }
+        if wide, !face.model.isEmpty {
+            if !face.effort.isEmpty { end -= effort.width; effort.place(CGPoint(x: end, y: middle - 7.5)); end -= 5 }
+            end -= runs.width
+            runs.place(CGPoint(x: end, y: middle - 7.5))
+            end -= 8
+        }
+        let room = max(0, end - left)
+        name.place(CGPoint(x: left, y: middle - 8), room: room)
+        // Its caret stands up to 6 points behind it, and is to keep away from what comes next.
+        field?.frame = CGRect(x: left, y: middle - 13, width: max(0, room - 6), height: 26)
+        // It gives way to the name, also while that is being typed, and goes before only a letter or two are left of it.
+        let rest = max(0, room - name.width - 8)
+        project.place(CGPoint(x: left + min(room, name.width) + 8, y: middle - 7.5), room: rest)
+        project.fade(to: rest >= min(project.width, 36) ? 1 : 0, face.typed == nil ? 0 : 0.12)
+    }
+    private func paint(_ time: Double) {
+        buttons.layer?.fade(to: armed ? 1 : 0, time)
+        name.fade(to: face.front ? 0.94 : 0.70, time)
+        if !roomy { now { place() } }
+    }
+
+    // MARK: The pointer
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard area == nil else { return }
+        let next = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(next)
+        area = next
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    func look() {
+        hovering = window.map { bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
+        [back, fork, archive, close].forEach { $0?.look() }
+    }
+    /// Buttons that are out of sight are not there to be hit.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit.isDescendant(of: buttons) && face.several && !face.front && !hovering ? self : hit
+    }
+
+    private enum Grip { case none, down(CGPoint, onName: Bool), held, carrying }
+    private var grip = Grip.none, holding: Task<Void, Never>?
+    private var onName: CGRect { CGRect(x: name.frame.minX - 4, y: 0, width: name.frame.width + 8, height: bounds.height) }
+
+    override func mouseDown(with event: NSEvent) {
+        // A file is not renamed here.
+        let point = convert(event.locationInWindow, from: nil), on = face.file == nil && onName.contains(point)
+        grip = .down(event.locationInWindow, onName: on)
+        guard on else { return }
+        holding = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            guard let self, case .down = grip else { return }
+            grip = .held
+            model.rename(face.thread)
+        }
+    }
+    override func mouseDragged(with event: NSEvent) {
+        let place = event.locationInWindow
+        if case .down(let start, _) = grip, hypot(place.x - start.x, place.y - start.y) > 5 {
+            holding?.cancel()
+            grip = face.movable ? .carrying : .held
+        }
+        if case .carrying = grip { model.carry(tile, .to(inWindow(place)), on: geometry.board()) }
+    }
+    override func mouseUp(with event: NSEvent) {
+        holding?.cancel()
+        defer { grip = .none }
+        switch grip {
+        case .carrying: model.carry(tile, .drop, on: geometry.board())
+        // The click that brings a chat to the front is no click on its name yet.
+        case .down(_, onName: true) where !face.several || face.front && Voice.now - model.turned > 0.6: model.rename(face.thread)
+        default: break
+        }
+    }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let file = face.file else { return nil }
+        let menu = NSMenu(), url = URL(filePath: file.path)
+        if file.here {
+            if let app = NSWorkspace.shared.urlForApplication(toOpen: url) {
+                menu.addItem(withTitle: "Open in \(app.deletingPathExtension().lastPathComponent)", action: #selector(openFile), keyEquivalent: "")
+            }
+            menu.addItem(withTitle: "Show in Finder", action: #selector(showFile), keyEquivalent: "")
+        }
+        menu.addItem(withTitle: "Copy Path", action: #selector(copyPath), keyEquivalent: "")
+        for item in menu.items { (item.target, item.representedObject) = (self, url) }
+        return menu
+    }
+    @objc private func openFile(_ item: NSMenuItem) { if let url = item.representedObject as? URL { NSWorkspace.shared.open(url) } }
+    @objc private func showFile(_ item: NSMenuItem) { if let url = item.representedObject as? URL { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+    @objc private func copyPath(_ item: NSMenuItem) {
+        guard let url = item.representedObject as? URL else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.path(percentEncoded: false), forType: .string)
+    }
+    private func inWindow(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: (window?.contentView?.bounds.height ?? 0) - point.y) }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil, case .carrying = grip { model.carry(tile, .cancel, on: .zero); grip = .none }
+    }
+}

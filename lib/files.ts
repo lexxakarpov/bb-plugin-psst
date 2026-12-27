@@ -1,0 +1,191 @@
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Nodes } from "mdast";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { posix } from "node:path";
+import { z } from "zod";
+import { root } from "./media.ts";
+import { type ChatPart, splitMessage } from "./parts.ts";
+
+/** More than this nobody reads in a notch, and laying it out would hold the window up. */
+const MAX_CHARS = 300_000;
+
+export const fileQuery = z.strictObject({
+  threadId: z.string().trim().min(1).max(200),
+  /** As it is written in a message, or a path. */
+  link: z.string().min(1).max(4000),
+  /** The file it is written in, if that is no message. */
+  from: z.string().startsWith("/").max(4000).optional(),
+  /** The `mark` of what the island shows already. */
+  known: z.string().max(100).optional(),
+});
+type FileQuery = z.infer<typeof fileQuery>;
+
+/** A file that a message or another file links to. */
+export interface LinkedFile {
+  path: string;
+  name: string;
+  /** The folder it is in, as short as it can be said. */
+  place: string;
+  /** Another one when the file has changed. */
+  mark: string;
+  /** What is in it. Null: nothing new, or it is not for the island. */
+  parts: ChatPart[] | null;
+  /** Neither text nor a picture: something on this Mac has to open it. */
+  outside: boolean;
+  /** It is on this Mac. */
+  here: boolean;
+  /** Where in the file the link leads: a line of code, or a heading or other words that stand there. */
+  at: { line: number } | { heading: string } | { text: string } | null;
+}
+
+const decoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
+/** `src/a.ts:12`, `src/a.ts#L12` and `plan.md#second-step`, also as `file://`. */
+export function readLink(link: string) {
+  const [, whole = "", mark = ""] = /^([^#]*)(?:#(.*))?$/s.exec(link.replace(/^file:\/\/(localhost)?(?=\/)/i, ""))!;
+  const [, path = whole, row] = /^(.+?):(\d+)(?:[-:]\d+)*$/s.exec(whole) ?? [];
+  const line = row ?? /^L(\d+)/.exec(mark)?.[1];
+  return { path: decoded(path), line: line ? Number(line) : null, heading: line || !mark ? null : decoded(mark) };
+}
+
+/** Where a path may lead. In a document it counts from there, or, as many write it, from the folder of the project. */
+export function placesOf(path: string, folder: string | null, from?: string): string[] {
+  if (!path) return from ? [from] : [];
+  if (path.startsWith("~/")) return [posix.join(homedir(), path.slice(2))];
+  const places = path.startsWith("/") ? [path] : from ? [posix.resolve(posix.dirname(from), path)] : [];
+  if (folder) places.push(posix.join(folder, path));
+  return [...new Set(places)];
+}
+
+const textOf = (node: Nodes): string => ("value" in node ? node.value : "children" in node ? node.children.map(textOf).join("") : "");
+/** What bb and GitHub call a heading in a link. */
+const slug = (text: string) => text.trim().toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, "").replace(/\s/g, "-");
+
+/** The words of a heading, or of a line, as they are seen: without marks, and from a table only the longest cell. */
+function wordsAt(text: string, line: number | null, heading: string | null): LinkedFile["at"] {
+  if (heading !== null) {
+    const wanted = slug(heading);
+    let found: string | null = null;
+    const visit = (node: Nodes) => {
+      if (found !== null) return;
+      if (node.type === "heading" && slug(textOf(node)) === wanted) found = textOf(node);
+      else if ("children" in node) node.children.forEach(visit);
+    };
+    visit(fromMarkdown(text));
+    return found === null ? null : { heading: found };
+  }
+  if (line === null) return null;
+  const row = text.split("\n").slice(line - 1).find((row) => /[\p{L}\p{N}]/u.test(row));
+  if (!row) return null;
+  const cells = textOf(fromMarkdown(row.trim())).split("|").map((cell) => cell.replace(/^\s*\[[ xX]\]\s/, "").trim());
+  const words = cells.reduce((longest, cell) => (cell.length > longest.length ? cell : longest)).slice(0, 60);
+  return words ? { text: words } : null;
+}
+
+/** HTML in a document is there for its looks, which it has only in a browser. Its words and pictures stay. */
+function withoutTags(text: string): string {
+  if (!/<[a-z!/]/i.test(text)) return text;
+  let result = "";
+  let from = 0;
+  const visit = (node: Nodes) => {
+    if (node.type === "html") {
+      const [start, end] = [node.position!.start.offset!, node.position!.end.offset!];
+      result += text.slice(from, start);
+      // A row of a table has to stay one line.
+      const inTable = /^\s*\|/.test(text.slice(text.lastIndexOf("\n", start - 1) + 1, start));
+      result += node.value.replace(/<!--[\s\S]*?-->|<\/?([a-z][\w-]*)[^>]*>/gi, (tag, name?: string) => {
+        if (/^br$/i.test(name ?? "")) return inTable ? " " : "  \n";
+        if (!/^img$/i.test(name ?? "")) return "";
+        const value = (key: string) => new RegExp(`\\b${key}\\s*=\\s*["']([^"']*)["']`, "i").exec(tag)?.[1] ?? "";
+        return value("src") && `![${value("alt")}](<${value("src")}>)`;
+      });
+      from = end;
+    } else if ("children" in node) node.children.forEach(visit);
+  };
+  visit(fromMarkdown(text));
+  return result + text.slice(from);
+}
+
+const fenced = (text: string, language = "") => {
+  const fence = "`".repeat(Math.max(2, ...[...text.matchAll(/`+/g)].map(([ticks]) => ticks.length)) + 1);
+  return `${fence}${language}\n${text}\n${fence}`;
+};
+
+/** A Markdown document as the parts of a message. */
+export function documentParts(text: string, path: string): ChatPart[] {
+  // What stands above the document proper would be read as a line and a heading.
+  const [front = "", about = ""] = /^---\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/.exec(text) ?? [];
+  const body = withoutTags(text.slice(front.length));
+  const parts = splitMessage(about.trim() ? `${fenced(about, "yaml")}\n\n${body}` : body);
+  // In a document pictures count from its own folder.
+  return parts.map((part) =>
+    part.kind === "image" && part.source === "workspace" ? { ...part, source: "absolute", path: posix.resolve(posix.dirname(path), part.path) } : part,
+  );
+}
+
+/** Where it is, for a person: from the folder of the project on, or from the home folder. */
+function placeOf(path: string, folder: string | null): string {
+  const place = posix.dirname(path);
+  if (folder && (place === folder || place.startsWith(folder + "/"))) return posix.join(posix.basename(folder), posix.relative(folder, place));
+  return place === homedir() || place.startsWith(homedir() + "/") ? "~" + place.slice(homedir().length) : place;
+}
+
+const status = (error: unknown) => (error as { status?: number } | null)?.status;
+
+export async function readFile(bb: BbPluginApi, { threadId, link, from, known }: FileQuery): Promise<LinkedFile> {
+  const target = readLink(link);
+  const [folder, { primaryHostId }] = await Promise.all([root(bb, threadId, "workspace").catch(() => null), bb.sdk.system.config()]);
+  const hostId = folder?.hostId ?? primaryHostId ?? undefined;
+  const here = hostId === primaryHostId;
+  const folderPath = folder?.rootPath ?? null;
+  // A name may also look like a place in a file.
+  const paths = [...placesOf(target.path, folderPath, from), ...(from && !target.path ? [] : placesOf(decoded(link), folderPath, from))];
+  for (const path of new Set(paths)) {
+    const about = { path, name: posix.basename(path), place: placeOf(path, folderPath), here };
+    const elsewhere = (): LinkedFile => {
+      if (!here) throw new Error(`“${about.name}” is on another machine. Only text and pictures can be shown from there.`);
+      return { ...about, mark: "", parts: null, outside: true, at: null };
+    };
+    const file = await bb.sdk.files.read({ path, hostId }).catch(async (error) => {
+      // Also if something on the way there is no folder.
+      if (status(error) === 404 || /\bENOTDIR\b/.test(String(error))) return null;
+      // A folder, or more than bb reads.
+      if (status(error) === 413 || (here && (await stat(path).catch(() => null))?.isDirectory())) return elsewhere();
+      throw error;
+    });
+    if (!file) continue;
+    if ("outside" in file) return file;
+
+    const shown = (parts: () => ChatPart[], at: LinkedFile["at"] = null): LinkedFile => ({
+      ...about,
+      mark: file.sha256,
+      parts: file.sha256 === known ? null : parts(),
+      outside: false,
+      at,
+    });
+    if (file.mimeType?.startsWith("image/")) return shown(() => [{ kind: "image", source: "absolute", path, alt: "", mark: file.sha256 }]);
+    // For bb text is what reads as UTF-8, and other files may do that too.
+    const isText = file.contentEncoding === "utf8" && !file.content.includes("\0") && file.mimeType !== "application/pdf";
+    // Pages are for the browser.
+    if (!isText || (here && /\.x?html?$/i.test(path))) return elsewhere();
+
+    const whole = file.content.replace(/\r\n?/g, "\n");
+    const text = whole.length > MAX_CHARS ? whole.slice(0, whole.lastIndexOf("\n", MAX_CHARS) + 1 || MAX_CHARS) : whole;
+    const rest: ChatPart[] = text.length < whole.length ? [{ kind: "text", text: `*The file goes on: this is the first ${Math.round((text.length / whole.length) * 100)} % of it.*` }] : [];
+    if (/\.(md|markdown|mdx)$/i.test(path)) {
+      return shown(() => [...documentParts(text, path), ...rest], wordsAt(text, target.line, target.heading));
+    }
+    // The empty lines it begins with are not shown.
+    const skipped = /^\n*/.exec(text)![0].length;
+    return shown(() => (text.trim() ? [{ kind: "text", text: fenced(text.slice(skipped).trimEnd()) }, ...rest] : []), target.line === null ? null : { line: Math.max(1, target.line - skipped) });
+  }
+  throw new Error(`There is no file ${target.path || decoded(link)}`);
+}

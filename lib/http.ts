@@ -1,0 +1,288 @@
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { pageBefore, readStep } from "./chat.ts";
+import { explain, stopAgent } from "./errors.ts";
+import { fileQuery, readFile } from "./files.ts";
+import { respondToInteraction } from "./interactions.ts";
+import { createProject, projectName } from "./projects.ts";
+import { mediaQuery, readImage, readPage, saveImage } from "./media.ts";
+import { nextThread } from "./next.ts";
+import type { Usage } from "./limits.ts";
+import type { Router } from "./router.ts";
+import type { Revisions } from "./revisions.ts";
+import { type PsstSettings, settingsPatch } from "./settings.ts";
+import { standsAlone, type State } from "./state.ts";
+import type { Tour } from "./tour.ts";
+import type { Speech } from "./voice.ts";
+
+const id = z.string().trim().min(1).max(256);
+const target = z.strictObject({ threadId: id });
+/** A message: words, pictures already uploaded through /attach, or both. */
+const message = { text: z.string().trim().max(64_000), images: z.array(z.string().min(1).max(2000)).max(20).default([]) };
+const notEmpty = (body: { text: string; images: string[] }) => body.text !== "" || body.images.length > 0;
+const heard = z.string().trim().min(1).max(8000);
+const createBody = z
+  .strictObject({
+    ...message,
+    projectId: id,
+    providerId: id.optional(),
+    model: id.optional(),
+    reasoningLevel: id.optional(),
+  })
+  .refine((body) => !body.model === !body.providerId, "model and providerId go together")
+  .refine(notEmpty, "text or images required");
+export type CreateRequest = z.infer<typeof createBody>;
+
+type Handler = Parameters<BbPluginApi["http"]["route"]>[2];
+type Asked = Parameters<Handler>[0];
+/**
+ * Only the app on this Mac gets in: not through a proxy, not from another machine, and with the token where no log writes
+ * it down. For an app on another Mac the plugin itself asks here, and says so (macs.ts).
+ */
+function fromHere({ req }: Asked) {
+  const { hostname, searchParams } = new URL(req.url);
+  if (hostname !== "127.0.0.1" || searchParams.has("token")) return false;
+  return !!req.header("x-bb-plugin-token") && !["forwarded", "x-forwarded-for"].some((name) => req.header(name));
+}
+interface Services {
+  state: State;
+  tour: Tour;
+  revisions: Revisions;
+  router: Router;
+  speech: Speech;
+  usage: Usage;
+  settings: () => PsstSettings;
+  save: (change: z.infer<typeof settingsPatch>) => Promise<unknown>;
+  seen: () => void;
+}
+
+const input = (state: State, { text, images }: { text: string; images: string[] }) => [
+  ...(text ? [{ type: "text" as const, text, mentions: state.tags(text) }] : []),
+  ...images.map((path) => ({ type: "localImage" as const, path })),
+];
+
+export async function createThread(bb: BbPluginApi, state: State, body: CreateRequest) {
+  const project = state.projects.find((candidate) => candidate.id === body.projectId);
+  if (!project) throw new Error("bb does not have this project.");
+  if (!project.personal && !project.hostId) throw new Error("This project has no folder in bb.");
+  const thread = await bb.sdk.threads.spawn({
+    projectId: project.id,
+    // Always the folder of the project itself.
+    environment: project.personal
+      ? { type: "host", workspace: { type: "personal" } }
+      : { type: "host", hostId: project.hostId!, workspace: { type: "unmanaged", path: null } },
+    input: input(state, body),
+    ...(body.model && body.providerId ? { providerId: body.providerId, model: body.model } : {}),
+    ...(body.reasoningLevel ? { reasoningLevel: body.reasoningLevel } : {}),
+  });
+  state.schedule(0);
+  return { threadId: thread.id };
+}
+
+export function registerHttp(bb: BbPluginApi, services: Services) {
+  const { state, revisions } = services;
+  const why = (error: unknown, fallback: string) => explain(error, fallback, (id) => state.threads.find((thread) => thread.id === id)?.title);
+
+  // The helper is the only client: loopback, no proxy headers, token in a header and never in the URL.
+  const route = (method: string, path: string, handler: Handler) =>
+    bb.http.route(
+      method,
+      path,
+      (c) => {
+        if (!fromHere(c)) return c.json({ error: "Only Psst itself can ask here" }, 403);
+        services.seen();
+        return handler(c);
+      },
+      { auth: "token" },
+    );
+
+  const post = <T>(name: string, schema: z.ZodType<T>, run: (body: T) => Promise<unknown>) =>
+    route("POST", "/" + name, async (c) => {
+      const body = schema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "Invalid request: " + name }, 400);
+      try {
+        return c.json((await run(body.data)) ?? { ok: true });
+      } catch (error) {
+        bb.log.warn(`${name} failed: ${error instanceof Error ? error.message : String(error)}`);
+        return c.json({ error: why(error, "bb could not do this") }, 409);
+      }
+    });
+
+  route("GET", "/state", (c) =>
+    c.json(state.snapshot(revisions.revision, services.settings(), services.speech.service, services.usage.limits)),
+  );
+  route("GET", "/events", (c) => revisions.stream(c.req.raw.signal));
+  route("GET", "/chat", async (c) => {
+    const threadId = id.safeParse(c.req.query("id"));
+    if (!threadId.success) return c.json({ error: "id required" }, 400);
+    try {
+      return c.json(await state.chat(threadId.data));
+    } catch (error) {
+      return c.json({ error: why(error, "The chat is unavailable") }, 409);
+    }
+  });
+
+  // What came before the messages the island has.
+  route("GET", "/history", async (c) => {
+    const [threadId, before] = [id.safeParse(c.req.query("id")), pageBefore.safeParse(c.req.query())];
+    if (!threadId.success || !before.success) return c.json({ error: "Invalid request: history" }, 400);
+    try {
+      return c.json(await state.history(threadId.data, before.data));
+    } catch (error) {
+      return c.json({ error: why(error, "The history is unavailable") }, 409);
+    }
+  });
+
+  route("GET", "/step", async (c) => {
+    const [threadId, more] = [id.safeParse(c.req.query("threadId")), z.string().min(1).max(2000).safeParse(c.req.query("more"))];
+    if (!threadId.success || !more.success) return c.json({ error: "Invalid request: step" }, 400);
+    try {
+      const step = await readStep(bb, threadId.data, more.data);
+      await state.nameThreads([step, ...step.items]);
+      return c.json(step);
+    } catch (error) {
+      return c.json({ error: why(error, "The step is unavailable") }, 409);
+    }
+  });
+
+  const media = (path: string, answer: (query: z.infer<typeof mediaQuery>, c: Parameters<Handler>[0]) => Promise<Response>) =>
+    route("GET", path, async (c) => {
+      const query = mediaQuery.safeParse(c.req.query());
+      if (!query.success) return c.json({ error: "Invalid request" }, 400);
+      try {
+        return await answer(query.data, c);
+      } catch (error) {
+        return c.json({ error: why(error, "The file is unavailable") }, 404);
+      }
+    });
+  media("/image", async (query) => {
+    const { bytes, mimeType } = await readImage(bb, query);
+    return new Response(new Uint8Array(bytes), { headers: { "content-type": mimeType } });
+  });
+  media("/page", async (query, c) => c.json(await readPage(bb, query)));
+
+  // What a link leads to that is no web page.
+  route("GET", "/file", async (c) => {
+    const query = fileQuery.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid request: file" }, 400);
+    try {
+      return c.json(await readFile(bb, query.data));
+    } catch (error) {
+      return c.json({ error: why(error, "The file is unavailable") }, 404);
+    }
+  });
+
+  const upload = z.strictObject({ projectId: id, name: z.string().trim().min(1).max(120).regex(/^[^/\\]+$/) });
+  route("POST", "/attach", async (c) => {
+    const query = upload.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid request: attach" }, 400);
+    try {
+      const { projectId, name } = query.data;
+      return c.json(await saveImage(bb, projectId, name, c.req.header("content-type") ?? "", new Uint8Array(await c.req.arrayBuffer())));
+    } catch (error) {
+      return c.json({ error: why(error, "Could not attach the picture") }, 409);
+    }
+  });
+
+  // AAC at 32 kbit/s. The helper splits a long dictation well before this.
+  const SECOND = 4_000;
+  const LONGEST = 300;
+  route("POST", "/transcribe", async (c) => {
+    const type = c.req.header("content-type");
+    const sound = type === "audio/mp4" ? await c.req.arrayBuffer() : null;
+    if (!sound?.byteLength || sound.byteLength > SECOND * LONGEST) return c.json({ error: "Invalid request: transcribe" }, 400);
+    try {
+      return c.json({ text: await services.speech.transcribe(sound, sound.byteLength / SECOND, c.req.raw.signal) });
+    } catch (error) {
+      return c.json({ error: why(error, "The speech could not be read") }, 409);
+    }
+  });
+
+  const threads = () => bb.sdk.threads;
+  post("warm", z.strictObject({}), async () => {
+    void services.router.warm();
+    // The voice service may have been switched in bb since the window was last open.
+    const before = services.speech.service;
+    if ((await services.speech.refresh()) !== before) revisions.bump();
+  });
+  const inside = z.strictObject({ providerId: id, model: id, effort: id.nullable() });
+  post("route", z.strictObject({ text: heard, inside: inside.optional() }), ({ text, inside }) => services.router.route(text, inside));
+  post(
+    "find",
+    z.strictObject({
+      text: heard,
+      threadWords: heard.nullable(),
+      projectId: id.nullable(),
+      shown: z.array(id).max(20).default([]),
+    }),
+    ({ text, shown, ...wanted }) => services.router.find(text, wanted, shown),
+  );
+  post("project", z.strictObject({ name: projectName }), async ({ name }) => {
+    const created = await createProject(bb, name);
+    await state.reload();
+    // The model has to learn the new name before it is said.
+    void services.router.warm();
+    return created;
+  });
+  post("create", createBody, (body) => createThread(bb, state, body));
+  post("send", z.strictObject({ threadId: id, ...message }).refine(notEmpty), async ({ threadId, ...body }) => {
+    await threads().send({ threadId, mode: "auto", input: input(state, body) });
+    await state.nameSide(threadId, body.text).catch(() => {});
+  });
+  post("side", target, async ({ threadId }) => await state.openSide(threadId));
+  // Closed in the window. It goes only if it was never used.
+  post("drop", target, async ({ threadId }) => await state.dropSide(threadId));
+  // From the next turn on. The provider of a thread cannot change.
+  post("switch", z.strictObject({ threadId: id, model: id, reasoningLevel: id.optional() }), async (change) => {
+    await threads().update(change);
+  });
+  // Null: no other thread is active.
+  post("next", nextThread.input, async ({ from, by }) => ({ threadId: services.tour.step(state.threads.filter(standsAlone), from, by) }));
+  // Read ahead by the island, so that a step only has to show them.
+  post("around", target, async ({ threadId }) => ({ threadIds: services.tour.around(state.threads.filter(standsAlone), threadId) }));
+  post("open", z.strictObject({ threadId: id, path: z.string().startsWith("/").max(4000).optional() }), async ({ threadId, path }) => {
+    await threads().open({ threadId, file: path === undefined ? null : { source: "host", path, lineNumber: null } });
+  });
+  post("stop", target, async ({ threadId }) => {
+    await stopAgent(bb.sdk, threadId);
+  });
+  // Only this one task. The agent and whatever else goes on in the thread stay as they are.
+  post("halt", z.strictObject({ threadId: id, itemId: id }), async (task) => {
+    await threads().experimental_backgroundTasks.stop(task);
+    state.schedule();
+  });
+  post("read", target, async ({ threadId }) => {
+    await threads().markRead({ threadId });
+    state.schedule();
+  });
+  // bb tells nobody about these two.
+  post("unread", target, async ({ threadId }) => {
+    await threads().markUnread({ threadId });
+    state.schedule(0);
+  });
+  // The threads below it go along. bb names them all, so that all of them can come back.
+  post("archive", target, async ({ threadId }) => {
+    const { archivedThreadIds } = await threads().archive({ threadId });
+    state.schedule(0);
+    return { threadIds: archivedThreadIds };
+  });
+  post("unarchive", z.strictObject({ threadIds: z.array(id).min(1) }), async ({ threadIds }) => {
+    for (const threadId of threadIds.reverse()) await threads().unarchive({ threadId });
+    state.schedule(0);
+  });
+  post("rename", z.strictObject({ threadId: id, title: z.string().trim().min(1).max(1000) }), async (change) => {
+    await threads().update(change);
+    state.schedule(0);
+  });
+  post(
+    "respond",
+    z.strictObject({ threadId: id, interactionId: id, payload: z.json() }),
+    async ({ threadId, interactionId, payload }) => {
+      await respondToInteraction(bb, threadId, interactionId, payload);
+      state.schedule();
+    },
+  );
+  post("settings", settingsPatch, async (change) => {
+    await services.save(change);
+  });
+}

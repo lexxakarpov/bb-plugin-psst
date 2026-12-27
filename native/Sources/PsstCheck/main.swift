@@ -1,0 +1,216 @@
+import Foundation
+import PsstCore
+
+// Checks for the pure logic. Command Line Tools ship no XCTest, so this is a plain program.
+var failures = 0
+func expect<T: Equatable>(_ got: T, _ want: T, _ what: String) {
+    if got == want { return }
+    failures += 1
+    print("FAIL \(what)\n     got  \(got)\n     want \(want)")
+}
+
+/// Speaks or keeps silent for so many tenths of a second.
+func hear(_ recording: inout Recording, _ tenths: Int, _ loudness: Loudness = .voice, loud: Int16 = 0) {
+    let sound = [Int16](repeating: loud, count: Recording.rate / 10).withUnsafeBytes { Data($0) }
+    for _ in 0..<tenths { recording.hear(sound, loudness) }
+}
+func seconds(_ request: Recording.Request?) -> Double? { request.map { Double($0.sound.count) / Double(Recording.second) } }
+
+var spoken = Recording()
+expect(spoken.settled, true, "nothing said")
+hear(&spoken, 3)
+expect(seconds(spoken.next()), nil, "too short to be read")
+hear(&spoken, 3)
+let first = spoken.next()!
+expect(seconds(first), 0.6, "the sound so far")
+hear(&spoken, 3)
+expect(seconds(spoken.next()), nil, "not so often")
+spoken.answer(first, "build")
+expect([spoken.text, "\(spoken.settled)"], ["build", "false"], "the first words")
+let second = spoken.next()!
+expect(seconds(second), 0.9, "all of it again")
+hear(&spoken, 2)
+hear(&spoken, 4, .silence)
+let last = spoken.next()!
+expect(seconds(last), 1.5, "a pause does not wait for the answer before")
+spoken.answer(last, "Build the page.")
+spoken.answer(second, "build the pa")
+expect([spoken.text, "\(spoken.settled)"], ["Build the page.", "true"], "a late answer changes nothing")
+hear(&spoken, 10, .silence)
+expect(seconds(spoken.next()), nil, "silence is not read")
+
+var stuck = Recording()
+var asked: [Double] = []
+for _ in 0..<60 { hear(&stuck, 1); if let request = stuck.next() { asked.append(seconds(request)!) } }
+expect(asked, [0.5, 0.9, 1.3], "a slow answer does not stop the words, and questions do not pile up")
+
+var failing = Recording()
+hear(&failing, 10)
+failing.finish()
+let lost = failing.next()!
+expect(seconds(failing.next()), nil, "the end is read once")
+failing.answer(lost, nil)
+expect(failing.settled, false, "a failure loses nothing")
+failing.answer(failing.next()!, "there")
+expect([failing.text, "\(failing.settled)"], ["there", "true"], "the second try")
+
+var long = Recording()
+hear(&long, 210)
+hear(&long, 4, .silence)
+long.answer(long.next()!, "Beginning.")
+hear(&long, 3, .silence)
+hear(&long, 10)
+let rest = long.next()!
+expect(seconds(rest), 1.1, "a new part after a long one, with the silence before it")
+long.answer(rest, "End.")
+expect(long.text, "Beginning. End.", "both parts")
+
+var quiet = Recording()
+hear(&quiet, 40, .silence)
+expect(seconds(quiet.next()), nil, "an empty room")
+hear(&quiet, 6, .stir)
+expect(seconds(quiet.next()), nil, "something stirs")
+hear(&quiet, 1, .stir)
+let guess = quiet.next()!
+expect([seconds(guess), guess.guess ? 1 : 0], [2.5, 1], "maybe a soft voice, with some of the silence before it")
+
+// Forty seconds without a pause, a little quieter at 37.
+var fluent = Recording()
+hear(&fluent, 370, loud: 900)
+hear(&fluent, 1, loud: 100)
+hear(&fluent, 29, loud: 900)
+fluent.answer(fluent.next()!, "one two three")
+hear(&fluent, 4, loud: 900)
+let before = fluent.next()!
+expect(seconds(before), 37.05, "cut at the quietest moment")
+let after = fluent.next()!
+expect(seconds(after), 3.35, "and the rest on its own")
+fluent.answer(after, "three four")
+expect([fluent.text, "\(fluent.settled)"], ["one two three", "false"], "nothing is shown twice")
+fluent.answer(before, nil)
+fluent.answer(fluent.next()!, "One, two,")
+expect([fluent.text, "\(fluent.settled)"], ["One, two, three four", "true"], "both sides of the cut")
+
+/// How a voice of that loudness in a room of that loudness is taken: seconds of voice, seconds without any.
+func listen(voice: Float, room: Float, seconds: Int) -> [Int] {
+    var gate = LoudnessGate(), voiced = 0, longest = 0, silent = 0
+    for moment in 0..<seconds * 20 {
+        // Fluent speech: syllables of uneven loudness and a short gap every two seconds.
+        let level = moment % 40 >= 36 ? room : max(room, voice * [1, 0.6, 1.3, 0.35][moment % 4])
+        if gate.feed(level) == .voice { voiced += 1; silent = 0 } else { silent += 1; longest = max(longest, silent) }
+    }
+    return [voiced / 20, longest / 20]
+}
+expect(listen(voice: 0.03, room: 0.003, seconds: 120)[1], 0, "two minutes of fluent speech stay a voice")
+expect(listen(voice: 0.1, room: 0.01, seconds: 120)[1], 0, "in a noisy room, too")
+expect(listen(voice: 0, room: 0.003, seconds: 60), [0, 60], "an empty room is no voice")
+expect(listen(voice: 0, room: 0.02, seconds: 60)[0] <= 10, true, "a new noise is soon taken for the room")
+
+/// Plays (time, option down, other modifiers, input count) samples at 30 ms steps.
+func taps(_ script: [(TimeInterval, Bool, Bool, UInt32)]) -> [DoubleTap.Gesture] {
+    var detector = DoubleTap(), fired: [DoubleTap.Gesture] = [], index = 0
+    var time = 0.0
+    while time < (script.last?.0 ?? 0) + 0.6 {
+        while index + 1 < script.count, script[index + 1].0 <= time { index += 1 }
+        let state = script[index].0 <= time ? script[index] : (0, false, false, 0)
+        if let gesture = detector.feed(.init(time: time, option: state.1, otherModifiers: state.2, otherInput: state.3)) { fired.append(gesture) }
+        time += 0.03
+    }
+    return fired
+}
+expect(taps([(0.1, true, false, 0), (0.2, false, false, 0), (0.35, true, false, 0), (0.45, false, false, 0)]), [.first, .press, .tap], "double tap")
+expect(taps([(0.1, true, false, 0), (0.2, false, false, 0), (0.35, true, false, 0), (0.7, false, false, 0)]), [.first, .press, .tap], "a slow second tap")
+expect(taps([(0.1, true, false, 0), (0.2, false, false, 0), (0.35, true, false, 0), (2.5, false, false, 0)]), [.first, .press, .hold], "a hold, once")
+expect(taps([(0.1, true, false, 0), (0.2, false, false, 0), (0.35, true, false, 0), (0.5, true, false, 1), (2.5, false, false, 1)]), [.first, .press, .nothing], "a hold for a shortcut")
+expect(taps([(0.1, true, false, 0), (0.2, false, false, 0), (0.35, true, false, 0), (0.45, true, true, 0), (0.6, false, false, 0)]), [.first, .press, .nothing], "a second press with Command")
+expect(taps([(0.1, true, false, 0), (1.5, false, false, 0)]), [], "one hold")
+expect(taps([(0.1, true, false, 0), (0.2, false, false, 0)]), [.first], "single tap")
+expect(taps([(0.1, true, false, 0), (0.2, false, false, 0), (0.9, true, false, 0), (1.0, false, false, 0)]), [.first, .first], "too slow")
+expect(taps([(0.1, true, false, 0), (0.8, false, false, 0), (0.9, true, false, 0), (1.0, false, false, 0)]), [.first], "long hold")
+// ⌥⌥ with an arrow: the window has it, whatever the key counter says, and letting go of Option folds nothing.
+var arrow = DoubleTap(), told: [DoubleTap.Gesture] = []
+for (moment, option) in [true, true, false, false, true, true, true, true, false, false].enumerated() {
+    if moment == 6 { arrow.spoil() }
+    if let gesture = arrow.feed(.init(time: Double(moment) * 0.06, option: option, otherModifiers: false, otherInput: 0)) { told.append(gesture) }
+}
+expect(told, [.first, .press], "the second press with an arrow")
+// Only the second of the two taps is a clean one.
+expect(taps([(0.1, true, false, 0), (0.15, true, false, 1), (0.2, false, false, 1), (0.3, true, false, 1), (0.4, false, false, 1)]), [.first], "Option with a key")
+expect(taps([(0.1, true, true, 0), (0.2, false, false, 0), (0.3, true, false, 0), (0.4, false, false, 0)]), [.first], "Option with Command")
+
+
+// Tiles
+func shape(_ tiles: Tiles?) -> String {
+    switch tiles {
+    case nil: "-"
+    case .one(let id): id
+    case .split(let axis, let parts): "(" + parts.map(shape).joined(separator: axis == .across ? "|" : "/") + ")"
+    }
+}
+let one = Tiles.one("a")
+let two = one.placing("b", at: .beside("a", .bottom))
+expect(shape(two), "(a/b)", "a side chat opens below")
+expect(two.frames["b"], CGRect(x: 0, y: 0.5, width: 1, height: 0.5), "and takes half")
+expect(two.slits(of: ["b"])["b"], CGRect(x: 0, y: 1, width: 1, height: 0), "it comes in from the bottom")
+expect(shape(two.placing("c", at: .beside("b", .top))), "(a/c/b)", "a third one in the same column")
+expect(two.placing("c", at: .beside("b", .top)).slits(of: ["c"])["c"], CGRect(x: 0, y: 0.5, width: 1, height: 0), "comes in between")
+let three = two.placing("c", at: .beside("b", .right))
+expect(shape(three), "(a/(b|c))", "one above, two below")
+expect(three.frames["c"], CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5), "a quarter")
+let four = three.placing("d", at: .beside("a", .left))
+expect(shape(four), "((d|a)/(b|c))", "two by two")
+expect(shape(four.removing("d")), "(a/(b|c))", "closing one gives its room to its neighbour")
+expect(shape(four.removing("d")?.removing("a")), "(b|c)", "a row that is left alone is no column")
+expect(shape(one.removing("a")), "-", "nothing is left")
+expect(shape(two.placing("c", at: .along(.left))), "(c|(a/b))", "along a whole side")
+expect(shape(two.placing("c", at: .along(.top))), "(c/a/b)", "along a side of the same column")
+expect(shape(four.placing("d", at: .over("c"))), "((c|a)/(b|d))", "two change places")
+expect(shape(four.placing("e", at: .over("c"))), "((d|a)/(b|e))", "a new one takes a place")
+expect(shape(four.placing("a", at: .along(.right))), "((d/(b|c))|a)", "one that is open moves")
+// A file stands beside its chat like a chat, and goes with it.
+let file = Tiles.file(of: "a"), read = one.placing("b", at: .beside("a", .right)).placing(file, at: .beside("a", .bottom))
+expect(Tiles.owner(of: file), "a", "the file of a thread")
+expect(Tiles.owner(of: "thr_file"), nil, "a thread is no file")
+expect(shape(read), "((a/file a)|b)", "a file opens below its chat")
+expect(read.chats, ["a", "b"], "it is no chat")
+expect(shape(read.without("a")), "b", "the chat goes with its file")
+expect(shape(read.without("b")), "(a/file a)", "another chat goes alone")
+expect(shape(read.without(file)), "(a|b)", "the file goes alone, too")
+expect(shape(one.placing(file, at: .beside("a", .right)).without("a")), "-", "a file is never left alone")
+expect(read.slits(of: ["a", file]), ["a": CGRect(x: 0, y: 0, width: 0, height: 0.5), file: CGRect(x: 0, y: 0.5, width: 0, height: 0.5)], "both go to the side at once")
+expect(read.slits(of: [file]), [file: CGRect(x: 0, y: 1, width: 0.5, height: 0)], "alone it goes down")
+let window = CGSize(width: 400, height: 400)
+expect(one.spot(for: "a", at: CGPoint(x: 10, y: 10), in: window), nil, "alone there is nowhere to go")
+expect(one.spot(for: "b", at: CGPoint(x: 390, y: 200), in: window), .beside("a", .right), "to the right")
+expect(one.spot(for: "b", at: CGPoint(x: 200, y: 200), in: window), .over("a"), "in its place")
+expect(one.spot(for: "b", at: CGPoint(x: 500, y: 200), in: window), nil, "outside")
+expect(two.spot(for: "c", at: CGPoint(x: 10, y: 100), in: window), .along(.left), "the brim is for the whole side")
+expect(two.spot(for: "c", at: CGPoint(x: 50, y: 100), in: window), .beside("a", .left), "further in, for one chat")
+expect(two.spot(for: "a", at: CGPoint(x: 200, y: 215), in: window), nil, "it is there already")
+expect(two.spot(for: "a", at: CGPoint(x: 200, y: 370), in: window), .beside("b", .bottom), "past its neighbour")
+expect(four.spot(for: "e", at: CGPoint(x: 5, y: 5), in: window), .over("d"), "a fifth one can only take a place")
+expect(four.spot(for: "d", at: CGPoint(x: 395, y: 150), in: window), .along(.right), "an open one still fits anywhere")
+
+// The spring that moves the window.
+for damping: CGFloat in [1, 0.8] {
+    var once = Swing(0, response: 0.4, damping: damping), often = once
+    (once.target, often.target) = (100, 100)
+    once.advance(0.15)
+    for _ in 0..<15 { often.advance(0.01) }
+    expect(abs(once.value - often.value) < 0.001 && abs(once.velocity - often.velocity) < 0.01, true, "late frames land in the same place, damping \(damping)")
+    expect(once.value > 20 && once.value < 100, true, "it is on its way, damping \(damping)")
+    let speed = once.velocity
+    once.target = 0
+    expect(once.velocity, speed, "turned round, it keeps its speed, damping \(damping)")
+    once.advance(3)
+    expect(once.settles(within: 0.1), true, "it comes to rest, damping \(damping)")
+    expect(once.value, 0, "exactly there, damping \(damping)")
+}
+var critical = Swing(0, response: 0.4, damping: 1), highest: CGFloat = 0
+critical.target = 100
+for _ in 0..<200 { critical.advance(0.01); highest = max(highest, critical.value) }
+expect(highest <= 100, true, "without a bounce it never goes too far")
+expect(critical.settles(within: 0.1), true, "and settles")
+
+print(failures == 0 ? "All checks passed" : "\(failures) failed")
+exit(failures == 0 ? 0 : 1)

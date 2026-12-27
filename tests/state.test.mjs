@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { orderThreads, shortTitle, standsAlone, State } from "../lib/state.ts";
+
+const quiet = { activeBackgroundAgentCount: 0, activeBackgroundCommandCount: 0, activePlanModeCount: 0, activeWorkflowCount: 0 };
+const model = (name) => ({ model: name, displayName: name, isDefault: true, supportedReasoningEfforts: [], defaultReasoningEffort: null });
+
+test("providers that are not up yet are asked again, and one that falls silent keeps its models", async () => {
+  const up = { claude: null, codex: null };
+  let providers = [];
+  const sdk = {
+    projects: { list: async () => [] },
+    providers: { list: async () => providers.map((id) => ({ id, displayName: id, available: true })) },
+    system: { executionOptions: async ({ providerId }) => { if (!up[providerId]) throw new Error("not connected"); return { models: up[providerId] }; } },
+    threads: { list: async () => [] },
+  };
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+  const look = async () => { await state.refresh(); return [state.complete, state.models.map(({ id }) => id).join(" ")]; };
+  assert.deepEqual(await look(), [false, ""], "no provider yet");
+  providers = ["claude", "codex"];
+  up.codex = [model("sol")];
+  assert.deepEqual(await look(), [false, "sol"], "one of two");
+  up.claude = [model("opus")];
+  assert.deepEqual(await look(), [true, "opus sol"], "asked again without waiting");
+  up.codex = null;
+  await state.refresh(true);
+  assert.deepEqual([state.complete, state.models.map(({ id }) => id).join(" ")], [false, "opus sol"]);
+});
+
+test("a tagged thread goes to bb with its title and its project", async () => {
+  const row = (id, title, more) => ({ id, title, projectId: "p", visibility: "visible", archivedAt: null, parentThreadId: null, status: "idle", lastReadAt: 1, latestAttentionAt: 0, updatedAt: 1, activity: quiet, ...more });
+  const sdk = {
+    projects: { list: async () => [] },
+    providers: { list: async () => [] },
+    threads: { list: async () => [row("thr_a", "weekly  stats"), row("thr_c", "child", { parentThreadId: "thr_a" })] },
+  };
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+  await state.refresh();
+  assert.deepEqual(state.tags("@thread:thr_a, @thread:thr_c, @thread:thr_x"), [
+    { start: 0, end: 13, resource: { kind: "thread", threadId: "thr_a", projectId: "p", label: "weekly stats" } },
+    { start: 17, end: 30, resource: { kind: "thread", threadId: "thr_c", projectId: "p", label: "child" } },
+  ]);
+});
+
+const old = 1_000_000;
+const bbWith = (rows, more = {}) => {
+  const sdk = { projects: { list: async () => [] }, providers: { list: async () => [] }, threads: { list: async ({ includeHidden }) => rows.filter((row) => includeHidden || row.visibility === "visible"), ...more } };
+  return new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+};
+const thread = (id, more) => ({ id, title: id, projectId: "p", visibility: "visible", archivedAt: null, parentThreadId: null, sourceThreadId: null, originKind: null, originPluginId: null, status: "idle", lastReadAt: 1, latestAttentionAt: 0, createdAt: 0, updatedAt: old, activity: quiet, ...more });
+const side = (id, source, more) => thread(id, { title: null, visibility: "hidden", originKind: "fork", originPluginId: "psst", sourceThreadId: source, ...more });
+
+test("side chats and child threads stand below their thread, and nothing else hidden is listed", async () => {
+  const state = bbWith([
+    thread("a"), thread("b", { updatedAt: old + 1 }), thread("child", { parentThreadId: "a" }), side("mine", "a"), side("bbs", "b", { originPluginId: "side-chat", title: "Why" }),
+    side("empty", "b", { originPluginId: "side-chat", updatedAt: 500 }), side("lost", "gone"), side("inner", "mine"),
+    thread("router", { visibility: "hidden", originPluginId: "psst" }), thread("orphan", { parentThreadId: "gone", updatedAt: 1 }), side("other", "a", { originPluginId: "workflows" }),
+  ]);
+  await state.refresh();
+  assert.deepEqual(state.threads.map(({ id, parentId, side, title }) => [id, parentId, side, title]), [
+    ["b", null, false, "b"], ["bbs", "b", true, "Why"],
+    ["a", null, false, "a"], ["child", "a", false, "child"], ["mine", "a", true, "Side chat"], ["inner", "mine", true, "Side chat"],
+    ["orphan", null, false, "orphan"],
+  ]);
+});
+
+test("a thread is as pressing as what stands below it, and helpers of an agent matter only when they are stuck", () => {
+  const row = (id, status, parentId = null, side = false) => ({ id, status, parentId, side, updatedAt: 0 });
+  const threads = [row("a", "running"), row("b", "idle"), row("b1", "idle", "b"), row("b2", "needs", "b"), row("b3", "running", "b"), row("b4", "done", "b", true)];
+  assert.equal(orderThreads(threads).map(({ id }) => id).join(" "), "b b2 b3 b4 b1 a");
+  assert.equal(threads.filter(standsAlone).map(({ id }) => id).join(" "), "a b b2 b4");
+});
+
+test("the first words name a side chat, and one that was never used goes when it is closed", async () => {
+  const done = [];
+  let rows = [{ kind: "system" }];
+  let title = null;
+  const state = bbWith([thread("a"), side("mine", "a")], {
+    get: async ({ threadId }) => side(threadId, "a", { title }),
+    update: async (change) => done.push(change),
+    archive: async ({ threadId }) => done.push(threadId),
+    timeline: async () => ({ rows, timelinePage: { olderCursor: null } }),
+    queuedMessages: { list: async () => [] },
+  });
+  await state.refresh();
+  await state.nameSide("a", "not a side chat");
+  await state.nameSide("mine", "  why does\nit fail ");
+  // Not listed yet, but named by the user already.
+  title = "Mine";
+  await state.nameSide("fresh", "words");
+  await state.dropSide("mine");
+  rows = [{ kind: "conversation" }];
+  await state.dropSide("mine");
+  state.stop();
+  assert.deepEqual(done, [{ threadId: "mine", title: "why does it fail" }, "mine"]);
+  assert.equal(shortTitle("one two three four", 12), "one two…");
+});
+
+test("another thread's message carries its name, also after the thread is gone", async () => {
+  const names = { thr_a: "disk", thr_gone: null };
+  const sdk = { threads: { get: async ({ threadId }) => { if (names[threadId]) return { id: threadId, title: names[threadId] }; throw Object.assign(new Error("gone"), { status: 404 }); } } };
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+  const letter = (threadId) => ({ parts: [], from: { threadId, title: "", event: "message" } });
+  const items = [letter("thr_a"), letter("thr_gone"), { parts: [] }];
+  await state.nameThreads(items);
+  assert.deepEqual(items.map(({ from }) => from && [from.threadId, from.title]), [["thr_a", "disk"], [null, "Another thread"], undefined]);
+});
+
+test("what goes on in the background is told apart from the work of the agent", async () => {
+  const state = bbWith([
+    thread("watch", { activity: { ...quiet, activeBackgroundCommandCount: 1 } }), thread("flow", { activity: { ...quiet, activeWorkflowCount: 2 } }),
+    thread("help", { status: "active", activity: { ...quiet, activeBackgroundAgentCount: 1 } }), thread("plan", { activity: { ...quiet, activePlanModeCount: 1 } }),
+  ]);
+  await state.refresh();
+  assert.deepEqual(state.threads.map(({ id, status, background }) => [id, status, background]).sort(), [["flow", "idle", true], ["help", "running", true], ["plan", "idle", false], ["watch", "idle", true]]);
+});
+
+test("a watcher that ends without waking its agent is noticed, and a busy thread is not asked about", async () => {
+  const rows = [thread("a", { activity: { ...quiet, activeBackgroundCommandCount: 1 } })], heard = {}, asked = [];
+  let tasks = [{ itemId: "x" }], reads = 0;
+  const sdk = {
+    projects: { list: async () => [] }, providers: { list: async () => [] },
+    threads: { list: async () => (reads++, rows), experimental_backgroundTasks: { list: async ({ threadId }) => (asked.push(threadId), { backgroundTasks: tasks }) } },
+  };
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} }, events: { on: (name, handler) => (heard[name] = handler) } }, () => {});
+  state.listen();
+  await state.refresh();
+  const tell = async (status) => { heard["experimental_thread.events"]({ thread: { id: "a", status }, sequence: 1 }); await new Promise((done) => setTimeout(done, 260)); return [asked.length, reads]; };
+  assert.deepEqual(await tell("active"), [0, 1]);
+  assert.deepEqual(await tell("idle"), [1, 1], "nothing new");
+  tasks = [];
+  rows[0].activity = quiet;
+  assert.deepEqual(await tell("idle"), [2, 2]);
+  assert.equal(state.threads[0].background, false);
+});

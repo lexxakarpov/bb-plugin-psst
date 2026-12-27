@@ -1,0 +1,407 @@
+import AppKit
+import PsstCore
+import SwiftUI
+
+/// Where the island sits on the current screen and what is drawn there.
+@MainActor @Observable
+final class Geometry {
+    /// What the island is, or is turning into.
+    var layer = Layer.collapsed
+    @ObservationIgnored var hovering = false
+    /// Nothing is moving, so there is time for heavier work.
+    var still = true { didSet { if still != oldValue { onStill?(still) } } }
+    @ObservationIgnored var onStill: ((Bool) -> Void)?
+    /// The island is folded, and what stays laid out unseen has nothing to move.
+    var asleep = true
+    /// Size of the folded island.
+    @ObservationIgnored var rest = CGSize.zero
+    var notchWidth: CGFloat = 0
+    var bandHeight: CGFloat = 28
+    var maxHeight: CGFloat = 700
+    var hasNotch: Bool { notchWidth > 0 }
+    /// The wide window, as the user has left it. There is never more of it than the screen has room for.
+    var broad = UserDefaults.standard.bool(forKey: "broad") { didSet { UserDefaults.standard.set(broad, forKey: "broad") } }
+    @ObservationIgnored var onBroad: (() -> Void)?
+    var screenWidth: CGFloat = 1512
+    /// Charts are drawn for a wide column.
+    private var narrow: CGFloat { max(740, notchWidth + 340) }
+    var chatWidth: CGFloat { broad ? max(narrow, min(Self.widest, screenWidth - 120)) : narrow }
+    /// The most a window is wide.
+    nonisolated static let widest: CGFloat = 1184
+    /// Where the chats are in the window, or where one would be.
+    @ObservationIgnored var board: () -> CGRect = { .zero }
+    /// How tall a window full of messages is below its strip. With the sidebar out it always is, whatever is open beside
+    /// it, so nothing jumps on the way from thread to thread.
+    var full: CGFloat { maxHeight - 92 }
+
+    /// Where the buttons that open a picker are, in the window's coordinates.
+    @ObservationIgnored var anchors: [MenuKind: @MainActor () -> CGRect?] = [:]
+    /// Counts the moves of the field an open list hangs from.
+    var nudges = 0
+    // The parts of the window that take the pointer. Everywhere else it belongs to the app underneath.
+    @ObservationIgnored var island = CGRect.zero
+    @ObservationIgnored var card = CGRect.zero
+    /// Where a name is being typed.
+    @ObservationIgnored var field: @MainActor () -> CGRect? = { nil }
+}
+
+private final class IslandPanel: NSPanel {
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        (isFloatingPanel, hidesOnDeactivate, isReleasedWhenClosed) = (true, false, false)
+        (isOpaque, hasShadow, backgroundColor) = (false, false, .clear)
+        appearance = NSAppearance(named: .darkAqua)
+        animationBehavior = .none
+        // Last: a floating panel has a level of its own.
+        level = NSWindow.Level(NSWindow.Level.statusBar.rawValue + 1)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+    }
+    var acceptsKey = false
+    var onEscape: (() -> Void)?
+    var onShortcut: ((String) -> Bool)?
+    var onKey: (() -> Void)?
+    override var canBecomeKey: Bool { acceptsKey }
+    override var canBecomeMain: Bool { false }
+    override func becomeKey() { super.becomeKey(); onKey?() }
+    override func cancelOperation(_ sender: Any?) { onEscape?() }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           let key = Keys.latin(event), onShortcut?(key) == true { return true }
+        if super.performKeyEquivalent(with: event) { return true }
+        // One-line fields are typed in through an editor that belongs to the window.
+        guard let editor = firstResponder as? NSTextView, editor.isFieldEditor else { return false }
+        return editor.edits(event)
+    }
+}
+
+/// Names of the keys in shortcuts. In a layout without Latin letters the place of the key decides.
+enum Keys {
+    private static let codes: [UInt16: String] = [
+        0: "a", 6: "z", 7: "x", 8: "c", 9: "v", 2: "d", 31: "o", 45: "n", 15: "r", 32: "u", 14: "e", 1: "s", 13: "w", 18: "1", 19: "2", 20: "3", 21: "4", 47: ".", 42: "\\", 36: "return", 76: "return",
+    ]
+    static func latin(_ event: NSEvent) -> String? {
+        if let typed = event.charactersIgnoringModifiers?.lowercased(), typed.count == 1, typed >= "a", typed <= "z" { return typed }
+        return codes[event.keyCode]
+    }
+}
+
+/// Owns the one borderless window. The stage moves the shape inside it. The window grows before a motion and shrinks after
+/// it, so the island always starts from where it was last drawn.
+@MainActor
+final class PanelController {
+    private static let height: CGFloat = 800, margin: CGFloat = 140
+    /// Longer than any of the springs in `Pull`.
+    nonisolated private static let settled = Duration.milliseconds(620)
+
+    private let panel: IslandPanel
+    private let model: IslandModel
+    private let arrows: Arrows
+    private let geometry = Geometry()
+    private let stage: StageView
+    private let keeper = KeyKeeper()
+    private let openings = Openings()
+    private var monitors: [Any] = []
+    private var tidying: Task<Void, Never>?
+    private var expandedScreen: NSScreen?
+    /// Folded, and the window is no bigger than the island.
+    private var atRest = false
+    private var place: (center: CGFloat, screen: NSScreen)?
+    private var shown = Layer.collapsed
+    private var observers: [NSObjectProtocol] = []
+
+    init(model: IslandModel, arrows: Arrows) {
+        self.model = model
+        self.arrows = arrows
+        panel = IslandPanel()
+        panel.acceptsMouseMovedEvents = true
+        stage = StageView(model: model, geometry: geometry)
+        panel.contentView = stage
+        panel.onEscape = { [weak model] in model?.escape() }
+        panel.onKey = { [weak model] in model?.tookKeyboard() }
+        panel.onShortcut = { [weak self, weak model] key in
+            guard let model else { return false }
+            switch key {
+            case "o": model.showInBB(model.layer == .chat ? model.pinnedId : nil)
+            case "d": model.toggleDictation()
+            case "n": model.openComposer()
+            case "r": if model.layer == .chat, let id = model.pinnedId { model.rename(id) }
+            case "u": model.setAside()
+            case "s": if model.layer == .chat, let id = model.pinnedId { model.sideChat(of: id) }
+            case "w": if model.layer == .chat, let id = model.reading.map(Tiles.file(of:)) ?? model.pinnedId { model.close(id) }
+            case "e": self?.broaden()
+            case "1", "2", "3", "4": return model.focus(at: (Int(key) ?? 1) - 1)
+            case ".": model.stopAgent()
+            case "\\": guard model.hasSidebar else { return false }; model.toggleSidebar()
+            // Something is selected in a chat. The field keeps the keyboard, so it does not know.
+            case "c": return self?.copy() == true
+            case "return": model.submit(openInBB: true)
+            default: return false
+            }
+            return true
+        }
+        model.onLayout = { [weak self] in self?.layout() }
+        model.onPreview = { [weak self] in self?.preview($0) }
+        stage.onMove = { [weak self] moves in
+            guard let self else { return }
+            if moves { tidying?.cancel(); geometry.still = false } else { tidySoon(after: .milliseconds(20)) }
+        }
+        geometry.onBroad = { [weak self] in self?.broaden() }
+        model.onHint = { [weak self] in self?.openings.hint() }
+        model.onAsk = { [weak self] in self?.openings.ask() }
+        stage.onHover = { [weak self] in self?.hover($0) }
+        geometry.onStill = { [weak model] in model?.moving = !$0 }
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.expandedScreen = nil; self?.layout() } })
+        // Switching apps from the keyboard is a click elsewhere, too.
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { self?.left(for: app) }
+        })
+        layout()
+        settle()
+    }
+
+    /// Another app has come to the front. One without a window of its own, a menu bar tool or a helper that has just started,
+    /// is nothing the user has gone to.
+    private func left(for app: NSRunningApplication?) {
+        guard model.wide else { return }
+        if app == nil || app?.activationPolicy == .regular { return model.collapse() }
+        if model.takesKeyboard, !panel.isKeyWindow { panel.makeKeyAndOrderFront(nil); model.focus() }
+    }
+    private func copy() -> Bool {
+        guard let words = stage.board.copied else { return false }
+        NSPasteboard.general.clearContents()
+        return NSPasteboard.general.setString(words, forType: .string)
+    }
+
+    private var home: NSScreen? { NSScreen.screens.first(where: Self.notched) ?? NSScreen.screens.first }
+    private static func notched(_ screen: NSScreen) -> Bool {
+        screen.safeAreaInsets.top > 0 && screen.auxiliaryTopLeftArea != nil && screen.auxiliaryTopRightArea != nil
+    }
+
+    private func layout() {
+        arrows.on = model.takesArrows
+        if model.wide {
+            // Open where the user is looking; stay there until it closes.
+            expandedScreen = expandedScreen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+        } else { expandedScreen = nil }
+        guard let screen = expandedScreen ?? home else { return }
+
+        let left = screen.auxiliaryTopLeftArea, right = screen.auxiliaryTopRightArea
+        let hasNotch = Self.notched(screen)
+        let bar = screen.frame.maxY - screen.visibleFrame.maxY
+        func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<Geometry, Value>, _ value: Value) {
+            if geometry[keyPath: path] != value { geometry[keyPath: path] = value }
+        }
+        set(\.notchWidth, hasNotch ? (right?.minX ?? 0) - (left?.maxX ?? 0) : 0)
+        set(\.bandHeight, hasNotch ? screen.safeAreaInsets.top : min(max(bar, 24), 40))
+        set(\.maxHeight, min(Self.height, screen.frame.height - 80) - 50)
+        set(\.screenWidth, screen.frame.width)
+        stage.measure()
+        place = (hasNotch ? ((right?.minX ?? 0) + (left?.maxX ?? 0)) / 2 : screen.frame.midX, screen)
+
+        let next = model.layer
+        if next != shown {
+            shown = next
+            turn(into: next, on: screen)
+        } else if next == .collapsed, geometry.layer == .collapsed { rest() }
+    }
+
+    /// From one layer to another. What comes is laid out unseen first, so the island grows straight to its final size.
+    private func turn(into next: Layer, on screen: NSScreen) {
+        tidying?.cancel()
+        Resident.letBe()
+        geometry.still = false
+        if geometry.asleep { geometry.asleep = false }
+        if next != .collapsed { stage.prepare(next) }
+        grow(to: canvas(on: screen))
+        takeKeyboard(model.wide)
+        openings.move(to: next, on: screen)
+        stage.turn(into: next, next == .collapsed ? .close : .open)
+        tidySoon()
+    }
+
+    /// Has a layer laid out before it is needed, so that the island starts to move the moment it is asked to. The
+    /// window grows, too: all of it outside the island is clear, and a new size costs more than anything else.
+    private func preview(_ layer: Layer) {
+        guard geometry.still, shown != layer else { return }
+        if let place, place.screen.frame.contains(NSEvent.mouseLocation) { grow(to: canvas(on: place.screen)) }
+        if geometry.asleep { geometry.asleep = false }
+        stage.prepare(layer)
+        tidySoon(after: .seconds(4))
+    }
+
+    /// The folded island grew or shrank: another name, a badge.
+    private func rest() {
+        let next = StageView.restSize(model, geometry), now = geometry.rest
+        guard next != now else { return }
+        grow(to: CGSize(width: max(next.width, now.width) + 40, height: max(next.height, now.height) + 12))
+        stage.refit(next, .close)
+        tidySoon()
+    }
+
+    /// Open, the window is as wide as it ever gets: another size would be the most expensive part of any motion.
+    private func canvas(on screen: NSScreen) -> CGSize {
+        CGSize(width: min(Geometry.widest, max(geometry.chatWidth, screen.frame.width - 120)) + Self.margin, height: min(Self.height, screen.frame.height - 40))
+    }
+
+    /// The wide window and back.
+    private func broaden() {
+        guard model.wide, geometry.layer == shown else { return }
+        model.menu = nil
+        stage.broaden()
+    }
+
+    /// Gives the window room.
+    private func grow(to size: CGSize) {
+        guard let place else { return }
+        atRest = false
+        let next = frame(size, place)
+        if panel.frame != next { panel.setFrame(next, display: true) }
+        panel.orderFrontRegardless()
+        watchPointer(true)
+    }
+
+    private func tidySoon(after pause: Duration = PanelController.settled) {
+        tidying?.cancel()
+        tidying = Task { [weak self] in
+            do { try await Task.sleep(for: pause) } catch { return }
+            // The island may have been asked to turn into something else while this was waiting for its turn.
+            guard let self, !Task.isCancelled, geometry.layer == shown else { return }
+            let open = geometry.layer == .composer || geometry.layer == .chat
+            if !geometry.still { geometry.still = true }
+            if geometry.asleep == open { geometry.asleep.toggle() }
+            stage.rest(asleep: !open)
+            settle()
+            if !open { Resident.holdSoon() }
+        }
+    }
+
+    /// Hands the screen around the folded island back.
+    private func settle() {
+        guard let place, geometry.layer == .collapsed, !geometry.hovering else { return }
+        let size = StageView.restSize(model, geometry)
+        if geometry.rest != size { stage.refit(size, nil) }
+        let small = frame(geometry.rest, place)
+        watchPointer(false)
+        panel.setFrame(small, display: true)
+        panel.ignoresMouseEvents = small.width < 1
+        panel.orderFrontRegardless()
+        atRest = true
+        // The pointer may have been waiting here since before the island closed.
+        if small.contains(NSEvent.mouseLocation) { hover(true) }
+    }
+
+    private func hover(_ inside: Bool) {
+        guard geometry.layer == .collapsed, inside != geometry.hovering else { return }
+        if inside {
+            // A closing island is still large and passes under the pointer; that is not a visit to the notch.
+            guard atRest else { return }
+            tidying?.cancel()
+            // Not before the notch has swollen.
+            model.approach(after: .milliseconds(220))
+            let more = StageView.swell
+            grow(to: CGSize(width: geometry.rest.width + more.width + 24, height: geometry.rest.height + more.height + 12))
+            stage.hover(true)
+        } else {
+            stage.hover(false)
+            tidySoon()
+        }
+    }
+
+    private func frame(_ size: CGSize, _ place: (center: CGFloat, screen: NSScreen)) -> NSRect {
+        // The island hangs on the middle of the window. With an even width that is one place on the screen for all sizes.
+        let half = (size.width / 2).rounded(.up)
+        return NSRect(x: place.center.rounded() - half, y: place.screen.frame.maxY - size.height, width: 2 * half, height: size.height)
+    }
+
+    // MARK: Keyboard and pointer
+
+    /// The panel never activates Psst, so the app underneath gets its caret back as soon as the island closes.
+    private func takeKeyboard(_ open: Bool) {
+        if open {
+            panel.acceptsKey = true
+            if model.takesKeyboard { panel.makeKeyAndOrderFront(nil) }
+        } else if panel.acceptsKey {
+            let hadKey = panel.isKeyWindow
+            panel.acceptsKey = false
+            panel.makeFirstResponder(nil)
+            if hadKey { keeper.release() }
+        }
+    }
+
+    /// While the window is larger than the island, the pointer is let through everywhere outside it: the window
+    /// is transparent there, but it would still swallow the clicks.
+    private func watchPointer(_ on: Bool) {
+        guard on != !monitors.isEmpty else { return }
+        guard on else {
+            monitors.forEach(NSEvent.removeMonitor)
+            monitors = []
+            return
+        }
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
+            MainActor.assumeIsolated { event.type == .mouseMoved ? self?.aim() : self?.clickedOutside() }
+        }
+        let here = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, event.window === self.panel else { return }
+                if event.type == .mouseMoved { self.aim() } else if !self.covers(NSEvent.mouseLocation) { self.clickedOutside() } else { self.clickedInside(event) }
+            }
+            return event
+        }
+        monitors = [elsewhere, here].compactMap { $0 }
+        aim()
+    }
+    private func clickedOutside() { if model.wide { model.collapse() } }
+    /// A click past an open picker closes it, one past a name keeps the name, and both still do what they were meant for.
+    private func clickedInside(_ event: NSEvent?) {
+        let point = local(NSEvent.mouseLocation)
+        if model.renaming != nil, geometry.field()?.contains(point) != true { model.keepName() }
+        stage.board.forget(except: event?.locationInWindow)
+        chooseChat(at: point)
+        guard model.menu != nil, !geometry.card.contains(point), !geometry.anchors.values.contains(where: { $0()?.contains(point) == true }) else { return }
+        model.closeMenu()
+    }
+
+    /// Whatever is clicked in a chat, the field below is for this one from then on. Its buttons work without that.
+    private func chooseChat(at point: CGPoint) {
+        let board = geometry.board()
+        guard model.layer == .chat, model.several, !geometry.card.contains(point), board.contains(point), let tiles = model.tiles else { return }
+        let unit = CGPoint(x: (point.x - board.minX) / board.width, y: (point.y - board.minY) / board.height)
+        guard let (id, frame) = tiles.frames.first(where: { $0.value.contains(unit) }) else { return }
+        if point.y < board.minY + frame.minY * board.height + HeadView.height, point.x > board.minX + frame.maxX * board.width - 92 { return }
+        model.focus(id, keyboard: false)
+    }
+
+    private func aim() {
+        let inside = covers(NSEvent.mouseLocation)
+        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+        if !inside { hover(false) }
+    }
+    private func covers(_ point: NSPoint) -> Bool {
+        geometry.island.contains(local(point)) || geometry.card.contains(local(point))
+    }
+    private func local(_ point: NSPoint) -> CGPoint { CGPoint(x: point.x - panel.frame.minX, y: panel.frame.maxY - point.y) }
+}
+
+/// Gives the keyboard back without hiding the island. A panel lets go of it only by leaving the screen, so an
+/// invisible one takes the keyboard over and leaves instead.
+@MainActor
+private final class KeyKeeper {
+    private let panel = IslandPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    init() {
+        panel.acceptsKey = true
+        panel.alphaValue = 0
+        panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+    }
+    func release() {
+        panel.makeKeyAndOrderFront(nil)
+        panel.orderOut(nil)
+    }
+}

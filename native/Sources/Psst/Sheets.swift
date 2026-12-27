@@ -1,0 +1,76 @@
+import AppKit
+import PsstCore
+import UniformTypeIdentifiers
+
+/// What bb tells about a file something links to. Mirrors lib/files.ts.
+struct LinkedFile: Decodable {
+    struct Place: Decodable { let line: Int?, heading: String?, text: String? }
+    let path: String, name: String, place: String, mark: String, parts: [ChatPart]?, outside: Bool, here: Bool, at: Place?
+}
+
+/// A file that is open beside the thread it was opened from. It is read like a chat with one message.
+struct Sheet: Equatable {
+    /// Where a link into it leads. `back`: to where it was left.
+    enum Goal: Equatable { case top, back, line(Int), heading(String), text(String) }
+    let path: String, name: String, place: String, goal: Goal
+    /// It is on this Mac.
+    let here: Bool
+    /// Another number each time something is opened.
+    let visit: Int
+    /// The files that led to it.
+    var trail: [String]
+    private(set) var mark: String, chat: Chat
+
+    /// Nil: there is nothing to show of it.
+    init?(_ file: LinkedFile, visit: Int, trail: [String], back: Bool) {
+        guard let parts = file.parts else { return nil }
+        (path, name, place, here, mark) = (file.path, file.name, file.place, file.here, file.mark)
+        (self.visit, self.trail) = (visit, trail)
+        goal = if back { .back } else if let line = file.at?.line { .line(line) } else if let heading = file.at?.heading { .heading(heading) } else if let text = file.at?.text { .text(text) } else { .top }
+        chat = Self.chat(file.path, parts, visit)
+    }
+    /// It has changed while it is open.
+    mutating func take(_ file: LinkedFile) {
+        guard let parts = file.parts else { return }
+        (mark, chat) = (file.mark, Self.chat(path, parts, visit))
+    }
+    private static func chat(_ path: String, _ parts: [ChatPart], _ visit: Int) -> Chat {
+        // Pictures may have been drawn anew since the last time.
+        let parts = parts.map { part in
+            var part = part
+            if part.kind == .image, part.mark == nil { part.mark = "visit \(visit)" }
+            return part
+        }
+        let item = ChatItem(id: path, role: .assistant, text: "", parts: parts, steps: [], note: "", pending: false)
+        return Chat(id: path, title: "", projectId: "", projectName: "", status: .idle, runs: nil, items: [item], before: nil, thinking: false, background: [], interactions: [])
+    }
+    var isPicture: Bool { chat.items[0].parts.first?.kind == .image && chat.items[0].parts.count == 1 }
+}
+
+/// Where a link leads.
+enum Link {
+    case thread(String), file(String), outside
+    init(_ url: URL) {
+        let text = url.absoluteString, scheme = url.scheme?.lowercased()
+        switch scheme {
+        case Markdown.threadScheme: self = .thread(String(text.dropFirst(Markdown.threadScheme.count + 1)))
+        case nil, "file": self = .file(text)
+        case "http", "https", "mailto": self = .outside
+        // In “README.md:12” the name looks like a scheme, but no app knows it.
+        default: self = NSWorkspace.shared.urlForApplication(toOpen: url) == nil ? .file(text) : .outside
+        }
+    }
+    /// A path as a link that means nothing else.
+    static func to(_ path: String) -> String { path.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "/-._~"))) ?? path }
+
+    /// Opens what the island does not show: pages in the browser, documents in their app. Everything else could also be
+    /// a program, so it is only shown in its folder.
+    @MainActor static func openOutside(_ path: String) {
+        let file = URL(filePath: path), workspace = NSWorkspace.shared
+        let kind = (try? file.resourceValues(forKeys: [.contentTypeKey]))?.contentType
+        func isAny(of kinds: [UTType]) -> Bool { kinds.contains { kind?.conforms(to: $0) == true } }
+        if isAny(of: [.html, .init("public.xhtml")].compactMap(\.self)), let browser = workspace.urlForApplication(toOpen: URL(string: "https://example.com")!) {
+            workspace.open([file], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+        } else if isAny(of: [.pdf, .image, .audiovisualContent, .compositeContent, .presentation, .spreadsheet]) { workspace.open(file) } else { workspace.activateFileViewerSelecting([file]) }
+    }
+}

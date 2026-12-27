@@ -1,0 +1,56 @@
+{
+  "name": "bb-plugin-psst",
+  "version": "0.1.0",
+  "description": "bb in your Mac's notch: threads, chat, new tasks and projects on top of any app.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "macos",
+    "notch",
+    "threads",
+    "chat",
+    "launcher",
+    "voice"
+  ],
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Psst",
+    "description": "bb in your Mac's notch. Read and answer threads, start tasks and projects, and attach screenshots on top of any app, by keyboard, mouse or voice: just double-tap Option.",
+    "branding": {
+      "icon": "./assets/icon.svg"
+    },
+    "server": "./server.ts",
+    "app": "./app.ts",
+    "skills": [
+      "skills"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "check:native": "native/check.sh"
+  },
+  "dependencies": {
+    "mdast-util-directive": "^3.2.1",
+    "mdast-util-from-markdown": "^2.1.0",
+    "micromark-extension-directive": "^4.0.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.3.4",
+    "better-sqlite3": "^12.0.0",
+    "cron-parser": "^5.5.0",
+    "hono": "^4.11.9",
+    "sonner": "^2.0.8",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,216 @@
+import Foundation
+
+// Mirrors lib/state.ts, lib/background.ts, lib/limits.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/interactions.ts.
+
+enum ThreadStatus: String, Decodable {
+    case needs, failed, running, done, idle
+    /// Nil: it still works or waits for an answer, and will be news by itself.
+    var unread: Bool? {
+        switch self {
+        case .done, .failed: true
+        case .idle: false
+        case .needs, .running: nil
+        }
+    }
+}
+
+struct Snapshot: Decodable {
+    struct Settings: Decodable, Equatable {
+        var doubleTap: Bool, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, groupByProject: Bool, darkness: Int, liveEyes: Bool, sounds: Bool
+    }
+    let revision: Int
+    let settings: Settings
+    /// The voice service of bb that reads the dictation; nil: there is none.
+    let voice: String?
+    /// What the accounts of bb's Account Pooler have spent. Empty: it is not in use.
+    let limits: [Limits]
+    let projects: [Project]
+    let models: [Model]
+    var threads: [ThreadInfo]
+    let alerts: [Alert]
+}
+
+struct Limits: Decodable, Identifiable, Equatable {
+    enum Provider: String, Decodable { case claude, codex }
+    /// `used` goes from 0 to 1.
+    struct Window: Decodable, Identifiable, Equatable {
+        let label: String, used: Double, resetsAt: Double?
+        var id: String { label }
+    }
+    let provider: Provider, windows: [Window]
+    var id: String { provider.rawValue }
+}
+
+struct Project: Decodable, Identifiable, Equatable {
+    let id: String, name: String, personal: Bool, providerId: String?, model: String?, effort: String?
+    var label: String { personal ? "No project" : name }
+}
+
+struct Model: Decodable, Equatable {
+    /// Two providers may offer a model under the same id.
+    var key: String { providerId + "/" + id }
+    let providerId: String, providerName: String, id: String, name: String, isDefault: Bool, efforts: [String], defaultEffort: String?
+}
+
+/// What the routing model understood from the words so far.
+struct Route: Decodable, Equatable {
+    enum Action: String, Decodable { case none, send, cancel, open }
+    let projectId: String?, projectWords: String?
+    /// A project to make first. Words without a name: the name has not been said yet.
+    let newProject: String?, newProjectWords: String?
+    let providerId: String?, model: String?, modelWords: String?
+    let effort: String?, action: Action, actionWords: String?, threadWords: String?
+    /// In a chat: the words that ask to go on with the model or the effort above.
+    let switchWords: String?
+    let screens: Int, screenWords: String?
+
+    /// Which project and which model the words mean, however they were spelled.
+    var projectMeant: String? { newProject ?? newProjectWords ?? projectId }
+    var modelMeant: String? { model.map { (providerId ?? "") + "/" + $0 } }
+}
+
+struct Answer<Value: Decodable>: Decodable { let value: Value?, by: String?, reason: String? }
+
+struct ThreadInfo: Decodable, Identifiable, Equatable {
+    let id: String
+    var title: String
+    let projectId: String, projectName: String, status: ThreadStatus, updatedAt: Double
+    /// The thread it stands below in the list.
+    let parentId: String?
+    /// A side chat: it knows what was said in the thread above it, and says nothing there.
+    let side: Bool
+    /// Something goes on in it beside its agent: a watcher, a long command, a helper. Its status says nothing of that.
+    var background = false
+    /// The helpers of an agent report to it, and matter only when they are stuck.
+    var standsAlone: Bool { parentId == nil || side || status == .needs }
+    var projectLabel: String { projectName == "Personal" ? "No project" : projectName }
+}
+
+struct Alert: Decodable, Identifiable, Equatable {
+    enum Kind: String, Decodable { case done, failed, needs }
+    let id: Int, threadId: String, title: String, kind: Kind, summary: String
+}
+
+struct ChatItem: Decodable, Identifiable, Equatable {
+    enum Role: String, Decodable { case user, assistant, work, error }
+    /// For work: the name of a group of steps. Empty: the steps are shown as they are.
+    let id: String, role: Role, text: String, parts: [ChatPart], steps: [Step], note: String, pending: Bool
+    /// Nil: the user has written it.
+    var from: Sender?
+}
+
+/// Another thread that has written into this one, or bb itself with news of one.
+struct Sender: Decodable, Equatable {
+    enum Event: String, Decodable { case message, done, failed, stopped, needs, note }
+    let threadId: String?, title: String, event: Event
+    var word: String {
+        switch event {
+        case .message, .note: ""
+        case .done: "finished"
+        case .failed: "failed"
+        case .stopped: "was stopped"
+        case .needs: "needs an answer"
+        }
+    }
+}
+
+/// One thing the agent did, worded as in bb. `more` asks for what came out of it.
+struct Step: Decodable, Identifiable, Equatable {
+    let id: String, icon: String, verb: String, subject: String, note: String, pending: Bool, more: String?
+}
+
+struct StepDetail: Decodable, Equatable {
+    let command: String, output: String, diff: Bool, parts: [ChatPart]
+    var items: [ChatItem]
+    var isEmpty: Bool { command.isEmpty && output.isEmpty && parts.isEmpty && items.isEmpty }
+}
+
+/// A stretch of a message: Markdown, a picture, or an inline-vis page.
+struct ChatPart: Decodable, Equatable {
+    enum Kind: String, Decodable { case text, image, page }
+    let kind: Kind
+    let text: String?, source: String?, path: String?, alt: String?, html: String?, height: Double?, seq: Int?
+    /// Another one when the picture has changed.
+    var mark: String?
+}
+
+/// Can be megabytes long, so it is told from others by a mark made once.
+struct PageContent: Decodable, Hashable {
+    let markdown: Bool, content: String, base: String?
+    let mark: Int
+    private enum Key: CodingKey { case markdown, content, base }
+    init(markdown: Bool, content: String, base: String?) {
+        self.markdown = markdown; self.content = content; self.base = base
+        var hasher = Hasher()
+        hasher.combine(markdown); hasher.combine(content); hasher.combine(base)
+        mark = hasher.finalize()
+    }
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: Key.self)
+        self.init(markdown: try box.decode(Bool.self, forKey: .markdown), content: try box.decode(String.self, forKey: .content),
+                  base: try box.decodeIfPresent(String.self, forKey: .base))
+    }
+    static func == (a: Self, b: Self) -> Bool { a.mark == b.mark }
+    func hash(into hasher: inout Hasher) { hasher.combine(mark) }
+}
+
+struct Choice: Decodable, Identifiable, Equatable { let id: String, label: String, description: String }
+
+struct Question: Decodable, Identifiable, Equatable {
+    let id: String, prompt: String, header: String
+    let multiSelect: Bool, required: Bool, allowOther: Bool
+    let options: [Choice]
+}
+
+struct Interaction: Decodable, Identifiable, Equatable {
+    enum Kind: String, Decodable { case approval, plan, question, generic }
+    /// `message`: what there is to know before deciding.
+    let id: String, kind: Kind, title: String, subtitle: String, toolName: String, message: String, plan: String
+    let options: [Choice], questions: [Question], canCancel: Bool, previewTruncated: Bool
+}
+
+/// Something that goes on in a thread beside its agent, and often long after the agent has finished its turn.
+struct Background: Decodable, Identifiable, Equatable {
+    let id: String, title: String, startedAt: Double, stoppable: Bool
+    /// How long it has been going on.
+    func age(at now: Date) -> String {
+        let seconds = Int(max(0, now.timeIntervalSince1970 - startedAt / 1000)), minutes = seconds / 60, hours = minutes / 60
+        return minutes < 1 ? "\(seconds)s" : hours < 1 ? "\(minutes)m" : hours < 24 ? "\(hours)h \(minutes % 60)m" : "\(hours / 24)d \(hours % 24)h"
+    }
+}
+
+struct Chat: Decodable, Equatable {
+    /// What the next turn runs on.
+    struct Runs: Decodable, Equatable { let providerId: String, model: String, effort: String? }
+    let id: String
+    var title: String
+    let projectId: String, projectName: String, status: ThreadStatus, runs: Runs?
+    var items: [ChatItem]
+    /// Where the messages before these are. Nil: these are all.
+    var before: PageBefore?
+    let thinking: Bool, background: [Background], interactions: [Interaction]
+
+    /// The same chat read again. bb tells only its last part, and what was read of it further back stays.
+    func following(_ old: Chat?) -> Chat {
+        guard let old, old.id == id else { return self }
+        let known = Dictionary(old.items.enumerated().map { ($1.id, $0) }) { first, _ in first }
+        for (at, item) in items.enumerated() {
+            guard let then = known[item.id] else { continue }
+            guard then > at else { return self }
+            var whole = self
+            whole.items = Array(old.items[..<then] + items[at...])
+            whole.before = old.before
+            return whole
+        }
+        return self
+    }
+}
+/// The name bb has for a place in the history.
+struct PageBefore: Decodable, Equatable { let anchorSeq: Int, anchorId: String }
+struct Page: Decodable { let items: [ChatItem], before: PageBefore? }
+
+struct HelperCommand: Decodable {
+    let action: String
+    let text: String?
+    let send: Bool?
+}

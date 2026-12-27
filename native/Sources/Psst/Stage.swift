@@ -1,0 +1,667 @@
+import AppKit
+import PsstCore
+import SwiftUI
+
+/// The island: a black strip at the notch that turns into a window of glass and back.
+///
+/// Nothing in here is laid out by SwiftUI while it moves. What opens is there at its final size, and the system slides the
+/// shape it is seen through over it. That runs outside of the app, so it stays smooth even if the app has no time at all.
+/// Only where words must find new lines, beside a sidebar or in a wider window, every frame is made here.
+@MainActor
+final class StageView: NSView {
+    static let ear: CGFloat = 36, shoulder: CGFloat = 8, swell = CGSize(width: 26, height: 8)
+    private static let dissolve: CGFloat = 30, depth: Float = 0.24
+    /// The gap between the sidebar and the edge while it is away.
+    private static let away: CGFloat = 8
+
+    private let model: IslandModel, geometry: Geometry
+    /// Counts from the middle of the top edge, so that a window of another size changes nothing.
+    private let axis = FlatView()
+    private let clip = FlatView(), rim = FlatView(), veil = FlatView(), shoulders = [PlainLayer(), PlainLayer()]
+    private let ground = GroundView()
+    private let wave = VoiceWaveView(), glow: NSHostingView<AnyView>
+    private let toast: Islet, live: Islet, composer: Islet, sidebar: Islet
+    private var holders: [Layer: FlatView] = [:]
+    private let beside = FlatView(), drawer = FlatView()
+    let board: BoardView
+    private let eyes: NSView, caption: NSView, pinned: NSView, status: NSView, gauge: NSView, buttons: NSView
+    private let overlay: Overlay
+    private let mist = CAGradientLayer()
+
+    /// How wide the window is and how much the sidebar takes of it, and how tall it is while one of them changes.
+    private var wide: Swing, aside: Swing, high = Pull.slide.spring(at: 0)
+    private var slides: Bool { Clock.shared.runs(for: self) }
+    /// What it is, or is turning into.
+    private var layerNow: Layer { geometry.layer }
+    private var open: Bool { layerNow == .composer || layerNow == .chat }
+    private var watch: Watch?
+    /// Something began to move, or nothing does any more.
+    var onMove: ((Bool) -> Void)?
+
+    init(model: IslandModel, geometry: Geometry) {
+        (self.model, self.geometry) = (model, geometry)
+        wide = Pull.slide.spring(at: geometry.chatWidth)
+        aside = Pull.slide.spring(at: model.aside)
+        board = BoardView(model: model, geometry: geometry)
+        func dressed(_ view: some View) -> AnyView { AnyView(view.environment(model).environment(geometry).environment(\.colorScheme, .dark).tint(.white)) }
+        toast = Islet(dressed(ToastView()))
+        live = Islet(dressed(LiveView()))
+        composer = Islet(dressed(Sleeper { ComposerView() }))
+        sidebar = Islet(dressed(Sidebar()))
+        func strip(_ view: some View) -> NSView {
+            Slip(dressed(view))
+        }
+        eyes = strip(EyesView(geometry: geometry))
+        caption = strip(CaptionView(geometry: geometry))
+        pinned = strip(PinnedView())
+        status = strip(StatusView())
+        gauge = strip(LiveGauge())
+        buttons = strip(BandButtons(geometry: geometry))
+        glow = NSHostingView(rootView: AnyView(EmptyView()))
+        overlay = Overlay(rootView: AnyView(ZStack { CarryLayer(); MenuLayer() }.environment(model).environment(geometry).environment(\.colorScheme, .dark).tint(.white)))
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        addSubview(axis)
+        addSubview(overlay)
+        (overlay.sizingOptions, overlay.safeAreaRegions) = ([], [])
+        overlay.place = { geometry.card }
+
+        for shoulder in shoulders { axis.layer?.addSublayer(shoulder) }
+        axis.addSubview(clip)
+        clip.layer?.masksToBounds = true
+        clip.addSubview(ground)
+        clip.addSubview(wave)
+        clip.addSubview(glow)
+        clip.addSubview(veil)
+        axis.addSubview(rim)
+        rim.passes = true
+        for view in [clip, rim] {
+            view.layer?.cornerCurve = .continuous
+            // Upwards is down here.
+            view.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        }
+        rim.layer?.borderWidth = 1
+        rim.layer?.borderColor = Paint.white(0.13)
+        let fade = CAGradientLayer()
+        (fade.colors, fade.locations) = ([Paint.white(0), Paint.white(1), Paint.white(1)], [0, 0.1, 1])
+        fade.frame = CGRect(x: -1000, y: 0, width: 2000, height: 1500)
+        rim.layer?.mask = fade
+        mist.colors = [Paint.white(1), Paint.white(1), Paint.white(0)]
+        mist.locations = [0, NSNumber(value: Double(1 - Self.dissolve / 1500)), 1]
+        mist.bounds.size = CGSize(width: 2000, height: 1500)
+        mist.actions = ["position": NSNull(), "bounds": NSNull()]
+        // The corners of the wing shapes pour out of the edge of the screen.
+        for (at, shoulder) in shoulders.enumerated() {
+            let shape = CAShapeLayer(), path = CGMutablePath(), s = Self.shoulder
+            path.move(to: .zero)
+            path.addQuadCurve(to: CGPoint(x: s, y: s), control: CGPoint(x: s, y: 0))
+            path.addLine(to: CGPoint(x: s, y: 0))
+            path.closeSubpath()
+            shape.path = path
+            shape.fillColor = CGColor(gray: 0, alpha: 1)
+            shoulder.bounds.size = CGSize(width: s, height: s)
+            if at == 1 { shoulder.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(-1, 1, 1), CATransform3DMakeTranslation(s, 0, 0)) }
+            shoulder.addSublayer(shape)
+        }
+
+        for kind in [Layer.toast, .live, .composer, .chat] {
+            let holder = FlatView()
+            holder.layer?.opacity = 0
+            veil.addSubview(holder)
+            holders[kind] = holder
+        }
+        holders[.toast]!.addSubview(toast.view)
+        holders[.live]!.addSubview(live.view)
+        holders[.composer]!.addSubview(composer.view)
+        holders[.chat]!.addSubview(board)
+        beside.layer?.opacity = 0
+        beside.addSubview(drawer)
+        drawer.addSubview(sidebar.view)
+        veil.addSubview(beside)
+        for view in [eyes, caption, pinned, status, gauge, buttons] { clip.addSubview(view) }
+        // It starts folded.
+        for view in [caption, gauge, buttons, rim] { view.layer?.opacity = 0 }
+        for islet in [toast, live, composer] { islet.onHeight = { [weak self] in self?.fit() } }
+        board.onHeight = { [weak self] in self?.fit() }
+        board.onUnfold = { [weak self] in self?.fit($0) }
+        board.onMove = { [weak self] in self?.onMove?($0) }
+        geometry.board = { [weak self] in self?.boardPlace ?? .zero }
+        watch = Watch { [weak self] in
+            guard let self else { return }
+            let next = model.aside, room = model.makesRoom, listening = model.dictating, meter = model.meter, looks = model.opening && model.desk == .composer
+            if looks != looking { looking = looks; model.settleSidebar() }
+            wave.speak(listening && geometry.layer != .collapsed ? meter.level : nil)
+            shine(listening)
+            dim(to: Float(model.darkness) * 0.08)
+            if next != aside.target { slide() } else if room != roomy { roomy = room; now { self.place(nil) } }
+        }
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    private var roomy = false
+    /// How much black lies on the glass. More than 0.8, and it would not be glass any more.
+    private var dark: Float = 0.24
+    /// The shoulders have the same shade beside the glass, together with the one under the buttons.
+    private var shoulder: Float { layerNow == .collapsed ? 1 : 1 - (1 - dark) * 0.66 }
+    private func dim(to next: Float) {
+        guard next != dark else { return }
+        dark = next
+        now {
+            ground.dim(to: next)
+            shoulders.forEach { $0.fade(to: shoulder, 0.16) }
+        }
+    }
+    /// The words ask for a thread, and the rows of the sidebar have the numbers to choose from.
+    private var looking = false
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        now {
+            axis.frame = bounds
+            axis.setBoundsOrigin(CGPoint(x: -(size.width / 2).rounded(.down), y: 0))
+            overlay.frame = bounds
+            geometry.island = seen
+        }
+    }
+
+    // MARK: Sizes
+
+    /// Size of the folded island. Next to the notch both sides stay equally wide, as wide as the words there need.
+    static func restSize(_ model: IslandModel, _ geometry: Geometry) -> CGSize {
+        let pinned = model.pinned
+        if geometry.hasNotch {
+            let side = pinned.map { max(ear + PinnedName.width($0.title), PinnedStatus.width($0)) } ?? ear
+            return CGSize(width: geometry.notchWidth + 2 * (side + shoulder), height: geometry.bandHeight)
+        }
+        // On a screen without a notch it shows up only when there is something to show.
+        if let pinned { return CGSize(width: ear + PinnedName.width(pinned.title) + PinnedStatus.width(pinned) + 2 * shoulder, height: geometry.bandHeight) }
+        return model.attention == 0 && model.runningCount == 0 ? .zero : CGSize(width: 92, height: geometry.bandHeight)
+    }
+    /// With a sidebar the list is as wide as a chat, so that nothing has to widen when it comes and goes.
+    private func width(_ layer: Layer) -> CGFloat {
+        switch layer {
+        case .collapsed: geometry.rest.width
+        case .toast: max(400, geometry.notchWidth + 190)
+        case .live: max(430, geometry.notchWidth + 230)
+        case .composer: model.makesRoom || geometry.broad ? wide.value : max(600, geometry.notchWidth + 340)
+        case .chat: wide.value
+        }
+    }
+    /// How tall it is below its strip.
+    private func height(_ layer: Layer) -> CGFloat {
+        switch layer {
+        case .collapsed: 0
+        case .toast: toast.height
+        case .live: live.height
+        case .composer: aside.target > 0 ? geometry.full : composer.height
+        case .chat: board.wanted
+        }
+    }
+    private var size: CGSize {
+        if layerNow == .collapsed {
+            guard geometry.hovering, geometry.rest.width > 0 else { return geometry.rest }
+            return CGSize(width: geometry.rest.width + Self.swell.width, height: geometry.rest.height + Self.swell.height)
+        }
+        return CGSize(width: width(layerNow), height: geometry.bandHeight + (slides ? high.value : height(layerNow)))
+    }
+    private var corner: CGFloat { open ? 28 : layerNow == .collapsed ? geometry.hovering ? 14 : 10 : 22 }
+    /// Without the shoulders.
+    private var shape: CGRect {
+        let size = size
+        return CGRect(x: -size.width / 2 + Self.shoulder, y: 0, width: max(0, size.width - 2 * Self.shoulder), height: size.height)
+    }
+    /// The island in the window, which counts from its top left corner.
+    private var seen: CGRect { shape.insetBy(dx: -Self.shoulder, dy: 0).offsetBy(dx: (bounds.width / 2).rounded(.down), dy: 0) }
+    private var boardPlace: CGRect {
+        let shape = shape, left = shape.minX + aside.value + (bounds.width / 2).rounded(.down)
+        return CGRect(x: left, y: geometry.bandHeight, width: max(0, shape.width - aside.value), height: max(0, geometry.full - board.bar.height))
+    }
+
+    // MARK: Places
+
+    /// Everything goes to where it belongs now. `pull`: it is seen on its way there.
+    private func place(_ pull: Pull?) {
+        let size = size, shape = shape, band = geometry.bandHeight, layer = layerNow
+        for view in [clip, rim] {
+            let ground = view.layer!, old = (ground.position, ground.bounds, ground.cornerRadius)
+            view.frame = shape
+            view.setBoundsOrigin(shape.origin)
+            // On a low strip there is no room for a wide bend.
+            ground.cornerRadius = min(corner, shape.height / 2)
+            guard let pull else { continue }
+            ground.glide(from: old.0, pull)
+            ground.glide(fromBounds: old.1, pull)
+            ground.glide("cornerRadius", from: old.2, to: ground.cornerRadius, pull)
+        }
+        move(shoulders[0], CGPoint(x: shape.minX - Self.shoulder, y: 0), pull)
+        move(shoulders[1], CGPoint(x: shape.maxX, y: 0), pull)
+        shoulders.forEach { $0.isHidden = size.width < 1 }
+        move(mist, CGPoint(x: 0, y: shape.maxY + (open ? Self.dissolve - 10 : 0) - 750), pull)
+        move(wave, shape, pull)
+
+        // The strip. Each thing keeps its distance to the edge it belongs to.
+        let edge: CGFloat = open ? 10 : layer == .collapsed && geometry.hovering ? Self.swell.width / 2 : 0, left = shape.minX + edge, right = shape.maxX - edge
+        let side = geometry.hasNotch ? max(0, (shape.width - geometry.notchWidth) / 2 - edge - Self.ear) : max(0, shape.width - 2 * edge - Self.ear)
+        move(eyes, CGRect(x: left, y: 0, width: Self.ear, height: band), pull)
+        move(caption, CGRect(x: left + Self.ear + (open && !model.hasSidebar ? 6 : 0), y: 0, width: max(side, open ? 260 : 0), height: band), pull)
+        move(pinned, CGRect(x: left + Self.ear, y: 0, width: 140, height: band), pull)
+        move(status, CGRect(x: right - 160, y: 0, width: 160, height: band), pull)
+        move(gauge, CGRect(x: right - Self.ear, y: 0, width: Self.ear, height: band), pull)
+        move(buttons, CGRect(x: right - 160, y: 0, width: 160, height: band), pull)
+
+        // What is below it lies still, and is scaled to the width of the shape as one picture.
+        for (kind, holder) in holders { scale(holder, by: kind == layer ? 1 : max(0.3, size.width / max(1, width(kind))), pull) }
+        scale(beside, by: open ? 1 : max(0.3, size.width / max(1, width(.chat))), pull)
+        let chat = CGRect(x: -width(.chat) / 2 + Self.shoulder, y: band, width: width(.chat) - 2 * Self.shoulder, height: geometry.full)
+        let list = CGRect(x: -width(.composer) / 2 + Self.shoulder, y: band, width: width(.composer) - 2 * Self.shoulder, height: geometry.full)
+        put(toast, width(.toast)); put(live, width(.live))
+        let room = max(100, list.width - aside.value)
+        // What is not seen waits until nothing moves.
+        if layer == .composer || !slides {
+            composer.fit(aside.target > 0 ? CGSize(width: room, height: geometry.full) : CGSize(width: room, height: 0))
+            composer.view.frame = CGRect(x: list.minX + aside.value, y: band, width: room, height: aside.target > 0 ? geometry.full : composer.height)
+        }
+        let out = Sidebar.width + Self.away
+        drawer.put(CGRect(x: chat.minX - out * (1 - aside.value / Sidebar.width), y: band, width: Sidebar.width, height: geometry.full), moves: slides)
+        sidebar.fit(drawer.bounds.size)
+        if sidebar.view.frame != drawer.bounds { sidebar.view.frame = drawer.bounds }
+        drawer.isHidden = !model.makesRoom && !slides
+        let place = CGRect(x: chat.minX + aside.value, y: band, width: chat.width - aside.value, height: geometry.full)
+        if layer == .chat || !slides {
+            board.put(slides ? CGRect(origin: place.origin, size: board.frame.size) : place, moves: slides)
+            board.set(room: place.width, moves: slides)
+        }
+        // The field stands on the lower edge of the window.
+        let foot = (layer == .chat ? size.height - band : board.wanted) - ReplyHost.most
+        if board.bar.frame.minY != foot {
+            let old = board.bar.layer!.position
+            board.bar.setFrameOrigin(CGPoint(x: 0, y: foot))
+            if let pull, layer == .chat, shown == .chat { board.bar.layer!.glide(from: old, pull) }
+        }
+        board.stand(on: foot + ReplyHost.most, layer == .chat && shown == .chat ? pull : nil)
+        if !glow.isHidden { glow.frame = shape }
+        shown = layer
+        geometry.island = seen
+    }
+    /// What the last placing was for.
+    private var shown = Layer.collapsed
+    private func put(_ islet: Islet, _ width: CGFloat) {
+        let room = width - 2 * Self.shoulder
+        islet.fit(CGSize(width: room, height: 0))
+        islet.view.frame = CGRect(x: -room / 2, y: geometry.bandHeight, width: room, height: islet.height)
+    }
+    private func move(_ layer: CALayer, _ point: CGPoint, _ pull: Pull?) {
+        let old = layer.position
+        layer.position = point
+        if let pull { layer.glide(from: old, pull) }
+    }
+    private func move(_ view: NSView, _ frame: CGRect, _ pull: Pull?) {
+        guard let layer = view.layer else { return }
+        let old = layer.position
+        if let view = view as? FlatView { view.put(frame, moves: slides) } else if view.frame != frame { view.frame = frame }
+        if let pull { layer.glide(from: old, pull) }
+    }
+    /// Around the middle of the strip.
+    private func scale(_ holder: NSView, by share: CGFloat, _ pull: Pull?) {
+        guard let layer = holder.layer else { return }
+        let old = layer.sublayerTransform, top = geometry.bandHeight
+        layer.sublayerTransform = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(0, top, 0), share, share, 1), 0, -top, 0)
+        if let pull { layer.glide(fromInside: old, pull) }
+    }
+
+    /// The screen, or the notch in it, is another one.
+    func measure() {
+        now {
+            ground.fit(notch: CGSize(width: geometry.notchWidth, height: geometry.bandHeight))
+            if !slides { wide.jump(to: geometry.chatWidth) }
+            if geometry.asleep { place(nil) }
+        }
+    }
+
+    // MARK: Turning into something else
+
+    /// Lays out what will be seen next, so that it is there the moment it is asked for.
+    func prepare(_ next: Layer) {
+        now {
+            if next == .chat { board.sync() }
+            for islet in [toast, live] where next == .toast || next == .live { islet.fit(anew: true) }
+            wide.jump(to: geometry.chatWidth)
+            place(nil)
+            // Drawn already, too faint to be seen, so that its pictures are where they are needed.
+            if holders[next]?.layer?.opacity == 0 { holders[next]?.layer?.opacity = 0.002 }
+            if beside.layer?.opacity == 0, next == .composer || next == .chat { beside.layer?.opacity = 0.002 }
+            layoutSubtreeIfNeeded()
+        }
+    }
+    func turn(into next: Layer, _ pull: Pull) {
+        let last = layerNow
+        finishSliding()
+        now {
+            geometry.layer = next
+            geometry.hovering = false
+            geometry.rest = Self.restSize(model, geometry)
+            board.shown = next == .chat
+            veil.layer?.mask = mist
+            place(pull)
+            for (kind, holder) in holders { fade(holder, on: kind == next, in: last) }
+            fade(beside, on: open, in: last)
+            ground.turn(open: next != .collapsed)
+            shoulders.forEach { $0.fade(to: shoulder, 0.25) }
+            rim.layer?.fade(to: next == .collapsed ? 0 : 1, 0.25)
+            strip(0.22)
+        }
+        board.bar.window?.invalidateCursorRects(for: board.bar)
+    }
+    /// It fades out a little sooner than the shape comes to rest.
+    private func fade(_ holder: NSView, on: Bool, in last: Layer) {
+        guard let layer = holder.layer else { return }
+        let was = layer.opacity > 0.01
+        // Two texts at once are a mess, so what gives way to something else to read is gone first.
+        if on { layer.fade(to: 1, 0.24, after: was ? 0 : 0.07) } else if was { layer.fade(to: geometry.asleep ? 0 : 0.002, open ? 0.12 : 0.27, open ? .easeOut : .easeInEaseOut) }
+    }
+    private func strip(_ time: Double) {
+        let folded = layerNow == .collapsed
+        for (view, on) in [(caption, !folded && layerNow != .toast), (pinned, folded), (status, folded), (gauge, layerNow == .live), (buttons, open)] { view.layer?.fade(to: on ? 1 : 0, time) }
+    }
+    /// Nothing moves any more. `asleep`: nor is anything seen.
+    func rest(asleep: Bool) {
+        now {
+            veil.layer?.mask = nil
+            for (kind, holder) in holders where kind != layerNow { holder.layer?.opacity = 0 }
+            if !open { beside.layer?.opacity = 0 }
+            board.rest()
+        }
+        board.sleep(asleep)
+    }
+    func hover(_ on: Bool) {
+        geometry.hovering = on
+        now { place(.small) }
+    }
+    /// The folded island has other words beside it.
+    func refit(_ size: CGSize, _ pull: Pull?) {
+        geometry.rest = size
+        now { place(pull) }
+    }
+    /// Its contents have become taller or shorter.
+    private func fit() {
+        guard !fitting else { return }
+        fitting = true
+        DispatchQueue.main.async { [self] in
+            fitting = false
+            fit(.small)
+        }
+    }
+    private func fit(_ pull: Pull) {
+        let next = height(layerNow)
+        if slides { return high.target = next }
+        guard shape.height != clip.frame.height || open else { return }
+        now { place(geometry.asleep ? nil : pull) }
+    }
+    private var fitting = false
+
+    // MARK: Another width
+
+    /// The wide window and back. The sidebar and the chats go with its edges.
+    func broaden() {
+        geometry.broad.toggle()
+        slide()
+    }
+    private func slide() {
+        roomy = model.makesRoom
+        guard open else {
+            wide.jump(to: geometry.chatWidth)
+            aside.jump(to: model.aside)
+            return now { place(nil) }
+        }
+        if !slides { high.jump(to: height(layerNow)) }
+        (wide.target, aside.target) = (geometry.chatWidth, model.aside)
+        high.target = height(layerNow)
+        guard !slides else { return }
+        onMove?(true)
+        Clock.shared.run(for: self, on: window?.screen) { [weak self] time in
+            guard let self else { return false }
+            wide.advance(time); aside.advance(time); high.advance(time)
+            let there = [wide.settles(within: 0.3), aside.settles(within: 0.3), high.settles(within: 0.3)].allSatisfy(\.self)
+            place(nil)
+            guard there else { return true }
+            DispatchQueue.main.async { self.finishSliding(); self.onMove?(false) }
+            return false
+        }
+    }
+    private func finishSliding() {
+        Clock.shared.stop(for: self)
+        wide.jump(to: geometry.chatWidth)
+        aside.jump(to: model.aside)
+        now { place(nil) }
+        board.rest()
+    }
+
+    // MARK: Light
+
+    /// While the island listens, its lower edge is brighter.
+    private func shine(_ on: Bool) {
+        guard on != shining else { return }
+        shining = on
+        if on { glow.isHidden = false; glow.frame = shape }
+        glow.rootView = AnyView(Glow(on: on, corner: corner))
+        if !on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in if let self, !shining { glow.isHidden = true } } }
+    }
+    private var shining = false
+    private struct Glow: View {
+        let on: Bool, corner: CGFloat
+        var body: some View {
+            let shape = UnevenRoundedRectangle(bottomLeadingRadius: corner, bottomTrailingRadius: corner, style: .continuous)
+            ZStack { if on { shape.stroke(.white.opacity(0.22), lineWidth: 14).blur(radius: 14).transition(.opacity) } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .mask { LinearGradient(colors: [.clear, .black], startPoint: UnitPoint(x: 0.5, y: 0.25), endPoint: .bottom) }
+                .animation(.easeOut(duration: 0.45), value: on)
+        }
+    }
+
+    // MARK: The pointer
+
+    var onHover: ((Bool) -> Void)?
+    private var area: NSTrackingArea?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard area == nil else { return }
+        let next = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(next)
+        area = next
+    }
+    private func holds(_ event: NSEvent) -> Bool { seen.contains(convert(event.locationInWindow, from: nil)) }
+    override func mouseEntered(with event: NSEvent) { if event.trackingArea === area, holds(event) { onHover?(true) } }
+    override func mouseMoved(with event: NSEvent) { if layerNow == .collapsed { onHover?(holds(event)) } }
+    override func mouseExited(with event: NSEvent) { if event.trackingArea === area { onHover?(false) } }
+
+    /// Folded, it is one button. So is a notice, and what is heard while the window is away.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let inside = convert(point, from: superview)
+        if let hit = overlay.hitTest(inside) { return hit }
+        guard seen.contains(inside) else { return nil }
+        return open ? axis.hitTest(inside) ?? self : self
+    }
+    private var pressed = false
+    override func mouseDown(with event: NSEvent) { pressed = !open }
+    override func mouseUp(with event: NSEvent) {
+        guard pressed, holds(event) else { return }
+        pressed = false
+        switch layerNow {
+        case .toast: if let toast = model.toast { model.openChat(toast.threadId) }
+        case .collapsed: model.toggle()
+        case .live: model.unfold()
+        default: break
+        }
+    }
+}
+
+/// Holds others, counts from the top, and draws nothing.
+class FlatView: NSView {
+    var passes = false
+    private var home: CGPoint?
+    /// `moves`: the next frame brings another place. Until it is over only the picture goes there. The view follows at the
+    /// end: every view in it would hear of every step otherwise, and SwiftUI lays out all it has each time.
+    func put(_ next: CGRect, moves: Bool) {
+        guard let layer else { return }
+        if moves, abs(next.width - frame.width) < 0.01, abs(next.height - frame.height) < 0.01 {
+            let home = home ?? layer.position
+            self.home = home
+            layer.position = CGPoint(x: home.x + next.minX - frame.minX, y: home.y + next.minY - frame.minY)
+            return
+        }
+        if let home { layer.position = home; self.home = nil }
+        if frame != next { frame = next }
+    }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !passes, !isHidden, (layer?.opacity ?? 1) > 0.01 else { return nil }
+        // What lies in it may reach past it.
+        let inside = convert(point, from: superview)
+        for view in subviews.reversed() { if let hit = view.hitTest(inside) { return hit } }
+        return nil
+    }
+}
+
+/// What the words stand on: black at the notch, glass once open. Only a shade is left around the notch and under the
+/// buttons, so the notch melts into the window instead of sitting on a black bar. It is as large as it ever gets, and
+/// never changes.
+private final class GroundView: FlatView {
+    private let glass: NSView, black = PlainLayer(), shade = CAGradientLayer(), notch = CALayer(), cover = FlatView()
+    private static let room = CGRect(x: -720, y: -60, width: 1440, height: 1100)
+    private let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+
+    init() {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            glass = FlatView()
+            glass.layer?.backgroundColor = CGColor(gray: 0.07, alpha: 1)
+        } else {
+            let real = NSGlassEffectView()
+            real.style = .regular
+            real.cornerRadius = 0
+            glass = real
+        }
+        super.init(frame: .zero)
+        passes = true
+        glass.frame = Self.room
+        addSubview(glass)
+        glass.wantsLayer = true
+        glass.layer?.opacity = 0
+        addSubview(cover)
+        black.backgroundColor = CGColor(gray: 0, alpha: 1)
+        black.frame = Self.room
+        shade.colors = [CGColor(gray: 0, alpha: 0.30), CGColor(gray: 0, alpha: 0)]
+        shade.frame = CGRect(x: -720, y: 0, width: 1440, height: 90)
+        shade.opacity = 0
+        notch.opacity = 0
+        (notch.shadowColor, notch.shadowOpacity, notch.shadowRadius, notch.shadowOffset) = (CGColor(gray: 0, alpha: 1), 0.75, 9, .zero)
+        for layer in [black, shade, notch] { cover.layer?.addSublayer(layer) }
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func fit(notch size: CGSize) {
+        guard size.width > 0 else { return notch.isHidden = true }
+        notch.isHidden = false
+        notch.shadowPath = CGPath(roundedRect: CGRect(x: -(size.width + 6) / 2, y: -20, width: size.width + 6, height: size.height + 23), cornerWidth: 14, cornerHeight: 14, transform: nil)
+    }
+    private var dark: Float = 0.24, open = false
+    func dim(to next: Float) {
+        dark = next
+        if open { black.fade(to: next, 0.16) }
+    }
+    func turn(open: Bool) {
+        self.open = open
+        // The glass stays whole while the island moves and hides only behind solid black: half-faded glass does not blur,
+        // and the text underneath would flash through it.
+        glass.layer?.fade(to: open ? 1 : 0, open ? 0.03 : 0.12, after: open ? 0 : 0.36, .linear)
+        black.fade(to: open ? dark : 1, open ? 0.26 : 0.3, open ? .easeOut : .easeInEaseOut)
+        shade.fade(to: open && !solid ? 1 : 0, 0.26)
+        notch.fade(to: open && !solid ? 1 : 0, 0.26)
+    }
+}
+
+/// Stands at the top of the room it gets. Asked for its size without a limit, it is as tall as what is in it.
+struct Hung: Layout {
+    /// It takes all of the room.
+    var fills = false
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: proposal.width ?? size.width, height: proposal.height.flatMap { $0 < 100_000 ? $0 : nil } ?? size.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: fills ? bounds.height : nil))
+    }
+}
+
+/// SwiftUI content that says how tall it is with a given width.
+@MainActor
+final class Islet {
+    @MainActor @Observable final class Way { var fills = false }
+    private struct Sized: View {
+        let content: AnyView, way: Way, tell: (CGFloat) -> Void
+        var body: some View { Hung(fills: way.fills) { content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tell($0) } } }
+    }
+    private let way = Way()
+    private let controller: NSHostingController<AnyView>
+    var view: NSView { controller.view }
+    private(set) var height: CGFloat = 0
+    private var size = CGSize(width: -1, height: -1)
+    var onHeight: (() -> Void)?
+
+    init(_ content: AnyView) {
+        controller = NSHostingController(rootView: AnyView(EmptyView()))
+        (controller.sizingOptions, controller.safeAreaRegions) = ([], [])
+        controller.view.wantsLayer = true
+        controller.rootView = AnyView(Sized(content: content, way: way) { [weak self] in self?.told($0) })
+    }
+    /// No height: as tall as it wants to be.
+    func fit(_ next: CGSize) {
+        guard next != size else { return }
+        size = next
+        if way.fills != (next.height > 0) { way.fills.toggle() }
+        if next.height == 0 { fit(anew: true) }
+    }
+    func fit(anew: Bool) {
+        guard size.width > 0, size.height == 0 else { return }
+        height = controller.sizeThatFits(in: CGSize(width: size.width, height: .greatestFiniteMagnitude)).height
+    }
+    private func told(_ next: CGFloat) {
+        guard size.height == 0, abs(next - height) > 0.4 else { return }
+        height = next
+        onHeight?()
+    }
+}
+
+/// SwiftUI content as large as its place. It is laid out only for another size: moved by itself, a hosting view would
+/// lay out all it has for every step of the way.
+final class Slip: FlatView {
+    private final class Host: NSHostingView<AnyView> { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
+    private let host = Host(rootView: AnyView(EmptyView()))
+    init(_ content: AnyView = AnyView(EmptyView())) {
+        super.init(frame: .zero)
+        (host.sizingOptions, host.safeAreaRegions) = ([], [])
+        addSubview(host)
+        host.rootView = content
+    }
+    required init?(coder: NSCoder) { nil }
+    var content: AnyView { get { host.rootView } set { host.rootView = newValue } }
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        if host.frame.size != size { host.frame = CGRect(origin: .zero, size: size) }
+    }
+}
+/// The open picker and what is being dragged.
+private final class Overlay: NSHostingView<AnyView> {
+    var place: () -> CGRect = { .zero }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { place().contains(CGPoint(x: point.x, y: point.y)) ? super.hitTest(point) : nil }
+}
