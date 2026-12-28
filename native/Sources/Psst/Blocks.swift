@@ -8,6 +8,8 @@ protocol Shelf: AnyObject {
     var geometry: Geometry { get }
     /// The thread whose chat this is.
     var thread: String { get }
+    /// So much of it is seen at once.
+    var pane: CGFloat { get }
     /// A block has become taller or shorter by itself.
     func resized(_ block: Block)
     func flip(_ key: String)
@@ -38,6 +40,8 @@ class Block {
     var near = false
     /// Its lines find their place anew with every frame. The others are given their width when nothing moves.
     var flows: Bool { true }
+    /// It is as tall as what is seen at once, and scrolls in itself.
+    var fills: Bool { false }
 
     init(_ root: CALayer = PlainLayer()) { self.root = root }
 
@@ -828,13 +832,15 @@ final class HostBlock: Block {
     private final class Hosting: NSHostingController<AnyView> {}
     private let host: Hosting
     private let fixed: CGFloat?
+    override var fills: Bool { filling }
+    private let filling: Bool
     private weak var shelf: Shelf?
     override var view: NSView? { host.view }
     override var flows: Bool { fixed != nil }
 
     /// `fixed`: it needs this much height at any width, and nobody has to ask.
-    init(_ content: some View, fixed: CGFloat? = nil, on shelf: Shelf) {
-        (self.fixed, self.shelf) = (fixed, shelf)
+    init(_ content: some View, fixed: CGFloat? = nil, fills: Bool = false, on shelf: Shelf) {
+        (self.fixed, filling, self.shelf) = (fixed, fills, shelf)
         host = Hosting(rootView: AnyView(EmptyView()))
         host.sizingOptions = []
         host.view.wantsLayer = true
@@ -844,19 +850,20 @@ final class HostBlock: Block {
     }
     private func wrap(_ content: some View) -> AnyView {
         guard let shelf else { return AnyView(content) }
-        return AnyView(Hung { Sized(tell: { [weak self] in self?.told($0) }, content: content) }
+        return AnyView(Hung(fills: fills) { Sized(tell: { [weak self] in self?.told($0) }, content: content) }
             .environment(shelf.model).environment(shelf.geometry).environment(\.colorScheme, .dark).tint(.white)
             .environment(\.openURL, OpenURLAction { [weak shelf] in shelf?.follow($0); return .handled }))
     }
     func take(_ content: some View) { host.rootView = wrap(content) }
     private var known: CGFloat?
     private func told(_ next: CGFloat) {
-        guard fixed == nil, next != known, width > 0 else { return }
+        guard fixed == nil, !fills, next != known, width > 0 else { return }
         known = next
         if next != height { shelf?.resized(self) }
     }
     override func measure(_ width: CGFloat) -> CGFloat {
         if let fixed { return fixed }
+        if fills { return shelf?.pane ?? 100 }
         let height = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
         known = height
         return height

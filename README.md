@@ -26,6 +26,12 @@ its app, show it in Finder or copy its path. Of a very long file you see the fir
 Web links and HTML files open in your default browser, PDFs, films and office documents in their own apps, and folders and
 everything else in Finder.
 
+**Pages.** An inline-vis page stands in the chat as in bb, up to 2,000 pixels tall. Of a longer one you see the beginning, and
+“Show the whole page” opens it in a tile of its own, like a file. So it is always clear what scrolls: over the chat it is the
+chat, in the tile it is the page. Point at a page, and a button at its corner opens it in your browser; the tile has the same
+button beside its name. Esc or **⌘W** closes the tile, and the page keeps its place for a while. What you type after a click in
+a page goes into the field, unless the page has a field of its own there.
+
 **Side chats.** The bubble with a plus beside the name of a thread, or **⌘S**, opens a side chat below it. It knows what was
 said in the thread so far, and nothing you say there goes back. It is named after your first message; one you never wrote in
 is gone when you close it. “Side chats and files” in the window's settings puts both beside the thread instead.

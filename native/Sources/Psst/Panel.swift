@@ -64,6 +64,26 @@ private final class IslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func becomeKey() { super.becomeKey(); onKey?() }
     override func cancelOperation(_ sender: Any?) { onEscape?() }
+    /// Brings the keyboard back to the field.
+    var onStray: (() -> Void)?
+    private var strays: [NSEvent] = []
+    /// Nothing has taken this key, for example because a page was clicked last. What is typed is meant for the field.
+    override func keyDown(with event: NSEvent) {
+        guard !(firstResponder is NSText), let onStray, event.modifierFlags.isDisjoint(with: [.command, .control]), let first = event.characters?.unicodeScalars.first,
+              first.value >= 32, first.value != 127, !(0xF700...0xF8FF).contains(first.value) else { return super.keyDown(with: event) }
+        strays.removeAll { event.timestamp - $0.timestamp > 1 }
+        strays.append(event)
+        if strays.count == 1 { onStray() }
+    }
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let done = super.makeFirstResponder(responder)
+        if firstResponder is NSText, !strays.isEmpty {
+            let typed = strays
+            strays = []
+            typed.forEach(sendEvent)
+        }
+        return done
+    }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
            let key = Keys.latin(event), onShortcut?(key) == true { return true }
@@ -118,6 +138,7 @@ final class PanelController {
         panel.contentView = stage
         panel.onEscape = { [weak model] in model?.escape() }
         panel.onKey = { [weak model] in model?.tookKeyboard() }
+        panel.onStray = { [weak model] in model?.focus() }
         panel.onShortcut = { [weak self, weak model] key in
             guard let model else { return false }
             switch key {

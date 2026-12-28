@@ -148,15 +148,18 @@ struct ChatPart: Decodable, Equatable {
     var mark: String?
     /// What the file is called, and how large it is in bytes.
     var name: String?, size: Int?
+    /// A page for a browser, and not a Markdown file.
+    var isWeb: Bool { kind == .page && !["md", "markdown"].contains(((path ?? "") as NSString).pathExtension.lowercased()) }
 }
 
 /// Can be megabytes long, so it is told from others by a mark made once.
 struct PageContent: Decodable, Hashable {
-    let markdown: Bool, content: String, base: String?
+    /// `base`: the address bb has for it. `path`: where it is, and `here`: on this Mac. Nil: it stands in the message itself.
+    let markdown: Bool, content: String, base: String?, path: String?, here: Bool
     let mark: Int
-    private enum Key: CodingKey { case markdown, content, base }
-    init(markdown: Bool, content: String, base: String?) {
-        self.markdown = markdown; self.content = content; self.base = base
+    private enum Key: CodingKey { case markdown, content, base, path, here }
+    init(markdown: Bool, content: String, base: String?, path: String? = nil, here: Bool = false) {
+        self.markdown = markdown; self.content = content; self.base = base; self.path = path; self.here = here
         var hasher = Hasher()
         hasher.combine(markdown); hasher.combine(content); hasher.combine(base)
         mark = hasher.finalize()
@@ -164,7 +167,14 @@ struct PageContent: Decodable, Hashable {
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: Key.self)
         self.init(markdown: try box.decode(Bool.self, forKey: .markdown), content: try box.decode(String.self, forKey: .content),
-                  base: try box.decodeIfPresent(String.self, forKey: .base))
+                  base: try box.decodeIfPresent(String.self, forKey: .base), path: try box.decodeIfPresent(String.self, forKey: .path),
+                  here: try box.decodeIfPresent(Bool.self, forKey: .here) ?? false)
+    }
+    /// What it calls itself.
+    var title: String? {
+        guard let found = content.range(of: "(?is)<title[^>]*>.*?</title>", options: .regularExpression) else { return nil }
+        let words = content[found].replacingOccurrences(of: "<[^>]*>", with: "", options: .regularExpression).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return words.isEmpty ? nil : words
     }
     static func == (a: Self, b: Self) -> Bool { a.mark == b.mark }
     func hash(into hasher: inout Hasher) { hasher.combine(mark) }

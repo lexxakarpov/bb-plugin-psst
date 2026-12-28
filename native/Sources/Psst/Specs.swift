@@ -6,7 +6,7 @@ struct Spec {
     enum What: Equatable {
         case words(Markdown.Block), quote([Markdown.Block]), bubble([Markdown.Passage])
         case letter(Sender, [Markdown.Passage], open: Bool), event(Sender)
-        case sent([ChatPart]), picture(ChatPart, most: CGFloat), page(ChatPart)
+        case sent([ChatPart]), picture(ChatPart, most: CGFloat), page(ChatPart, whole: Bool)
         case line(LineBlock.Line), printout(StepDetail), small(String, failed: Bool), error(String), spinner
         case thinking, skeleton, hint, interaction(Interaction)
     }
@@ -51,6 +51,7 @@ struct Reader {
     }
     /// A file. Its blocks are known by what is written in them: when it changes, those that nobody has touched stay.
     func sheet(_ item: ChatItem) -> [Spec] {
+        if item.parts.count == 1, item.parts[0].isWeb { return [Spec(key: item.id, what: .page(item.parts[0], whole: true))] }
         var specs = read(item), count: [Int: Int] = [:]
         for at in specs.indices {
             var name = 0
@@ -77,7 +78,7 @@ struct Reader {
             let key = "\(key) \(at)", gap = at == 0 ? gap : faint ? 13 : 10
             switch part.kind {
             case .image: specs.append(Spec(key: key, gap: gap, inset: inset, what: .picture(part, most: most)))
-            case .page: specs.append(Spec(key: key, gap: gap, inset: inset, what: .page(part)))
+            case .page: specs.append(Spec(key: key, gap: gap, inset: inset, what: .page(part, whole: false)))
             case .file: specs.append(Spec(key: key, gap: gap, inset: inset, what: .sent([part])))
             case .text:
                 var first = true
@@ -127,7 +128,7 @@ struct Reader {
         case .letter(let sender, let passages, let open): return LetterBlock(sender, passages, open: open, key, on: shelf)
         case .sent(let parts): return SentBlock(parts, on: shelf)
         case .picture(let part, let most): return PictureBlock(part, most: most, on: shelf)
-        case .page(let part): return HostBlock(InlinePage(part: part, thread: shelf.thread), on: shelf)
+        case .page(let part, let whole): return HostBlock(InlinePage(part: part, thread: shelf.thread, whole: whole), fills: whole, on: shelf)
         case .line(let line): return LineBlock(line, on: shelf)
         case .printout(let detail): return HostBlock(Printout(detail: detail), on: shelf)
         case .small(let text, let failed): return TextBlock(Paint.words(text, .systemFont(ofSize: 12), failed ? Paint.status(.failed) : Paint.faint))

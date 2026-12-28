@@ -22,6 +22,8 @@ struct Sheet: Equatable {
     /// The files that led to it.
     var trail: [String]
     private(set) var mark: String, chat: Chat
+    /// A page out of a message. It has all of the tile and scrolls in itself.
+    var page: ChatPart? { chat.items[0].parts.count == 1 ? chat.items[0].parts.first { $0.isWeb } : nil }
 
     /// Nil: there is nothing to show of it.
     init?(_ file: LinkedFile, visit: Int, trail: [String], back: Bool) {
@@ -30,6 +32,16 @@ struct Sheet: Equatable {
         (self.visit, self.trail) = (visit, trail)
         goal = if back { .back } else if let line = file.at?.line { .line(line) } else if let heading = file.at?.heading { .heading(heading) } else if let text = file.at?.text { .text(text) } else { .top }
         chat = Self.chat(file.path, parts, visit)
+    }
+    init(_ part: ChatPart, _ page: PageContent, visit: Int) {
+        var part = part
+        let file = (part.path ?? "") as NSString
+        // Opened again after it has changed, it is shown anew.
+        part.mark = String(page.mark)
+        name = part.html == nil ? file.lastPathComponent : page.title ?? "Page"
+        (path, place, here, attached, mark) = (page.path ?? "", file.deletingLastPathComponent, page.here, false, "")
+        (self.visit, trail, goal) = (visit, [], .top)
+        chat = Self.chat(page.path ?? "page \(page.mark)", [part], visit)
     }
     /// It has changed while it is open.
     mutating func take(_ file: LinkedFile) {
@@ -73,14 +85,19 @@ enum Link {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return (try? FileManager.default.copyItem(at: file, to: copy)) == nil ? file : copy
     }
+    /// The browser links open in. Another app may be there for HTML files, often an editor.
+    @MainActor static var browser: URL? { NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!) }
+    @MainActor static var browserName: String { browser?.deletingPathExtension().lastPathComponent ?? "the browser" }
+    @MainActor static func browse(_ file: URL, in browser: URL) {
+        let workspace = NSWorkspace.shared
+        workspace.open([file], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+    }
     /// Opens what the island does not show: pages in the browser, documents in their app. Everything else could also be
     /// a program, so it is only shown in its folder.
     @MainActor static func openOutside(_ found: LinkedFile) {
         let file = found.attached ? copy(found.path, named: found.name) : URL(filePath: found.path), workspace = NSWorkspace.shared
         let kind = (try? file.resourceValues(forKeys: [.contentTypeKey]))?.contentType
         func isAny(of kinds: [UTType]) -> Bool { kinds.contains { kind?.conforms(to: $0) == true } }
-        if isAny(of: [.html, .init("public.xhtml")].compactMap(\.self)), let browser = workspace.urlForApplication(toOpen: URL(string: "https://example.com")!) {
-            workspace.open([file], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
-        } else if isAny(of: [.pdf, .image, .audiovisualContent, .compositeContent, .presentation, .spreadsheet]) { workspace.open(file) } else { workspace.activateFileViewerSelecting([file]) }
+        if isAny(of: [.html, .init("public.xhtml")].compactMap(\.self)), let browser { browse(file, in: browser) } else if isAny(of: [.pdf, .image, .audiovisualContent, .compositeContent, .presentation, .spreadsheet]) { workspace.open(file) } else { workspace.activateFileViewerSelecting([file]) }
     }
 }

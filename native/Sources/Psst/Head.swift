@@ -82,7 +82,7 @@ final class GlyphButton: NSView {
 final class HeadView: NSView {
     static let height: CGFloat = 30
     private let model: IslandModel, geometry: Geometry, id: String
-    private var back: GlyphButton!, fork: GlyphButton!, archive: GlyphButton!, close: GlyphButton!
+    private var back: GlyphButton!, fork: GlyphButton!, archive: GlyphButton!, outside: GlyphButton!, close: GlyphButton!
     private let buttons = NSView()
     private let name = LabelLayer(), project = LabelLayer(), runs = LabelLayer(), effort = LabelLayer(), icon = GlyphLayer()
     private let dot: NSHostingView<AnyView>
@@ -98,8 +98,8 @@ final class HeadView: NSView {
         var typed: String?
         /// It is the one that is written to; there are others; it is the first of them; there is another place for it.
         var front = true, several = false, first = true, movable = false
-        /// `back`: it was opened from another file.
-        struct File: Equatable { let path: String, name: String, icon: String, here: Bool, attached: Bool, back: Bool }
+        /// `back`: it was opened from another file. `page`: it is a page out of a message.
+        struct File: Equatable { let path: String, name: String, icon: String, here: Bool, attached: Bool, back: Bool, page: ChatPart? }
         /// It is a file. Its folder stands in the place of the project.
         var file: File?
     }
@@ -118,6 +118,7 @@ final class HeadView: NSView {
         }
         fork = GlyphButton("plus.bubble", "Side chat (⌘S). It knows this thread and says nothing in it") { [weak self] in if let self { self.model.sideChat(of: face.thread) } }
         archive = GlyphButton("archivebox", "Archive") { [weak self] in if let self { self.model.archive(face.thread) } }
+        outside = GlyphButton("arrow.up.right", "Open in \(isFile ? Link.browserName : "the browser")") { [weak self] in if let self, let page = face.file?.page { self.model.browse(page, in: face.thread) } }
         close = GlyphButton("xmark", "Close (⌘W)") { [weak self] in if let self { self.model.close(tile) } }
         for label in [name, project, runs, effort, icon] { layer?.addSublayer(label) }
         icon.anchorPoint = CGPoint(x: 0.5, y: 0.5)
@@ -131,7 +132,7 @@ final class HeadView: NSView {
         addSubview(back)
         addSubview(dot)
         buttons.wantsLayer = true
-        [fork, archive, close].forEach { buttons.addSubview($0!) }
+        [fork, archive, outside, close].forEach { buttons.addSubview($0!) }
         addSubview(buttons)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -154,7 +155,8 @@ final class HeadView: NSView {
             back.isHidden = !goesBack
             close.isHidden = !next.several && next.file == nil
             if let file = next.file { icon.show(file.icon, 12.5) }
-            toolTip = next.file?.path
+            toolTip = next.file.flatMap { $0.path.isEmpty ? nil : $0.path }
+            outside.isHidden = next.file?.page == nil
             (fork.spins, fork.enabled) = (next.forking, next.canFork)
             place()
         }
@@ -189,14 +191,15 @@ final class HeadView: NSView {
     private var armed: Bool { !face.several || hovering || face.front }
     private var roomy: Bool { bounds.width > 300 }
     private func place() {
-        let middle: CGFloat = 17, count: CGFloat = face.file != nil ? 1 : face.several ? 3 : 2, right = bounds.width - 10
+        let middle: CGFloat = 17, row: [GlyphButton] = face.file == nil ? [fork, archive, close] : outside.isHidden ? [close] : [outside, close]
+        let count = CGFloat(face.file == nil && !face.several ? 2 : row.count), right = bounds.width - 10
         var left: CGFloat = goesBack ? 10 : 18
         if goesBack { back.setFrameOrigin(CGPoint(x: left, y: middle - 13)); left += 34 }
         dot.setFrameOrigin(CGPoint(x: left + 3.5 - 16.5, y: middle - 16.5))
         icon.position = CGPoint(x: left + 5, y: middle)
         left += face.file == nil ? 15 : 19
         buttons.frame = CGRect(x: right - 26 * count, y: middle - 13, width: 26 * count, height: 26)
-        for (at, button) in [fork!, archive!, close!].suffix(Int(max(count, face.file == nil ? 3 : 1))).enumerated() { button.setFrameOrigin(CGPoint(x: CGFloat(at) * 26, y: 0)) }
+        for (at, button) in row.enumerated() { button.setFrameOrigin(CGPoint(x: CGFloat(at) * 26, y: 0)) }
         var end = roomy || armed ? buttons.frame.minX - 8 : right
         [project, runs, effort].forEach { $0.isHidden = !wide }
         if wide, !face.model.isEmpty {
@@ -233,7 +236,7 @@ final class HeadView: NSView {
     override func mouseExited(with event: NSEvent) { hovering = false }
     func look() {
         hovering = window.map { bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
-        [back, fork, archive, close].forEach { $0?.look() }
+        [back, fork, archive, outside, close].forEach { $0?.look() }
     }
     /// Buttons that are out of sight are not there to be hit.
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -276,7 +279,7 @@ final class HeadView: NSView {
         }
     }
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let file = face.file else { return nil }
+        guard let file = face.file, !file.path.isEmpty else { return nil }
         let menu = NSMenu(), url = file.attached ? Link.copy(file.path, named: file.name) : URL(filePath: file.path)
         if file.here {
             if let app = NSWorkspace.shared.urlForApplication(toOpen: url) {

@@ -13,7 +13,7 @@ final class MediaStore {
         cache.totalCostLimit = 40 << 20
     }
 
-    private func key(_ part: ChatPart, _ thread: String) -> NSString { "\(thread)|\(part.source ?? "")|\(part.path ?? "")|\(part.seq ?? 0)|\(part.mark ?? "")" as NSString }
+    private func key(_ part: ChatPart, _ thread: String) -> NSString { "\(thread)|\(part.source ?? "")|\(part.path ?? "")|\(part.seq ?? 0)|\(part.kind == .page ? "" : part.mark ?? "")" as NSString }
     func ready(_ part: ChatPart, in thread: String) -> NSImage? { cache.object(forKey: key(part, thread)) }
 
     func image(_ part: ChatPart, in thread: String) async throws -> NSImage {
@@ -59,8 +59,8 @@ final class MediaStore {
 
     /// Starts the browser for pages, which takes longer than anything else here.
     func wake() async { await WebPage.wake(when: calm) }
-    fileprivate func warm(_ page: PageContent) async {
-        await WebPage.warm(page, when: calm)
+    fileprivate func warm(_ page: PageContent, whole: Bool = false) async {
+        await WebPage.warm(page, whole, when: calm)
         refill?.cancel()
         refill = Task {
             // When nobody is at it: this takes the time of ten frames.
@@ -90,6 +90,19 @@ final class MediaStore {
         }
     }
 
+    /// Opens a page in the browser. A file has an address with bb, where what lies beside it is found as well. What stands
+    /// in the message itself is written into a file.
+    func browse(_ part: ChatPart, in thread: String) async throws {
+        let page = try await page(part, in: thread)
+        if let link = page.base.flatMap(URL.init) { NSWorkspace.shared.open(link); return }
+        guard let browser = Link.browser else { throw BBError(message: "There is no browser to open the page in") }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Psst/pages", directoryHint: .isDirectory)
+        let file = folder.appending(path: "page-\(String(UInt(bitPattern: page.mark), radix: 36)).html")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(WebPage.shell(page, .browser).utf8).write(to: file)
+        Link.browse(file, in: browser)
+    }
+
     private var pages: [NSString: PageContent] = [:]
     /// As it was last time. The file may have changed since, so it is read again anyway.
     func knownPage(_ part: ChatPart, in thread: String) -> PageContent? {
@@ -111,16 +124,29 @@ private struct MediaFailure: View {
 
 /// An inline-vis page, shown the way bb shows it: as tall as its content, right on the glass and in a frame that
 /// can reach nothing. A Markdown file sits on a card, also like in bb.
+///
+/// Scrolling belongs to the chat alone. Of a page that is too long for it only the beginning stands there, and the rest
+/// is read in a tile of its own (`whole`), where scrolling belongs to the page.
 struct InlinePage: View {
     @Environment(IslandModel.self) private var model
     let part: ChatPart
     let thread: String
+    var whole = false
     @Environment(Geometry.self) private var geometry
     @Environment(\.asleep) private var asleep
     @State private var fresh: PageContent?
     @State private var height: CGFloat?
     @State private var failure: String?
-    private var ready: PageContent? { model.media.knownPage(part, in: thread).flatMap { $0.markdown || WebPage.isKept($0) ? $0 : nil } }
+    @State private var hovering = false
+    /// Something in it has been unfolded, and now it is too long. It does not shut under the pointer for that.
+    @State private var grown = false
+    private var ready: PageContent? { model.media.knownPage(part, in: thread).flatMap { $0.markdown || WebPage.isKept($0, whole) ? $0 : nil } }
+
+    /// As in bb, a page up to this height is shown as it is. Of a longer one there is so much to see.
+    private static let most: CGFloat = 2000, glimpse: CGFloat = 320
+    private func room(for height: CGFloat) -> CGFloat {
+        if let most = part.height { min(height, most) } else if height <= Self.most { height } else { grown ? Self.most : Self.glimpse }
+    }
 
     var body: some View {
         Group {
@@ -128,16 +154,14 @@ struct InlinePage: View {
                 if page.markdown {
                     Markdown(source: page.content).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color(red: 0.078, green: 0.078, blue: 0.086).opacity(0.82), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                } else {
-                    WebPage(page: page, asleep: asleep) { height = $0 }
-                        .id(page)
-                        .frame(height: min(height ?? WebPage.height(of: page) ?? 120, CGFloat(part.height ?? 2000)))
-                }
+                } else if whole {
+                    WebPage(page: page, whole: true, cut: false, asleep: asleep) { _ in }.id(page)
+                } else { glimpse(of: page) }
             } else if let failure { MediaFailure(text: failure).padding(.vertical, 10) } else {
                 Spinner().frame(maxWidth: .infinity).frame(height: 120)
             }
         }
-        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: whole ? .infinity : nil, alignment: whole ? .top : .leading)
         .clipped()
         // A browser view takes a few frames to start, so the first one waits until the window has opened.
         .task(id: [part.path ?? "", part.html ?? "", geometry.still ? "still" : ""]) {
@@ -147,16 +171,52 @@ struct InlinePage: View {
                 // Laid out unseen, the chat was still a moment ago, and by now the window is on its way.
                 try Task.checkCancellation()
                 // It comes with its height, so the chat moves once at the most.
-                if !page.markdown { await model.media.warm(page) }
+                if !page.markdown { await model.media.warm(page, whole: whole) }
                 try Task.checkCancellation()
                 fresh = page; failure = nil
             } catch is CancellationError {
             } catch { failure = "\(part.path ?? "Page"): \(error.localizedDescription)" }
         }
     }
+
+    private func glimpse(of page: PageContent) -> some View {
+        let full = height ?? WebPage.height(of: page) ?? 120, room = room(for: full), cut = full > room + 1
+        return WebPage(page: page, whole: false, cut: cut, asleep: asleep) { next in
+            if hovering, let height, height <= Self.most, next > Self.most { grown = true }
+            height = next
+        }
+        .id(page)
+        .frame(height: room)
+        .overlay(alignment: .bottom) { if cut { WholePageButton { model.open(page: part, in: thread) } } }
+        .overlay(alignment: .topTrailing) { BrowserButton { model.browse(part, in: thread) }.padding(4).opacity(hovering ? 1 : 0) }
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+    }
 }
 
-/// Passes vertical scrolling on to the chat: the page itself is never taller than its frame.
+/// Lies where a page fades away, and opens all of it.
+private struct WholePageButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: action) {
+            Text("Show the whole page").font(.system(size: 12, weight: .medium)).foregroundStyle(hovering ? Ink.soft : Ink.faint)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).frame(height: PassiveWebView.fading).onHover { hovering = $0 }
+    }
+}
+/// It lies on the page, whatever is there, so it brings its own ground.
+private struct BrowserButton: View {
+    let action: () -> Void
+    var body: some View {
+        IconButton(symbol: "arrow.up.right", help: "Open in \(Link.browserName)", action: action)
+            .background(Color(red: 0.11, green: 0.11, blue: 0.125).opacity(0.92), in: Circle())
+            .overlay(Circle().strokeBorder(Ink.line, lineWidth: 1))
+    }
+}
+
+/// Passes vertical scrolling on to the chat, unless the page has a tile for itself.
 private final class PassiveWebView: WKWebView {
     /// Files are for the window and not for the page.
     override func registerForDraggedTypes(_ types: [NSPasteboard.PasteboardType]) {}
@@ -164,13 +224,32 @@ private final class PassiveWebView: WKWebView {
     /// Not on screen.
     var free = false
     let reporter = WebPage.Reporter()
+    /// It scrolls in itself.
+    var whole = false
+    /// There is more of it than its frame shows, so it fades away at its lower edge. The last line there is for the button.
+    var cut = false { didSet { if cut != oldValue { fade() } } }
+    static let fading: CGFloat = 116
+    private func fade() {
+        guard cut, bounds.height > 0 else { layer?.mask = nil; return }
+        let shade = layer?.mask as? CAGradientLayer ?? CAGradientLayer(), high = bounds.height, below = layer?.isGeometryFlipped != true && !isFlipped
+        shade.colors = [Paint.white(1), Paint.white(1), Paint.white(0)]
+        shade.locations = [0, NSNumber(value: max(0, 1 - Self.fading / high)), NSNumber(value: 1 - 22 / high)]
+        (shade.startPoint, shade.endPoint) = (CGPoint(x: 0.5, y: below ? 1 : 0), CGPoint(x: 0.5, y: below ? 0 : 1))
+        now { shade.frame = bounds; layer?.mask = shade }
+    }
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        if cut { fade() }
+    }
     override func scrollWheel(with event: NSEvent) {
-        if abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) { nextResponder?.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
+        if !whole, abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) { nextResponder?.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
     }
 }
 
 private struct WebPage: NSViewRepresentable {
     let page: PageContent
+    /// With a tile for itself; or with more to it than its frame shows.
+    let whole: Bool, cut: Bool
     let asleep: Bool
     let onHeight: (CGFloat) -> Void
 
@@ -178,26 +257,26 @@ private struct WebPage: NSViewRepresentable {
     /// opened again and again.
     private static var kept: [PassiveWebView] = []
     private static var heights: [Int: CGFloat] = [:]
-    static func isKept(_ page: PageContent) -> Bool { kept.contains { $0.page == page } }
+    static func isKept(_ page: PageContent, _ whole: Bool = false) -> Bool { kept.contains { $0.page == page && $0.whole == whole } }
     static func height(of page: PageContent) -> CGFloat? { heights[page.mark] }
     /// The width of a page in a chat, on which its height depends.
     private static let width: CGFloat = 684
 
     /// Loads a page out of sight and waits until its height is known.
-    static func warm(_ page: PageContent, when calm: () async -> Void) async {
-        if !isKept(page) {
-            let html = await Task.detached(priority: .userInitiated) { shell(page) }.value
+    static func warm(_ page: PageContent, _ whole: Bool, when calm: () async -> Void) async {
+        if !isKept(page, whole) {
+            let html = await Task.detached(priority: .userInitiated) { shell(page, whole ? .tile : .chat) }.value
             if spare == nil { await calm() }
             guard !Task.isCancelled else { return }
-            if !isKept(page) {
-                let view = load(page, html)
+            if !isKept(page, whole) {
+                let view = load(page, html, whole)
                 view.free = true
                 view.frame.size = CGSize(width: width, height: 300)
                 view.reporter.onHeight = { heights[page.mark] = $0 }
                 while kept.count(where: \.free) > 6, let oldest = kept.firstIndex(where: { $0.free && $0 !== view }) { kept.remove(at: oldest).stopLoading() }
             }
         }
-        for _ in 0..<60 where heights[page.mark] == nil && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<60 where !whole && heights[page.mark] == nil && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
     }
     /// Every page starts a browser process of its own, which holds everything else up for some frames. One is always
     /// running already, with nothing in it, for the next page.
@@ -212,8 +291,9 @@ private struct WebPage: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> PassiveWebView {
-        let view = Self.kept.first { $0.page == page && $0.free } ?? Self.load(page, Self.shell(page))
+        let view = Self.kept.first { $0.page == page && $0.whole == whole && $0.free } ?? Self.load(page, Self.shell(page, whole ? .tile : .chat), whole)
         view.free = false
+        view.cut = cut
         view.isHidden = asleep
         view.reporter.onHeight = { [page] in
             Self.heights[page.mark] = $0
@@ -222,7 +302,10 @@ private struct WebPage: NSViewRepresentable {
         return view
     }
     /// A page nobody sees has no reason to run.
-    func updateNSView(_ view: PassiveWebView, context: Context) { if view.isHidden != asleep { view.isHidden = asleep } }
+    func updateNSView(_ view: PassiveWebView, context: Context) {
+        if view.isHidden != asleep { view.isHidden = asleep }
+        view.cut = cut
+    }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: PassiveWebView, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions(by: .zero) }
     static func dismantleNSView(_ view: PassiveWebView, coordinator: ()) {
         view.reporter.onHeight = nil
@@ -234,10 +317,10 @@ private struct WebPage: NSViewRepresentable {
         if kept.count(where: \.free) > 3, let oldest = kept.firstIndex(where: \.free) { kept.remove(at: oldest).stopLoading() }
     }
 
-    private static func load(_ page: PageContent, _ html: String) -> PassiveWebView {
+    private static func load(_ page: PageContent, _ html: String, _ whole: Bool) -> PassiveWebView {
         let view = spare ?? browser()
         spare = nil
-        view.page = page
+        (view.page, view.whole) = (page, whole)
         view.loadHTMLString(html, baseURL: nil)
         kept.append(view)
         return view
@@ -261,7 +344,7 @@ private struct WebPage: NSViewRepresentable {
         var onHeight: ((CGFloat) -> Void)?
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let value = message.body as? Double, value.isFinite, value > 0 else { return }
-            onHeight?(min(2000, max(40, value)))
+            onHeight?(max(40, value))
         }
         func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url, url.scheme != "about" else { return .allow }
@@ -271,24 +354,46 @@ private struct WebPage: NSViewRepresentable {
     }
 
     /// The page is an agent's work, so it runs in a sandboxed frame without an origin, like in bb.
-    /// The shell around it only passes the height on.
-    private nonisolated static func shell(_ page: PageContent) -> String {
-        let base = page.base.map { "<base href=\"\($0)\">" } ?? ""
-        let document = "<!doctype html><meta charset=\"utf-8\">\(base)<style>\(theme)</style><script>\(reporter)</script>\(page.content)"
+    /// In a chat the shell around it only passes the height on. Elsewhere the frame is as tall as what is seen of it, and
+    /// the page scrolls in it. The browser gets the same colours: a page may count on them.
+    enum Place { case chat, tile, browser }
+    nonisolated static func shell(_ page: PageContent, _ place: Place) -> String {
+        // Many sites refuse to be shown in a frame, so in the browser links open beside it.
+        let base = page.base.map { "<base href=\"\($0)\">" } ?? (place == .browser ? "<base target=\"_blank\">" : "")
+        let room = switch place {
+        case .chat: ""
+        case .tile: "html{padding:14px 0 18px}"
+        case .browser: "html{box-sizing:border-box;max-width:1148px;margin:0 auto;padding:28px 24px}"
+        }
+        let document = "<!doctype html><meta charset=\"utf-8\">\(base)<style>\(theme)\(room)</style><script>\(place == .chat ? reporter : "")\(anchors)</script>\(page.content)"
         let quoted = (try? String(data: JSONEncoder().encode(document), encoding: .utf8)) ?? "\"\""
         return """
-        <!doctype html><meta charset="utf-8">
-        <style>html,body{margin:0;background:transparent;overflow:hidden}iframe{display:block;border:0;width:100%;height:2000px;color-scheme:dark}</style>
-        <iframe id="page" sandbox="allow-scripts allow-forms"></iframe>
+        <!doctype html><meta charset="utf-8"><title>\(place == .browser ? page.title ?? "Page" : "")</title>
+        <style>html,body{margin:0;background:\(place == .browser ? "#141416" : "transparent");overflow:hidden}iframe{display:block;border:0;width:100%;height:\(place == .chat ? "2000px" : "100vh");color-scheme:dark}</style>
+        <iframe id="page" sandbox="allow-scripts allow-forms\(place == .browser ? " allow-popups allow-popups-to-escape-sandbox" : "")"></iframe>
         <script>
         const page = document.getElementById("page");
-        addEventListener("message", ({ source, data }) => {
-          if (source === page.contentWindow && typeof data?.psstHeight === "number") webkit.messageHandlers.height.postMessage(data.psstHeight);
-        });
+        \(place == .chat ? listener : "")
         page.srcdoc = \(quoted.replacingOccurrences(of: "</", with: "<\\/"));
         </script>
         """
     }
+    private nonisolated static let listener = """
+        addEventListener("message", ({ source, data }) => {
+          if (source === page.contentWindow && typeof data?.psstHeight === "number") webkit.messageHandlers.height.postMessage(data.psstHeight);
+        });
+        """
+    /// With a base address, a link to a place in the page would lead out of it.
+    private nonisolated static let anchors = """
+    addEventListener("click", (event) => {
+      const name = event.target.closest?.("a[href^='#']")?.getAttribute("href").slice(1);
+      if (name === undefined || event.defaultPrevented) return;
+      event.preventDefault();
+      let plain = name;
+      try { plain = decodeURIComponent(name); } catch {}
+      (plain ? document.getElementById(plain) ?? document.getElementsByName(plain)[0] : document.documentElement)?.scrollIntoView();
+    });
+    """
 
     private nonisolated static let reporter = """
     (() => {

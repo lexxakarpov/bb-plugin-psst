@@ -1339,6 +1339,8 @@ final class IslandModel {
         guard let rest = tiles.without(id), layer == .chat else { return lose(id) }
         guard Tiles.owner(of: id) == nil else {
             shift(to: rest)
+            // A page that was clicked had the keyboard.
+            focus()
             return follow()
         }
         failures[id] = nil
@@ -1385,6 +1387,17 @@ final class IslandModel {
     }
     /// Opens what was sent with a message.
     func open(_ part: ChatPart, in thread: String) { if let path = part.path { openFile(path, in: thread, trail: [], attached: part.name ?? "") } }
+    /// Opens a page of a message, to scroll in it.
+    func open(page part: ChatPart, in thread: String) {
+        visits += 1
+        let visit = visits
+        perform(in: thread) { [self] in
+            let page = try await media.page(part, in: thread)
+            guard visit == visits else { return }
+            try spread(Sheet(part, page, visit: visit), in: thread)
+        }
+    }
+    func browse(_ page: ChatPart, in thread: String) { perform(in: thread) { [self] in try await media.browse(page, in: thread) } }
     /// Back to the file it was opened from. The first one is closed.
     func leaveFile(of thread: String) {
         guard let last = sheets[thread]?.trail.last else { return close(Tiles.file(of: thread)) }
@@ -1392,7 +1405,7 @@ final class IslandModel {
     }
     private func openFile(_ link: String, in thread: String, from: String? = nil, trail: [String], back: Bool = false, attached: String? = nil) {
         visits += 1
-        let visit = visits, id = Tiles.file(of: thread)
+        let visit = visits
         perform(in: thread) { [self] in
             let file: LinkedFile
             do { file = try await client.file(link, in: thread, from: from, attached: attached) } catch {
@@ -1411,20 +1424,26 @@ final class IslandModel {
             var over = false
             Task { await media.prepare(next.chat.items[...], in: thread); over = true }
             while !over, ContinuousClock.now < patience { try? await Task.sleep(for: .milliseconds(6)) }
-            guard visit == visits, layer == .chat, let tiles, tiles.contains(thread) else { return }
-            guard tiles.contains(id) || tiles.ids.count < Tiles.most else { throw BBError(message: "There is no room for the file. Close a chat first.") }
-            sheets[thread] = next
-            if thread == pinnedId { reading = thread }
-            guard !tiles.contains(id) else { return }
-            shift(to: tiles.placing(id, at: .beside(thread, settings?.sideChat == "beside" ? .right : .bottom)), fresh: [id])
-            follow()
+            guard visit == visits else { return }
+            try spread(next, in: thread)
         }
+    }
+    /// Gives it the place for the file of this thread.
+    private func spread(_ next: Sheet, in thread: String) throws {
+        let id = Tiles.file(of: thread)
+        guard layer == .chat, let tiles, tiles.contains(thread) else { return }
+        guard tiles.contains(id) || tiles.ids.count < Tiles.most else { throw BBError(message: "There is no room for the file. Close a chat first.") }
+        sheets[thread] = next
+        if thread == pinnedId { reading = thread }
+        guard !tiles.contains(id) else { return }
+        shift(to: tiles.placing(id, at: .beside(thread, settings?.sideChat == "beside" ? .right : .bottom)), fresh: [id])
+        follow()
     }
     /// Reads an open file again and again: often an agent is just writing it.
     private func watcher(of thread: String) -> Task<Void, Never> {
         Task { [weak self] in
             while !Task.isCancelled, let self {
-                if let sheet = sheets[thread], let file = try? await client.file(Link.to(sheet.path), in: thread, known: sheet.mark), let parts = file.parts, file.path == sheet.path {
+                if let sheet = sheets[thread], sheet.page == nil, let file = try? await client.file(Link.to(sheet.path), in: thread, known: sheet.mark), let parts = file.parts, file.path == sheet.path {
                     await Markdown.prepare(parts.compactMap { $0.text.map { .init(text: $0, typed: false) } })
                     while moving, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(30)) }
                     if !Task.isCancelled, sheets[thread]?.visit == sheet.visit { sheets[thread]?.take(file) }
@@ -1668,7 +1687,7 @@ final class IslandModel {
     func showInBB(_ id: String?) {
         perform { [self] in
             BBApp.activate()
-            if let id { try await client.post("open", ["threadId": id].merging(reading == id ? ["path": sheets[id]?.path].compactMapValues(\.self) : [:]) { $1 }) }
+            if let id { try await client.post("open", ["threadId": id].merging(reading == id ? ["path": sheets[id]?.path].compactMapValues { $0?.isEmpty == false ? $0 : nil } : [:]) { $1 }) }
             if dictating { endListening() }
             collapse()
         }

@@ -199,10 +199,13 @@ final class PageView: NSView, Shelf {
     private var lift: CGFloat = 0
     private var more: Bool { start > 0 || chat?.before != nil }
     /// The room the ring takes that says that there is more to come.
-    private var head: CGFloat { more ? 40 : Self.edge }
+    private var head: CGFloat { more ? 40 : edge }
     /// So much of its lower end belongs to what stands there. The messages end above it.
     private var given: CGFloat = 0
-    private var low: CGFloat { Self.edge + given }
+    private var low: CGFloat { edge + given }
+    /// What scrolls in itself goes up to the edges, and fades there like everything else.
+    private var edge: CGFloat { blocks.first?.fills == true ? 0 : Self.edge }
+    var pane: CGFloat { max(60, clip.bounds.height - given) }
     func give(_ next: CGFloat, _ pull: Pull?) {
         guard next != given else { return }
         let work = { self.given = next; self.veil(pull) }
@@ -226,7 +229,7 @@ final class PageView: NSView, Shelf {
     private func settle() {
         var y = low
         for block in blocks.reversed() {
-            block.fit(column - block.inset)
+            block.fit(column - block.inset, anew: block.fills)
             block.y = y
             y += block.height + block.gap
         }

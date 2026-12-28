@@ -35,13 +35,13 @@ async function read(bb: BbPluginApi, { threadId, source, path }: MediaQuery) {
   if (source === "attachment") {
     const { projectId } = await bb.sdk.threads.get({ threadId });
     const { bytes, mimeType } = await bb.sdk.projects.attachments.read({ projectId, path });
-    return { bytes, mimeType, base: null };
+    return { bytes, mimeType, base: null, path: null, hostId: null };
   }
   if (source === "absolute") {
     // A thread without a folder is on the machine of bb itself.
     const hostId = await root(bb, threadId, "workspace").then((place) => place.hostId, () => undefined);
     const file = await bb.sdk.files.read({ path, hostId });
-    return { bytes: Buffer.from(file.content, file.contentEncoding), mimeType: file.mimeType ?? "", base: null };
+    return { bytes: Buffer.from(file.content, file.contentEncoding), mimeType: file.mimeType ?? "", base: null, path, hostId: hostId ?? null };
   }
   const place = await root(bb, threadId, source);
   const full = posix.resolve(place.rootPath, path);
@@ -51,6 +51,8 @@ async function read(bb: BbPluginApi, { threadId, source, path }: MediaQuery) {
     bytes: Buffer.from(file.content, file.contentEncoding),
     mimeType: file.mimeType ?? "",
     base: place.files + posix.relative(place.rootPath, full).split("/").map(encodeURIComponent).join("/"),
+    path: full,
+    hostId: place.hostId,
   };
 }
 
@@ -66,12 +68,13 @@ export async function readImage(bb: BbPluginApi, query: MediaQuery) {
   return { bytes, mimeType };
 }
 
-/** An inline-vis file: its text, and the address its relative assets load from. */
+/** An inline-vis file: its text, where it is, and the address it has with bb, from which its relative assets load. */
 export async function readPage(bb: BbPluginApi, query: MediaQuery) {
   if (query.source !== "workspace" && query.source !== "thread-storage") throw new Error("Invalid source");
-  const { bytes, base } = await read(bb, query);
+  const [{ bytes, base, path, hostId }, { primaryHostId }] = await Promise.all([read(bb, query), bb.sdk.system.config()]);
   if (bytes.byteLength > MAX_PAGE_BYTES) throw new Error("The page is too large");
   const content = new TextDecoder().decode(bytes);
   const markdown = /\.(md|markdown)$/i.test(query.path);
-  return { markdown, content, base: base && new URL(base, bb.server.loopbackBaseUrl).href };
+  // `here`: it is on this Mac.
+  return { markdown, content, base: base && new URL(base, bb.server.loopbackBaseUrl).href, path, here: hostId === primaryHostId };
 }
