@@ -45,7 +45,9 @@ write to it. The others are a little dimmer, and brighten when you point at them
 come back together when you open one of them.
 
 **Wide window.** The arrows beside the gear, or **⌘E**, make the window 1.6 times as wide, and narrow again. It stays as you
-left it.
+left it. A narrow window also widens by itself for as long as chats, files or pages stand side by side, and already when you
+hold a thread over a place beside the open chat, before you let go. Take it away again, or close the second column, and the
+window goes back. One you have made wide yourself stays wide. “Widen for two columns” in the window's settings turns this off.
 
 **Long messages.** When what you write takes more than three lines, the arrow at the top right of the field folds it down to
 its last line and leaves the room to the chat. Scroll in it to read the other lines, and click it to unfold it.

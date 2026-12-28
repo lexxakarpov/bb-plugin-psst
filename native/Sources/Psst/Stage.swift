@@ -125,17 +125,21 @@ final class StageView: NSView {
         for islet in [toast, live, composer] { islet.onHeight = { [weak self] in self?.fit() } }
         board.onHeight = { [weak self] in self?.fit() }
         board.onUnfold = { [weak self] in self?.fit($0) }
-        board.onMove = { [weak self] in self?.onMove?($0) }
+        // The width of the window may still be on its way, too.
+        board.onMove = { [weak self] in if let self, $0 || !slides { onMove?($0) } }
+        board.onTurn = { [weak self] in if let self, layerNow == .chat, takeWidth() { slide() } }
         geometry.board = { [weak self] in self?.boardPlace ?? .zero }
+        geometry.boards = { [weak self] in self?.boards ?? .none }
         registerForDraggedTypes(Attachment.dragged)
         watch = Watch { [weak self] in
             guard let self else { return }
-            let next = model.aside, room = model.makesRoom, listening = model.dictating, meter = model.meter, looks = model.opening && model.desk == .composer
+            let next = model.aside, room = model.makesRoom, listening = model.dictating, meter = model.meter, looks = model.opening && model.desk == .composer, needs = model.needsWidth
             if looks != looking { looking = looks; model.settleSidebar() }
             wave.speak(listening && geometry.layer != .collapsed ? meter.level : nil)
             shine(listening)
             dim(to: Float(model.darkness) * 0.08)
-            if next != aside.target { slide() } else if room != roomy { roomy = room; now { self.place(nil) } }
+            // The setting has been changed.
+            if needs != geometry.stretched, layerNow == .chat, model.layer == .chat, takeWidth() { slide() } else if next != aside.target { slide() } else if room != roomy { roomy = room; now { self.place(nil) } }
         }
     }
     required init?(coder: NSCoder) { nil }
@@ -187,7 +191,7 @@ final class StageView: NSView {
         case .collapsed: geometry.rest.width
         case .toast: max(400, geometry.notchWidth + 190)
         case .live: max(430, geometry.notchWidth + 230)
-        case .composer: model.makesRoom || geometry.broad ? wide.value : max(600, geometry.notchWidth + 340)
+        case .composer: model.makesRoom || geometry.isWide ? wide.value : max(600, geometry.notchWidth + 340)
         case .chat: wide.value
         }
     }
@@ -219,6 +223,15 @@ final class StageView: NSView {
     private var boardPlace: CGRect {
         let shape = shape, left = shape.minX + aside.value + (bounds.width / 2).rounded(.down)
         return CGRect(x: left, y: geometry.bandHeight, width: max(0, shape.width - aside.value), height: max(0, geometry.full - board.bar.height))
+    }
+
+    private var boards: Boards {
+        func board(_ width: CGFloat) -> CGRect {
+            let left = -width / 2 + Self.shoulder + model.aside + (bounds.width / 2).rounded(.down)
+            return CGRect(x: left, y: geometry.bandHeight, width: max(0, width - 2 * Self.shoulder - model.aside), height: max(0, geometry.full - self.board.bar.height))
+        }
+        let narrow = geometry.width(wide: false), wide = geometry.width(wide: true)
+        return Boards(now: board(geometry.chatWidth), narrow: board(narrow), wide: geometry.broad || wide - narrow < 120 ? nil : board(wide))
     }
 
     // MARK: Places
@@ -329,7 +342,9 @@ final class StageView: NSView {
         now {
             if next == .chat { board.sync() }
             for islet in [toast, live] where next == .toast || next == .live { islet.fit(anew: true) }
-            wide.jump(to: geometry.chatWidth)
+            // Seen already, it takes its new width before the user's eyes.
+            if !open { takeWidth() }
+            if !slides { wide.jump(to: geometry.chatWidth) }
             place(nil)
             // Drawn already, too faint to be seen, so that its pictures are where they are needed.
             if holders[next]?.layer?.opacity == 0 { holders[next]?.layer?.opacity = 0.002 }
@@ -338,8 +353,8 @@ final class StageView: NSView {
         }
     }
     func turn(into next: Layer, _ pull: Pull) {
-        let last = layerNow
-        finishSliding()
+        let last = layerNow, stretches = open && (next == .composer || next == .chat) && takeWidth()
+        if !stretches { finishSliding() }
         now {
             geometry.layer = next
             geometry.hovering = false
@@ -354,6 +369,7 @@ final class StageView: NSView {
             rim.layer?.fade(to: next == .collapsed ? 0 : 1, 0.25)
             strip(0.22)
         }
+        if stretches { slide() }
         board.bar.window?.invalidateCursorRects(for: board.bar)
     }
     /// It fades out a little sooner than the shape comes to rest.
@@ -407,8 +423,18 @@ final class StageView: NSView {
 
     /// The wide window and back. The sidebar and the chats go with its edges.
     func broaden() {
-        geometry.broad.toggle()
+        // With several columns that is about them, and what the user had set before stays as it was.
+        if geometry.stretched { geometry.declined.toggle() } else { geometry.broad.toggle() }
         slide()
+    }
+    /// Sees whether there has to be room for another column. Returns whether the window gets another width by that.
+    @discardableResult
+    private func takeWidth() -> Bool {
+        let old = geometry.chatWidth
+        if geometry.stretched != model.needsWidth { geometry.stretched.toggle() }
+        // Narrowed by hand, it stays that way without them.
+        if !geometry.stretched, geometry.declined { (geometry.broad, geometry.declined) = (false, false) }
+        return old != geometry.chatWidth
     }
     private func slide() {
         roomy = model.makesRoom
@@ -419,6 +445,7 @@ final class StageView: NSView {
         }
         if !slides { high.jump(to: height(layerNow)) }
         (wide.target, aside.target) = (geometry.chatWidth, model.aside)
+        board.aim(at: wide.target - 2 * Self.shoulder - aside.target)
         high.target = height(layerNow)
         guard !slides else { return }
         onMove?(true)
@@ -428,7 +455,7 @@ final class StageView: NSView {
             let there = [wide.settles(within: 0.3), aside.settles(within: 0.3), high.settles(within: 0.3)].allSatisfy(\.self)
             place(nil)
             guard there else { return true }
-            DispatchQueue.main.async { self.finishSliding(); self.onMove?(false) }
+            DispatchQueue.main.async { self.finishSliding(); if !Clock.shared.runs(for: self.board) { self.onMove?(false) } }
             return false
         }
     }
@@ -437,7 +464,7 @@ final class StageView: NSView {
         wide.jump(to: geometry.chatWidth)
         aside.jump(to: model.aside)
         now { place(nil) }
-        board.rest()
+        if !Clock.shared.runs(for: board) { board.rest() }
     }
 
     // MARK: Light

@@ -7,6 +7,7 @@ test("the window may switch the sidebar and set the reading time and its darknes
   assert.equal(settingsPatch.safeParse({ readAfterSeconds: -1 }).success, false);
   assert.equal(settingsPatch.safeParse({ readAfterSeconds: 4000 }).success, false);
   assert.equal(settingsPatch.safeParse({ sidebar: "yes" }).success, false);
+  assert.deepEqual(settingsPatch.parse({ widen: false }), { widen: false });
   assert.deepEqual(settingsPatch.parse({ darkness: 10 }), { darkness: 10 });
   for (const darkness of [-1, 11, 2.5]) assert.equal(settingsPatch.safeParse({ darkness }).success, false);
 });

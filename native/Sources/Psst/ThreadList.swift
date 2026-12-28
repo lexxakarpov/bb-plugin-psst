@@ -96,7 +96,7 @@ struct ThreadList: View {
         private var pointed: Bool { hovering && !renaming }
         var body: some View {
             Group {
-                if renaming { line } else { line.press(tap: enter, hold: rename, carry: beside ? { model.carry(thread.id, $0, on: geometry.board()) } : nil).help(beside ? "Hold to rename. Drag it beside another chat" : "Hold to rename") }
+                if renaming { line } else { line.press(tap: enter, hold: rename, carry: beside ? { model.carry(thread.id, $0, on: geometry.boards()) } : nil).help(beside ? "Hold to rename. Drag it beside another chat" : "Hold to rename") }
             }
             .opacity(model.carriedId == thread.id ? 0.4 : 1)
             .background(open ? front ? Ink.hover : Ink.fill : hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

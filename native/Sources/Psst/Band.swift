@@ -150,8 +150,8 @@ struct BandButtons: View {
             if model.desk == .chat {
                 IconButton(symbol: "square.and.pencil", help: "New thread (⌘N)", action: model.openComposer)
             }
-            IconButton(symbol: geometry.broad ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.line.vertical.and.arrow.right",
-                       help: geometry.broad ? "Narrow window (⌘E)" : "Wide window (⌘E)") { geometry.onBroad?() }
+            IconButton(symbol: geometry.isWide ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.line.vertical.and.arrow.right",
+                       help: geometry.isWide ? "Narrow window (⌘E)" : "Wide window (⌘E)") { geometry.onBroad?() }
             IconButton(symbol: "gearshape", help: "Settings", held: model.menu == .settings) { model.toggleMenu(.settings) }.opensMenu(.settings)
             IconButton(symbol: "arrow.up.forward.app", help: "Open in bb (⌘O)") {
                 model.showInBB(model.desk == .chat ? model.pinnedId : nil)

@@ -12,6 +12,8 @@ public struct Swing: Equatable {
     public init(_ value: CGFloat, response: CGFloat, damping: CGFloat) {
         (self.value, target, self.response, self.damping) = (value, value, response, damping)
     }
+    /// Its value and its speed are told in another measure from now on. The target is one in that measure already.
+    public mutating func rescale(by share: CGFloat) { (value, velocity) = (value * share, velocity * share) }
     public mutating func jump(to next: CGFloat) { (value, velocity, target) = (next, 0, next) }
 
     public mutating func advance(_ time: TimeInterval) {

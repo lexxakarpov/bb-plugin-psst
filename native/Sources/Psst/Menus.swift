@@ -334,6 +334,7 @@ private struct SettingsMenu: View {
                 row("Sidebar", "sidebar.left", settings.sidebar, "sidebar")
                 row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject")
                 SideChats(beside: settings.sideChat == "beside")
+                row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen")
                 Darkness()
                 row("Lively eyes", "eyes", settings.liveEyes, "liveEyes")
                 row("Sounds", "speaker.wave.2", settings.sounds, "sounds")

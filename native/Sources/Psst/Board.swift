@@ -17,9 +17,16 @@ final class BoardView: FlatView {
     var shown = false
     var onHeight: (() -> Void)?
     var onMove: ((Bool) -> Void)?
+    /// The chats are about to share the window in another way, and it may get another width for that.
+    var onTurn: (() -> Void)?
     private var watch: Watch?
     /// The width for the chats.
     private(set) var room: CGFloat = 0
+    /// The width there will be when nothing moves any more.
+    private var goal: CGFloat = 0
+    /// What the places of the chats count from while they are on their way: the room there will be. If the window gets
+    /// another width at the same time, all edges still go straight to where they belong, and no line breaks twice.
+    private var span: CGFloat?
     private var answer = BoardView.answer
     /// The field with one line in it, and the margin below.
     static let answer: CGFloat = 48
@@ -97,8 +104,9 @@ final class BoardView: FlatView {
 
     /// The chats share the window in another way.
     private func turn(_ how: IslandModel.Turn) {
-        let old = shared, frames = model.tiles?.frames ?? [:]
+        let old = shared, frames = model.places, before = span ?? room
         shared = model.tiles
+        onTurn?()
         guard shown else {
             for (id, tile) in tiles where frames[id] == nil { drop(tile); tiles[id] = nil }
             for (id, frame) in frames { (tiles[id] ?? make(id)).jump(to: frame) }
@@ -118,17 +126,18 @@ final class BoardView: FlatView {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.leaving.removeAll { $0 === tile }; self?.drop(tile) }
             }
             let fresh = frames.keys.filter { tiles[$0] == nil }
-            for (id, frame) in frames { (tiles[id] ?? make(id)).jump(to: frame) }
+            for (id, frame) in frames { seat(tiles[id] ?? make(id), at: frame) }
             now { layOut(moves: false) }
             sync()
             now { layOut(moves: false) }
             for id in fresh { tiles[id]?.appear(0.14) }
         case .shift(let fresh):
             let coming = model.tiles?.slits(of: fresh) ?? [:], going = old?.slits(of: Set(tiles.keys.filter { frames[$0] == nil })) ?? [:]
+            if span == nil { measure(from: room, to: goal) }
             for (id, tile) in tiles where frames[id] == nil {
                 tiles[id] = nil
                 leaving.append(tile)
-                tile.whole = CGSize(width: tile.target.width, height: tile.target.height)
+                tile.whole = CGSize(width: tile.target.width * before / max(1, goal), height: tile.target.height)
                 tile.go(to: going[id] ?? tile.target)
             }
             for (id, frame) in frames {
@@ -147,7 +156,7 @@ final class BoardView: FlatView {
             for tile in pair { tile.layer?.fade(to: 0, 0.11) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
                 guard let self else { return }
-                for (id, frame) in model.tiles?.frames ?? [:] { tiles[id]?.jump(to: frame) }
+                for (id, frame) in model.places { if let tile = tiles[id] { seat(tile, at: frame) } }
                 now { self.layOut(moves: false) }
                 for tile in pair { tile.layer?.fade(to: 1, 0.14) }
                 look()
@@ -155,18 +164,36 @@ final class BoardView: FlatView {
             sync()
         }
     }
+    /// From now on the places count from another width. Nothing moves by that.
+    private func measure(from old: CGFloat, to next: CGFloat) {
+        span = next
+        guard old != next, old > 0, next > 0 else { return }
+        for tile in Array(tiles.values) + leaving { tile.rescale(by: old / next) }
+    }
+    /// The window is on its way to this width.
+    func aim(at next: CGFloat) {
+        goal = next
+        if let span { measure(from: span, to: next) }
+    }
+    private func seat(_ tile: TileView, at frame: CGRect) {
+        tile.jump(to: frame)
+        guard let span, span > 0 else { return }
+        tile.rescale(by: room / span)
+        tile.go(to: frame)
+    }
     private func run() {
         onMove?(true)
         Clock.shared.run(for: self, on: window?.screen) { [weak self] time in
             guard let self else { return false }
             let all = Array(tiles.values) + leaving
             var goes = false
-            for tile in all where !tile.advance(time, in: CGSize(width: room, height: geometry.full)) { goes = true }
+            for tile in all where !tile.advance(time, in: CGSize(width: span ?? room, height: geometry.full)) { goes = true }
             layOut(moves: goes)
             guard !goes else { return true }
             for tile in tiles.values { tile.whole = nil }
             for tile in leaving where tile.whole != nil { drop(tile) }
             leaving.removeAll { $0.whole != nil }
+            span = nil
             layOut(moves: false)
             rest()
             onMove?(false)
@@ -176,7 +203,7 @@ final class BoardView: FlatView {
 
     /// Gives every chat its place. `moves`: the next frame brings another one.
     func layOut(moves: Bool, _ pull: Pull? = nil) {
-        let size = CGSize(width: room, height: geometry.full - answer)
+        let size = CGSize(width: span ?? room, height: geometry.full - answer)
         for tile in tiles.values { tile.place(in: size, ground: ground, moves: moves, pull) }
         for tile in leaving { tile.place(in: size, ground: ground, moves: moves, pull) }
     }
@@ -190,9 +217,11 @@ final class BoardView: FlatView {
         for tile in Array(tiles.values) + leaving { tile.stand(on: ground, pull) }
     }
     func set(room next: CGFloat, moves: Bool) {
+        if !moves { goal = next }
         guard next != room else { return }
         room = next
-        layOut(moves: moves)
+        // Those on their way do that by themselves.
+        if span == nil { layOut(moves: moves) }
         bar.stretch(to: next, moves: moves)
     }
     /// Nothing moves any more.
@@ -224,7 +253,7 @@ final class BoardView: FlatView {
 
     /// How tall the window is with the chats in it. With one chat it is only as tall as its messages, up to a limit.
     var wanted: CGFloat {
-        guard !model.several, model.aside == 0, let only = tiles.values.first else { return geometry.full }
+        guard !model.several, model.berth == nil, model.aside == 0, let only = tiles.values.first else { return geometry.full }
         return min(geometry.full, HeadView.height + only.page.total + answer)
     }
     func sleep(_ asleep: Bool) { for tile in tiles.values { asleep ? tile.page.sleep() : tile.page.wake() } }
@@ -275,6 +304,8 @@ final class TileView: NSView {
     var target: CGRect { CGRect(x: x.target, y: y.target, width: w.target, height: h.target) }
     func jump(to frame: CGRect) { x.jump(to: frame.minX); y.jump(to: frame.minY); w.jump(to: frame.width); h.jump(to: frame.height); whole = nil }
     func go(to frame: CGRect) { (x.target, y.target, w.target, h.target) = (frame.minX, frame.minY, frame.width, frame.height) }
+    /// Its place counts from another width. Where it goes is told in that already.
+    func rescale(by share: CGFloat) { x.rescale(by: share); w.rescale(by: share); whole?.width *= share }
     /// Returns whether it is there.
     func advance(_ time: TimeInterval, in size: CGSize) -> Bool {
         x.advance(time); y.advance(time); w.advance(time); h.advance(time)

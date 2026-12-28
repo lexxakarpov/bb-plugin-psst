@@ -8,10 +8,14 @@ struct Carried: Equatable {
     var point: CGPoint
 }
 enum Carry { case to(CGPoint), drop, cancel }
+/// Where the chats are in the window as it is, in a narrow one, and in the wide one it may turn into. Nil: it does not.
+struct Boards {
+    var now = CGRect.zero, narrow = CGRect.zero, wide: CGRect?
+    static let none = Boards()
+}
 
 extension IslandModel {
-    /// `board`: where the chats are, or where one will be.
-    func carry(_ id: String, _ step: Carry, on board: CGRect) {
+    func carry(_ id: String, _ step: Carry, on boards: Boards) {
         switch step {
         case .to(let point):
             if carried?.id != id {
@@ -20,14 +24,40 @@ extension IslandModel {
                 menu = nil
                 withAnimation(.easeOut(duration: 0.14)) { (carried, carriedId) = (Carried(id: id, title: title, status: thread?.status, point: point), id) }
             } else { carried?.point = point }
-            let next = landing(of: id, at: point, on: board)
+            let room = room(for: id, at: point, on: boards), next: Landing?
+            make(room, on: boards)
+            if let room { next = Landing(frame: room.frame(in: room == berth ? boards.wide! : boards.narrow), spot: room.spot) } else { next = landing(of: id, at: point, on: boards.wide != nil && several == false ? boards.narrow : boards.now) }
             if next != landing { withAnimation(landing == nil || next == nil ? .easeOut(duration: 0.14) : Motion.small) { landing = next } }
         case .drop, .cancel:
             guard carried?.id == id else { return }
             let landing = landing
             withAnimation(.easeOut(duration: 0.16)) { (carried, carriedId, self.landing) = (nil, nil, nil) }
-            guard case .drop = step, let landing else { return }
-            if let spot = landing.spot { place(id, at: spot) } else { openChat(id) }
+            berthing?.cancel()
+            (berthing, nextBerth) = (nil, nil)
+            guard case .drop = step, let landing else { return take(nil) }
+            if let spot = landing.spot { place(id, at: spot) } else { take(nil); openChat(id) }
+        }
+    }
+
+    /// The window becomes wider for another column, before the thread that will stand there is let go.
+    private func room(for id: String, at point: CGPoint, on boards: Boards) -> Berth? {
+        guard settings?.widen == true, layer == .chat, let tiles, let wide = boards.wide else { return nil }
+        return Berth(for: id, at: point, after: berth, among: tiles, narrow: boards.narrow, wide: wide)
+    }
+    private func make(_ room: Berth?, on boards: Boards) {
+        guard room != berth else { berthing?.cancel(); return (berthing, nextBerth) = (nil, nil) }
+        guard let room, berth == nil else { berthing?.cancel(); (berthing, nextBerth) = (nil, nil); return take(room) }
+        guard room != nextBerth else { return }
+        berthing?.cancel()
+        nextBerth = room
+        berthing = Task {
+            // On its way across the window it passes places it is not meant for.
+            do { try await Task.sleep(for: .milliseconds(130)) } catch { return }
+            (berthing, nextBerth) = (nil, nil)
+            guard carried?.id == room.id, tiles == room.before, layer == .chat, let wide = boards.wide else { return }
+            take(room)
+            // It grows together with the window, a frame later, so that it never sticks out of it.
+            withAnimation(.spring(response: 0.34, dampingFraction: 1).delay(1.0 / 60)) { landing = Landing(frame: room.frame(in: wide), spot: room.spot) }
         }
     }
     /// Just where the chat will be, once the others have made room for it.

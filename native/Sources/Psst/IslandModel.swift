@@ -105,6 +105,22 @@ final class IslandModel {
     /// A thread on its way to a place in the window, and which one it is.
     var carried: Carried?
     var carriedId: String?
+    /// The room that is kept for it, once the window has become wider for that.
+    private(set) var berth: Berth?
+    @ObservationIgnored var berthing: Task<Void, Never>?
+    @ObservationIgnored var nextBerth: Berth?
+    func take(_ next: Berth?) {
+        guard next != berth else { return }
+        berth = next
+        onTiles?(.shift(fresh: []))
+    }
+    /// How the open chats share the window now. While room is kept for another one, nobody has that yet.
+    var places: [String: CGRect] {
+        guard let berth else { return tiles?.frames ?? [:] }
+        return berth.tiles.frames.filter { berth.before.contains($0.key) }
+    }
+    /// There is more than one column, or there is about to be, and the window is to be wide for that.
+    var needsWidth: Bool { desk == .chat && settings?.widen == true && ((berth?.tiles ?? tiles)?.columns ?? 0) > 1 }
     /// Where it would go now.
     var landing: Landing?
     /// When the last chat came to the front.
@@ -699,7 +715,7 @@ final class IslandModel {
         entering = nil
         ready = nil
         catchUp()
-        if next != layer { (menu, plainAt) = (nil, nil) }
+        if next != layer { (menu, plainAt) = (nil, nil); take(nil) }
         layer = next
         keepName()
         onLayout?()
@@ -1272,6 +1288,7 @@ final class IslandModel {
         turn(layer == .chat ? .shift(fresh: fresh) : .now)
     }
     private func turn(_ how: Turn) {
+        berth = nil
         guard let tiles else { return }
         for id in tiled.keys where !tiles.contains(id) { tiled[id] = nil }
         for id in tiles.ids { unshelve(id) }
@@ -1325,9 +1342,11 @@ final class IslandModel {
                 while !glance.over, ContinuousClock.now < patience { try? await Task.sleep(for: .milliseconds(6)) }
                 if let fresh = glance.chat { tiled[id] = fresh }
             } else if !now.contains(id) { tiled[id] = chat(of: id) }
-            guard layer == .chat, let tiles, case let next = tiles.placing(id, at: spot), next.ids.count <= Tiles.most else { return }
+            guard layer == .chat, let tiles, case let next = tiles.placing(id, at: spot), next.ids.count <= Tiles.most else { return take(nil) }
+            // One that was open already has gone there by itself.
+            let there = berth?.tiles == next && tiles.contains(id)
             beside.removeAll { $0.id == id }
-            if case .over(let other) = spot { self.tiles = next; turn(tiles.contains(id) ? .swap(id, other) : .now) } else { shift(to: next, fresh: [id]) }
+            if case .over(let other) = spot { self.tiles = next; turn(tiles.contains(id) ? .swap(id, other) : .now) } else { shift(to: next, fresh: there ? [] : [id]) }
             focus(id)
             follow(after: .milliseconds(700))
         }

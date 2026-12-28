@@ -35,6 +35,7 @@ export function defineSettings(bb: BbPluginApi) {
       experimental_optionLabels: { below: "Below its thread", beside: "Beside its thread" },
       default: "below",
     },
+    widen: { type: "boolean", label: "Widen the window by itself for as long as chats or files stand side by side", default: true },
     groupByProject: { type: "boolean", label: "Group threads by project", default: false },
     darkness: {
       type: "number",
@@ -64,6 +65,7 @@ export const settingsPatch = z
     readAfterSeconds: readAfter,
     sidebar: z.boolean(),
     sideChat: z.enum(["below", "beside"]),
+    widen: z.boolean(),
     groupByProject: z.boolean(),
     darkness,
     liveEyes: z.boolean(),

@@ -38,6 +38,14 @@ public indirect enum Tiles: Equatable {
     }
     public var chats: [String] { ids.filter { Self.owner(of: $0) == nil } }
     public func contains(_ id: String) -> Bool { ids.contains(id) }
+    /// How many stand side by side where there are the most.
+    public var columns: Int {
+        switch self {
+        case .one: 1
+        case .split(.across, let parts): parts.reduce(0) { $0 + $1.columns }
+        case .split(.down, let parts): parts.map(\.columns).max() ?? 1
+        }
+    }
 
     /// The place of each chat in a window that is 1 wide and 1 high.
     public var frames: [String: CGRect] {

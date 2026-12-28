@@ -19,17 +19,26 @@ final class Geometry {
     var bandHeight: CGFloat = 28
     var maxHeight: CGFloat = 700
     var hasNotch: Bool { notchWidth > 0 }
-    /// The wide window, as the user has left it. There is never more of it than the screen has room for.
+    /// The wide window, as the user has left it.
     var broad = UserDefaults.standard.bool(forKey: "broad") { didSet { UserDefaults.standard.set(broad, forKey: "broad") } }
+    /// It is wide only as long as there is more than one column in it.
+    var stretched = false
+    /// In spite of its columns the user has narrowed it.
+    var declined = false
+    var isWide: Bool { !declined && (broad || stretched) }
     @ObservationIgnored var onBroad: (() -> Void)?
     var screenWidth: CGFloat = 1512
     /// Charts are drawn for a wide column.
     private var narrow: CGFloat { max(740, notchWidth + 340) }
-    var chatWidth: CGFloat { broad ? max(narrow, min(Self.widest, screenWidth - 120)) : narrow }
+    var chatWidth: CGFloat { width(wide: isWide) }
+    /// There is never more of it than the screen has room for.
+    func width(wide: Bool) -> CGFloat { wide ? max(narrow, min(Self.widest, screenWidth - 120)) : narrow }
     /// The most a window is wide.
     nonisolated static let widest: CGFloat = 1184
     /// Where the chats are in the window, or where one would be.
     @ObservationIgnored var board: () -> CGRect = { .zero }
+    /// Where they will be once nothing moves any more.
+    @ObservationIgnored var boards: () -> Boards = { .none }
     /// How tall a window full of messages is below its strip. With the sidebar out it always is, whatever is open beside
     /// it, so nothing jumps on the way from thread to thread.
     var full: CGFloat { maxHeight - 92 }
@@ -122,6 +131,8 @@ final class PanelController {
     private let openings = Openings()
     private var monitors: [Any] = []
     private var tidying: Task<Void, Never>?
+    /// Until then it is still turning into something else.
+    private var turning = ContinuousClock.now
     private var expandedScreen: NSScreen?
     /// Folded, and the window is no bigger than the island.
     private var atRest = false
@@ -164,7 +175,8 @@ final class PanelController {
         model.onPreview = { [weak self] in self?.preview($0) }
         stage.onMove = { [weak self] moves in
             guard let self else { return }
-            if moves { tidying?.cancel(); geometry.still = false } else { tidySoon(after: .milliseconds(20)) }
+            // What comes and goes with the window may take longer than its new width.
+            if moves { tidying?.cancel(); geometry.still = false } else { tidySoon(after: max(.milliseconds(20), ContinuousClock.now.duration(to: turning))) }
         }
         geometry.onBroad = { [weak self] in self?.broaden() }
         model.onHint = { [weak self] in self?.openings.hint() }
@@ -266,6 +278,7 @@ final class PanelController {
         if next != .collapsed { stage.prepare(next) }
         grow(to: canvas(on: screen))
         takeKeyboard(model.wide)
+        turning = .now + Self.settled
         openings.move(to: next, on: screen)
         stage.turn(into: next, next == .collapsed ? .close : .open)
         tidySoon()

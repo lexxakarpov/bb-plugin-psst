@@ -266,13 +266,13 @@ final class HeadView: NSView {
             holding?.cancel()
             grip = face.movable ? .carrying : .held
         }
-        if case .carrying = grip { model.carry(tile, .to(inWindow(place)), on: geometry.board()) }
+        if case .carrying = grip { model.carry(tile, .to(inWindow(place)), on: geometry.boards()) }
     }
     override func mouseUp(with event: NSEvent) {
         holding?.cancel()
         defer { grip = .none }
         switch grip {
-        case .carrying: model.carry(tile, .drop, on: geometry.board())
+        case .carrying: model.carry(tile, .drop, on: geometry.boards())
         // The click that brings a chat to the front is no click on its name yet.
         case .down(_, onName: true) where !face.several || face.front && Voice.now - model.turned > 0.6: model.rename(face.thread)
         default: break
@@ -301,6 +301,6 @@ final class HeadView: NSView {
     private func inWindow(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: (window?.contentView?.bounds.height ?? 0) - point.y) }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil, case .carrying = grip { model.carry(tile, .cancel, on: .zero); grip = .none }
+        if window == nil, case .carrying = grip { model.carry(tile, .cancel, on: .none); grip = .none }
     }
 }

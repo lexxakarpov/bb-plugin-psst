@@ -191,7 +191,43 @@ expect(two.spot(for: "a", at: CGPoint(x: 200, y: 370), in: window), .beside("b",
 expect(four.spot(for: "e", at: CGPoint(x: 5, y: 5), in: window), .over("d"), "a fifth one can only take a place")
 expect(four.spot(for: "d", at: CGPoint(x: 395, y: 150), in: window), .along(.right), "an open one still fits anywhere")
 
+// A window that becomes wider for a second column.
+expect([one, two, three, four, read].map(\.columns), [1, 1, 2, 2, 2], "columns")
+let narrow = CGRect(x: 300, y: 0, width: 500, height: 500), broad = CGRect(x: 80, y: 0, width: 940, height: 500)
+func berth(_ x: CGFloat, _ y: CGFloat = 250, _ last: Berth? = nil, _ tiles: Tiles = one, _ id: String = "b") -> Berth? {
+    Berth(for: id, at: CGPoint(x: x, y: y), after: last, among: tiles, narrow: narrow, wide: broad)
+}
+let kept = berth(780)
+expect(kept.map { shape($0.tiles) }, "(a|b)", "a chat held at the side gets a column")
+expect(kept?.frame(in: broad), CGRect(x: 550, y: 0, width: 470, height: 500), "in the wide window")
+expect(berth(550), nil, "in the middle it takes the place of the other one, and needs no room")
+expect(berth(550, 480), nil, "below it needs none either")
+for x in stride(from: CGFloat(301), to: 800, by: 1) {
+    // Whatever the pointer has asked for, the window stays with it while the pointer stands still.
+    guard let first = berth(x) else { continue }
+    expect(berth(x, 250, first), first, "the window does not go back and forth, x \(x)")
+}
+expect(berth(600, 250, kept), kept, "it holds in all of its room")
+expect(berth(540, 250, kept), nil, "and is given up outside of it")
+expect(berth(200, 250, kept).map { shape($0.tiles) }, "(b|a)", "the other side, where the narrow window does not reach")
+expect(berth(200), nil, "that is not part of the narrow window")
+expect(berth(1100, 250, kept), nil, "outside of the window")
+expect(berth(780, 250, nil, read, "c"), nil, "there are columns already")
+expect(berth(760, 100, nil, two, "c").map { shape($0.tiles) }, "((a|c)/b)", "beside one of two")
+expect(berth(790, 100, nil, two, "c").map { shape($0.tiles) }, "((a/b)|c)", "beside both")
+expect(berth(760, 100, nil, two, "b").map { shape($0.tiles) }, "(a|b)", "one that is open already")
+expect(berth(780, 250, nil, one, "a"), nil, "the only one has nowhere to go")
+
 // The spring that moves the window.
+var metre = Swing(0.5, response: 0.4, damping: 1)
+metre.target = 1
+metre.advance(0.1)
+var foot = metre
+foot.rescale(by: 0.5)
+foot.target = 0.5
+metre.advance(0.1)
+foot.advance(0.1)
+expect(abs(foot.value * 2 - metre.value) < 0.0001, true, "in another measure it moves the same")
 for damping: CGFloat in [1, 0.8] {
     var once = Swing(0, response: 0.4, damping: damping), often = once
     (once.target, often.target) = (100, 100)
