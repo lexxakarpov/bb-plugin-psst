@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { inBackground } from "../lib/background.ts";
 import { readStep, toChatItems } from "../lib/chat.ts";
 import { splitMessage } from "../lib/parts.ts";
-import { classify, orderThreads } from "../lib/state.ts";
 import { parseAliases, settingsPatch } from "../lib/settings.ts";
 
 const base = { turnId: "t1", sourceSeqStart: 3, sourceSeqEnd: 4, startedAt: 0, completedAt: 0 };
@@ -77,25 +76,6 @@ test("an opened step brings what came out of it", async () => {
   await assert.rejects(readStep(bb, "thr", "turnId=t1&from=x&to=4"));
 });
 
-test("thread status", () => {
-  const now = 10 * 86_400_000;
-  const row = (patch) => classify({ status: "idle", hasPendingInteraction: false, latestAttentionAt: now - 1000, lastReadAt: 0, ...patch }, now);
-  assert.equal(row({}), "done");
-  assert.equal(row({ lastReadAt: now }), "idle");
-  assert.equal(row({ status: "active", hasPendingInteraction: true }), "needs");
-  assert.equal(row({ status: "starting" }), "running");
-  assert.equal(row({ status: "error" }), "failed");
-  assert.equal(row({ status: "error", latestAttentionAt: now - 2 * 86_400_000 }), "idle");
-  // bb writes null when a thread is marked unread by hand.
-  assert.equal(row({ lastReadAt: null, latestAttentionAt: now - 2 * 86_400_000 }), "done");
-});
-
-test("threads that need you come first, then the newest", () => {
-  const thread = (id, status, updatedAt) => ({ id, status, updatedAt });
-  const ordered = orderThreads([thread("a", "idle", 9), thread("b", "running", 1), thread("c", "needs", 0), thread("d", "idle", 10)]);
-  assert.deepEqual(ordered.map(({ id }) => id), ["c", "b", "d", "a"]);
-});
-
 test("aliases and the switches the island may flip", () => {
   assert.deepEqual(parseAliases("moon = moonlab\n\nno sign\na=b=c\n = x"), [{ alias: "moon", project: "moonlab" }]);
   assert.equal(settingsPatch.safeParse({ sounds: false }).success, true);
@@ -117,9 +97,18 @@ test("pictures and inline pages are cut out of the text around them", () => {
   }
 });
 
-test("attached screenshots come before the words", () => {
-  const [item] = toChatItems([{ ...say("1", "user", "глянь"), attachments: { localImagePaths: ["a.png"], imageUrls: [] } }]);
-  assert.deepEqual(item.parts, [{ kind: "image", source: "attachment", path: "a.png", alt: "" }, { kind: "text", text: "глянь" }]);
+test("what is attached comes before the words, pictures first", () => {
+  const plan = "-1--1798448170656-djjotz.pdf", notes = "notes-1798447874178-isyjp2.md";
+  const attachments = { localImagePaths: ["a.png"], imageUrls: [], localFilePaths: [plan, notes], localFileDetails: [{ path: plan, name: "Report (1).pdf", sizeBytes: 5 }] };
+  const [item] = toChatItems([{ ...say("1", "user", "have a look"), attachments }]);
+  assert.deepEqual(item.parts, [
+    { kind: "image", source: "attachment", path: "a.png", alt: "" },
+    { kind: "file", path: plan, name: "Report (1).pdf", size: 5 },
+    { kind: "file", path: notes, name: "notes.md", size: null },
+    { kind: "text", text: "have a look" },
+  ]);
+  const [alone] = toChatItems([{ ...say("2", "user", ""), attachments: { ...attachments, localImagePaths: [] } }]);
+  assert.deepEqual(alone.parts.map((part) => part.kind), ["file", "file"]);
 });
 
 test("what other threads write and what becomes of them has a sender, and bb's own news is one line", () => {

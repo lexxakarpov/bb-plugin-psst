@@ -66,14 +66,6 @@ export async function readImage(bb: BbPluginApi, query: MediaQuery) {
   return { bytes, mimeType };
 }
 
-/** Stores a screenshot or a pasted picture where bb keeps the attachments of that project. */
-export async function saveImage(bb: BbPluginApi, projectId: string, name: string, mimeType: string, bytes: Uint8Array) {
-  if (!/^image\/(png|jpeg|gif|webp)$/.test(mimeType)) throw new Error("This kind of attachment is not supported");
-  if (!bytes.byteLength || bytes.byteLength > MAX_BYTES) throw new Error("The picture is too large");
-  const { path } = await bb.sdk.projects.attachments.upload({ projectId, clientFile: bytes, filename: name, mimeType });
-  return { path };
-}
-
 /** An inline-vis file: its text, and the address its relative assets load from. */
 export async function readPage(bb: BbPluginApi, query: MediaQuery) {
   if (query.source !== "workspace" && query.source !== "thread-storage") throw new Error("Invalid source");

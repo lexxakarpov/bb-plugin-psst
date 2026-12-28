@@ -3,14 +3,14 @@ import SwiftUI
 /// The threads, the most pressing first: below the field for a new task, or in the sidebar.
 struct ThreadList: View {
     @Environment(IslandModel.self) private var model
-    let threads: [ThreadInfo]
+    let sections: [ThreadLines.Section]
+    /// An answer to “which one?” is a number.
     let numbered: Bool
-    let grouped: Bool
     /// How tall the sidebar is. Nil: the list is below the field, and only as tall as it has to be.
     var height: CGFloat?
     /// What something else needs of the room below the field.
     var less: CGFloat = 0
-    private static let row: CGFloat = 33, header: CGFloat = 27
+    private static let row = Look.row, header = Look.header
     /// Half a row at the bottom shows that the list goes on.
     private static let visible = 5.5 * row, fade: CGFloat = 26
 
@@ -24,30 +24,18 @@ struct ThreadList: View {
         }
         var height: CGFloat { if case .project = self { ThreadList.header } else { ThreadList.row } }
     }
-    /// Projects keep the order of their most pressing thread.
+    private var grouped: Bool { sections.first?.id != nil }
     private var lines: [Line] {
-        // An answer to “which one?” is a number, whatever stands below what.
-        if numbered { return threads.enumerated().map { .thread($1, number: $0 + 1, depth: 0, below: 0) } }
-        // What belongs to a thread comes right after it in the list.
-        var families: [[Line]] = [], above: [(id: String, folded: Bool)] = []
-        for (at, thread) in threads.enumerated() {
-            while let last = above.last, last.id != thread.parentId { above.removeLast() }
-            // Folded away, it still shows up when it needs an answer.
-            let hidden = above.contains(where: \.folded) && thread.status != .needs, depth = above.count
-            var below = 0
-            if threads.indices.contains(at + 1), threads[at + 1].parentId == thread.id { below = threads.count { $0.parentId == thread.id } }
-            above.append((thread.id, model.foldedThreads.contains(thread.id)))
-            if depth == 0 { families.append([]) }
-            if !hidden { families[families.count - 1].append(.thread(thread, number: nil, depth: min(depth, 3), below: below)) }
-        }
-        guard grouped else { return families.flatMap(\.self) }
-        func root(_ family: [Line]) -> ThreadInfo? { if case .thread(let thread, _, _, _)? = family.first { thread } else { nil } }
-        var order: [String] = []
-        let groups = Dictionary(grouping: families) { root($0)?.projectId ?? "" }
-        for id in families.compactMap({ root($0)?.projectId }) where !order.contains(id) { order.append(id) }
-        return order.flatMap { id -> [Line] in
-            let group = groups[id] ?? []
-            return [.project(id: id, name: group.first.flatMap(root)?.projectLabel ?? "", count: group.count)] + group.flatMap(\.self)
+        let info = Dictionary(uniqueKeysWithValues: model.threads.map { ($0.id, $0) })
+        return sections.flatMap { section -> [Line] in
+            let rows = section.rows.enumerated().compactMap { at, row -> Line? in
+                // Folded away, it still shows up when it needs an answer.
+                guard let thread = info[row.id], model.foldedThreads.isDisjoint(with: row.under) || thread.status == .needs else { return nil }
+                return .thread(thread, number: numbered ? at + 1 : nil, depth: min(row.depth, Look.deepest), below: row.below)
+            }
+            guard let id = section.id else { return rows }
+            let name = section.rows.first.flatMap { info[$0.id]?.projectLabel } ?? "", roots = section.rows.count { $0.depth == 0 }
+            return [.project(id: id, name: name, count: roots)] + rows
         }
     }
 
@@ -60,8 +48,8 @@ struct ThreadList: View {
                         switch line {
                         case .project(_, let name, let count):
                             HStack(spacing: 6) {
-                                Text(name).font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.soft)
-                                Text("\(count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(Ink.faint)
+                                Text(name).font(.system(size: Look.small, weight: .semibold)).foregroundStyle(Ink.soft)
+                                Text("\(count)").font(.system(size: Look.small)).monospacedDigit().foregroundStyle(Ink.faint)
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, 11).padding(.top, 6).frame(height: Self.header)
@@ -134,12 +122,12 @@ struct ThreadList: View {
             HStack(spacing: beside ? 8 : 10) {
                 if let number { Text("\(number)").font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(Ink.thread).frame(minWidth: 15, alignment: .trailing) }
                 HoldDot(status: thread.status, background: thread.background, next: thread.status.unread.map { $0 ? .idle : .done }, help: thread.status.unread == true ? "Hold to mark read" : "Hold to mark unread", tap: enter, turn: turn)
-                if renaming { NameField() } else { Text(thread.title).font(.system(size: 13)).foregroundStyle(thread.side ? Ink.soft : Ink.text).lineLimit(1).layoutPriority(1) }
+                if renaming { NameField() } else { Text(thread.title).font(.system(size: Look.title)).foregroundStyle(thread.side ? Ink.soft : Ink.text).lineLimit(1).layoutPriority(1) }
                 if below > 0 {
                     Button(action: fold) {
                         HStack(spacing: 3) {
                             Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(folded ? 0 : 90))
-                            if folded { Text("\(below)").font(.system(size: 11)).monospacedDigit() }
+                            if folded { Text("\(below)").font(.system(size: Look.small)).monospacedDigit() }
                         }
                         .foregroundStyle(Ink.faint).frame(minWidth: 16, minHeight: 24).contentShape(Rectangle())
                     }
@@ -150,16 +138,16 @@ struct ThreadList: View {
                 if showsProject, thread.projectName != "Personal" {
                     // Beside a long name there is no room for it in the sidebar, and a part of it says nothing.
                     ViewThatFits(in: .horizontal) {
-                        Text(thread.projectName).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1)
+                        Text(thread.projectName).font(.system(size: Look.note)).foregroundStyle(Ink.faint).lineLimit(1)
                         Color.clear.frame(width: 0, height: 0)
                     }
                     .opacity(pointed ? 0 : 1)
                 }
-                Text(age).fixedSize().font(.system(size: 11.5)).foregroundStyle(Ink.faint).monospacedDigit().opacity(pointed ? 0 : 1)
+                Text(age).fixedSize().font(.system(size: Look.note)).foregroundStyle(Ink.faint).monospacedDigit().opacity(pointed ? 0 : 1)
                     // A long name ends before the buttons.
                     .frame(minWidth: pointed ? 18 : nil)
             }
-            .padding(.leading, CGFloat(depth) * 15).padding(.horizontal, beside ? 9 : 11).frame(height: 32)
+            .padding(.leading, CGFloat(depth) * Look.indent).padding(.horizontal, beside ? 9 : 11).frame(height: 32)
         }
         private var age: String {
             let minutes = Int(max(0, Date.now.timeIntervalSince1970 - thread.updatedAt / 1000) / 60)
@@ -178,7 +166,7 @@ struct StatusDot: View {
         let pulses = status == .running && !still && !asleep
         Circle().fill(Ink.status(status)).opacity(pulses ? 0 : 1)
             .overlay { if pulses { Pulse(color: Ink.status(status)) } }
-            .frame(width: 7, height: 7)
+            .frame(width: Look.dot, height: Look.dot)
             .overlay { if background { Orbit(turns: !still && !asleep).frame(width: Orbit.size, height: Orbit.size).transition(.scale(scale: 0.6).combined(with: .opacity)) } }
             .animation(Motion.small, value: background)
     }

@@ -53,7 +53,7 @@ final class BoardView: FlatView {
                 guard let sheet = model.sheets[owner] else { continue }
                 tile.head.show(.init(
                     thread: owner, title: sheet.name, project: sheet.place, front: owner == front, several: several, first: false, movable: movable,
-                    file: .init(path: sheet.path, icon: sheet.isPicture ? "photo" : "doc.text", here: sheet.here, back: !sheet.trail.isEmpty)))
+                    file: .init(path: sheet.path, name: sheet.name, icon: sheet.isPicture ? "photo" : "doc.text", here: sheet.here, attached: sheet.attached, back: !sheet.trail.isEmpty)))
                 tile.stand(front: !several || owner == front, waits: owner == front && model.pinnedId != front, taken: model.carriedId == id, shown)
                 tile.page.show(sheet, pull)
                 continue
@@ -457,10 +457,10 @@ private struct ReplyField: View {
         let long = fold.isLong(model.reply, size: 14, titleOf: model.name(of:))
         VStack(alignment: .leading, spacing: 0) {
             Notice().padding(.horizontal, 20).padding(.bottom, 8)
-            ShotStrip(shots: model.replyShots).padding(.horizontal, 18)
+            AttachmentStrip(attachments: model.replyFiles).padding(.horizontal, 18)
             PromptField(text: model.reply, placeholder: Self.placeholder(model, state.name), highlights: [],
                         focusRequest: model.desk == .chat ? model.focusRequest : 0, fontSize: 14, maxHeight: fold.folded ? 0 : 200,
-                        onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pastePictures,
+                        onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
                         titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() })
                 .listsThreads()
                 .measured(by: fold)
@@ -471,7 +471,7 @@ private struct ReplyField: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lowered($0) }
                 .padding(.horizontal, 12).padding(.bottom, 12)
         }
-        .animation(Motion.small, value: model.replyShots)
+        .animation(Motion.small, value: model.replyFiles)
         .animation(Motion.small, value: model.reply)
         .onChange(of: long) { if !long { fold.folded = false } }
         .onChange(of: model.pinnedId) { fold.folded = false }
@@ -485,7 +485,7 @@ private struct ReplyTail: View {
         HStack(spacing: 6) {
             if state.fold.folded { FoldButton(fold: state.fold) }
             // The round button is 28 high inside its ring: 4 points are left above, below and beside it.
-            CaptureButton()
+            AttachButton()
             SendCluster()
         }
         .fixedSize()

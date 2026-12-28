@@ -260,6 +260,9 @@ final class PromptTextView: NSTextView {
 
     override func cancelOperation(_ sender: Any?) { onEscape?() }
 
+    /// What is dragged is for the window, wherever in it it is let go.
+    override func updateDragTypeRegistration() { unregisterDraggedTypes() }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         window?.firstResponder === self && edits(event) || super.performKeyEquivalent(with: event)
     }

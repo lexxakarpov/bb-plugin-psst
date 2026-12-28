@@ -26,7 +26,7 @@ struct ComposerView: View {
         VStack(alignment: .leading, spacing: 0) {
             PromptField(text: model.draft, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
                         focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot : 190,
-                        onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pastePictures,
+                        onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
                         titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() })
                 .listsThreads()
                 .measured(by: fold)
@@ -36,13 +36,13 @@ struct ComposerView: View {
                 // Beside the sidebar the whole column is there to write in.
                 .frame(maxHeight: model.makesRoom ? .infinity : nil, alignment: .top)
                 .background { if model.makesRoom { Color.clear.contentShape(Rectangle()).onTapGesture(perform: model.focus).pointerStyle(.horizontalText) } }
-            ShotStrip(shots: model.draftShots).padding(.horizontal, 18)
+            AttachmentStrip(attachments: model.draftFiles).padding(.horizontal, 18)
             HStack(spacing: 7) {
                 if model.opening { OpeningLabel() } else {
                     ProjectChip()
                     ModelChip()
                 }
-                CaptureButton()
+                AttachButton()
                 Spacer(minLength: 8)
                 SendCluster()
             }
@@ -52,16 +52,16 @@ struct ComposerView: View {
                 .overlay { Comet(on: model.activity != nil && !model.dictating).frame(height: 1.5) }
                 .padding(.horizontal, 14).padding(.top, model.makesRoom ? 0 : 13)
             if listed {
-                ThreadList(threads: model.listed, numbered: model.opening && model.listed.count > 1, grouped: model.settings?.groupByProject == true && !model.opening,
-                           // Pictures take their room from the list, and the window stays as it is.
-                           less: model.draftShots.isEmpty ? 0 : ShotStrip.height)
+                ThreadList(sections: model.opening ? model.found : model.sections, numbered: model.opening && model.listed.count > 1,
+                           // They take their room from the list, and the window stays as it is.
+                           less: model.draftFiles.isEmpty ? 0 : AttachmentStrip.height)
                     .opacity(model.finding ? 0.45 : 1).animation(.easeOut(duration: 0.2), value: model.finding)
                     // It takes the place of the sidebar, and what was in the way goes first.
                     .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.2)), removal: .identity))
             }
         }
         .padding(.bottom, 12)
-        .animation(Motion.small, value: model.draftShots)
+        .animation(Motion.small, value: model.draftFiles)
         .animation(Motion.small, value: model.draft)
         .animation(Motion.small, value: model.opening)
     }
@@ -117,62 +117,6 @@ private struct ModelChip: View {
 /// Names of the effort levels, spelled as in bb.
 enum Effort {
     static func name(_ level: String) -> String { level == "xhigh" ? "Extra High" : level.capitalized }
-}
-
-struct CaptureButton: View {
-    @Environment(IslandModel.self) private var model
-    var body: some View {
-        IconButton(symbol: "camera.viewfinder", help: "Attach a screenshot", action: model.captureScreen)
-    }
-}
-
-/// Screenshots and pasted pictures that will go with the message.
-struct ShotStrip: View {
-    let shots: [Shot]
-    static let height: CGFloat = Thumb.height + 18
-    var body: some View {
-        if !shots.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) { ForEach(shots) { Thumbnail(shot: $0) } }.padding(.vertical, 5)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .padding(.bottom, 8)
-            .transition(.opacity)
-        }
-    }
-
-    private struct Thumbnail: View {
-        @Environment(IslandModel.self) private var model
-        let shot: Shot
-        @State private var hovering = false
-        var body: some View {
-            Thumb(image: shot.preview)
-                .overlay(alignment: .topTrailing) {
-                    Button { model.remove(shot) } label: {
-                        Image(systemName: "xmark").font(.system(size: 7.5, weight: .heavy)).foregroundStyle(.black)
-                            .frame(width: 16, height: 16).background(.white, in: Circle()).contentShape(Circle())
-                    }
-                    .buttonStyle(.plain).offset(x: 5, y: -5).opacity(hovering ? 1 : 0).accessibilityLabel("Remove the picture")
-                }
-                .onHover { hovering = $0 }
-                .animation(.easeOut(duration: 0.12), value: hovering)
-                .help(shot.name)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
-        }
-    }
-}
-
-/// A picture as small as a stamp: it says which one it is and takes no room from the words.
-struct Thumb: View {
-    let image: NSImage
-    static let height: CGFloat = 52
-    var body: some View {
-        Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-            .frame(width: min(110, max(40, Self.height * image.size.width / max(1, image.size.height))), height: Self.height)
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8))
-            .contentShape(Rectangle())
-    }
 }
 
 /// Microphone and send. The ring around send is the pause that will press it. While an agent works and there is nothing

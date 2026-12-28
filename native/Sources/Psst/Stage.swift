@@ -127,6 +127,7 @@ final class StageView: NSView {
         board.onUnfold = { [weak self] in self?.fit($0) }
         board.onMove = { [weak self] in self?.onMove?($0) }
         geometry.board = { [weak self] in self?.boardPlace ?? .zero }
+        registerForDraggedTypes(Attachment.dragged)
         watch = Watch { [weak self] in
             guard let self else { return }
             let next = model.aside, room = model.makesRoom, listening = model.dictating, meter = model.meter, looks = model.opening && model.desk == .composer
@@ -489,12 +490,82 @@ final class StageView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard pressed, holds(event) else { return }
         pressed = false
+        unfold()
+    }
+    private func unfold() {
         switch layerNow {
         case .toast: if let toast = model.toast { model.openChat(toast.threadId) }
         case .collapsed: model.toggle()
         case .live: model.unfold()
         default: break
         }
+    }
+
+    // MARK: Files from elsewhere
+
+    /// Files have been let go, and what is written next belongs to them.
+    var onFiles: (() -> Void)?
+    /// They are held over the folded island, and it is about to open for them.
+    private var opening: Task<Void, Never>?
+    /// It is open only because of them. Once they are gone it folds again.
+    private var lent = false, leaving: Task<Void, Never>?
+
+    override func draggingEntered(_ drag: any NSDraggingInfo) -> NSDragOperation { draggingUpdated(drag) }
+    override func draggingUpdated(_ drag: any NSDraggingInfo) -> NSDragOperation {
+        let point = convert(drag.draggingLocation, from: nil)
+        guard seen.contains(point) else { away(); return [] }
+        leaving?.cancel()
+        leaving = nil
+        if open {
+            opening = nil
+            // Before that there would be nothing around it yet.
+            if geometry.still { model.offer(target(at: point).place) }
+        } else if opening == nil {
+            onHover?(true)
+            opening = Task { [weak self] in
+                // Not everything that passes the notch is meant for it.
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                guard let self, !open else { return }
+                lent = true
+                model.openForFiles()
+            }
+        }
+        return .copy
+    }
+    override func draggingExited(_ drag: (any NSDraggingInfo)?) { away() }
+    override func draggingEnded(_ drag: any NSDraggingInfo) { away() }
+    private func away() {
+        opening?.cancel()
+        opening = nil
+        model.offer(nil)
+        onHover?(false)
+        guard lent, leaving == nil else { return }
+        leaving = Task { [weak self] in
+            // They may only have slipped off its edge.
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            guard let self else { return }
+            (lent, leaving) = (false, nil)
+            model.collapse()
+        }
+    }
+    override func performDragOperation(_ drag: any NSDraggingInfo) -> Bool {
+        let files = Attachment.found(on: drag.draggingPasteboard, dragged: true), thread = open ? target(at: convert(drag.draggingLocation, from: nil)).thread : nil
+        lent = false
+        away()
+        guard !files.isEmpty else { return false }
+        if !open { unfold() }
+        model.take(files, for: thread)
+        onFiles?()
+        return true
+    }
+    /// Whose the files would be that are let go here: of the chat below them, or else of the one in front. A new task has all of the window.
+    private func target(at point: CGPoint) -> (place: IslandModel.Landing, thread: String?) {
+        let board = boardPlace, whole = CGRect(x: board.minX, y: board.minY, width: board.width, height: seen.maxY - board.minY)
+        guard layerNow == .chat, let tiles = model.tiles, tiles.ids.count > 1 else { return (.init(frame: whole, spot: nil, whole: true), nil) }
+        let unit = CGPoint(x: (point.x - board.minX) / max(1, board.width), y: (point.y - board.minY) / max(1, board.height)), frames = tiles.frames
+        let below = frames.first { $0.value.contains(unit) }?.key, thread = below.map { Tiles.owner(of: $0) ?? $0 } ?? model.front ?? tiles.chats[0]
+        let share = frames[thread] ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        return (.init(frame: CGRect(x: board.minX + share.minX * board.width, y: board.minY + share.minY * board.height, width: share.width * board.width, height: share.height * board.height), spot: nil), thread)
     }
 }
 

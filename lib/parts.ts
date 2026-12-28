@@ -9,6 +9,8 @@ export type ChatPart =
   | { kind: "text"; text: string }
   /** `seq`: the event in which an agent looked at the picture. `mark`: another one when the picture has changed. */
   | { kind: "image"; source: MediaSource; path: string; alt: string; seq?: number; mark?: string }
+  /** A file that was sent with the message. `path`: as bb names it among the attachments, or the full one. */
+  | { kind: "file"; path: string; name: string; size: number | null }
   /** An inline-vis page: either a file or, for a fenced block, the page itself. */
   | { kind: "page"; source: "workspace" | "thread-storage"; path: string; html: string | null; height: number | null };
 

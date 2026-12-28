@@ -42,6 +42,7 @@ struct CaptionView: View {
         if !model.connected { return "No connection to bb" }
         switch model.activity {
         case .capturing: return "Capturing the screen"
+        case .reading: return "Reading the file"
         case .makingProject: return "Creating the project"
         case .creating: return "Creating the thread"
         case .sending: return "Sending"
@@ -193,17 +194,17 @@ struct LiveView: View {
                     Label(tag.text, systemImage: tag.symbol).foregroundStyle(tag.color).transition(.blurReplace)
                 }
                 Spacer(minLength: 0)
-                if !model.shots.isEmpty {
+                if !model.files.isEmpty {
                     HStack(spacing: 4) {
-                        ForEach(model.shots.suffix(3)) { shot in
-                            Image(nsImage: shot.preview).resizable().aspectRatio(contentMode: .fill).frame(width: 26, height: 17)
+                        ForEach(model.files.suffix(3)) { file in
+                            Image(nsImage: file.preview ?? FileChip.icon(of: file.name)).resizable().aspectRatio(contentMode: .fill).frame(width: file.preview == nil ? 17 : 26, height: 17)
                                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous)).transition(.scale.combined(with: .opacity))
                         }
                     }
                 }
             }
             .font(.system(size: 11.5, weight: .medium)).lineLimit(1).labelStyle(TagStyle())
-            .animation(Motion.small, value: tags.map(\.text)).animation(Motion.small, value: model.shots)
+            .animation(Motion.small, value: tags.map(\.text)).animation(Motion.small, value: model.files)
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 14)
         .overlay(alignment: .bottom) { Comet(on: model.activity != nil).frame(height: 2).padding(.horizontal, 22) }
@@ -211,7 +212,7 @@ struct LiveView: View {
 
     private var words: String {
         if !model.words.isEmpty { return Tags.plain(model.words, titleOf: model.name(of:)) }
-        return model.dictating ? "Speak, then say “send it”" : model.shots.isEmpty ? "" : "Just a picture"
+        return model.dictating ? "Speak, then say “send it”" : model.files.isEmpty ? "" : model.files.contains { $0.preview == nil } ? "Just a file" : "Just a picture"
     }
 
     private var tags: [(text: String, symbol: String, color: Color)] {

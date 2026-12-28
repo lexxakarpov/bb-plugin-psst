@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { orderThreads, shortTitle, standsAlone, State } from "../lib/state.ts";
+import { shortTitle, State } from "../lib/state.ts";
 
 const quiet = { activeBackgroundAgentCount: 0, activeBackgroundCommandCount: 0, activePlanModeCount: 0, activeWorkflowCount: 0 };
 const model = (name) => ({ model: name, displayName: name, isDefault: true, supportedReasoningEfforts: [], defaultReasoningEffort: null });
@@ -64,11 +64,18 @@ test("side chats and child threads stand below their thread, and nothing else hi
   ]);
 });
 
-test("a thread is as pressing as what stands below it, and helpers of an agent matter only when they are stuck", () => {
-  const row = (id, status, parentId = null, side = false) => ({ id, status, parentId, side, updatedAt: 0 });
-  const threads = [row("a", "running"), row("b", "idle"), row("b1", "idle", "b"), row("b2", "needs", "b"), row("b3", "running", "b"), row("b4", "done", "b", true)];
-  assert.equal(orderThreads(threads).map(({ id }) => id).join(" "), "b b2 b3 b4 b1 a");
-  assert.equal(threads.filter(standsAlone).map(({ id }) => id).join(" "), "a b b2 b4");
+test("the window gets its list ready to draw, and the next one, too", async () => {
+  const rows = [thread("a"), thread("b", { projectId: "q", updatedAt: old + 1 })];
+  const state = bbWith(rows);
+  await state.refresh();
+  const snapshot = (order) => state.snapshot(1, { groupByProject: true }, null, [], order);
+  const ids = (sections) => sections.map(({ id, rows }) => id + ":" + rows.map((row) => row.id));
+  const { list } = snapshot();
+  assert.deepEqual(ids(list.sections), ["q:b", "p:a"]);
+  rows[0].status = "active";
+  await state.refresh();
+  assert.deepEqual(ids(snapshot(list.order).list.sections), ["q:b", "p:a"]);
+  assert.deepEqual(ids(snapshot(list.order).fresh.sections), ["p:a", "q:b"]);
 });
 
 test("the first words name a side chat, and one that was never used goes when it is closed", async () => {

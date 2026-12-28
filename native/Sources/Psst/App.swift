@@ -34,6 +34,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             case .nothing: model.unpress()
             }
         }
+        FileCopy.clear()
         client.start()
         // A helper that mostly waits would be slowed down by the system, and ⌥⌥ with it.
         awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Waits for a double tap of Option")

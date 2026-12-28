@@ -149,6 +149,8 @@ final class PanelController {
         model.onHint = { [weak self] in self?.openings.hint() }
         model.onAsk = { [weak self] in self?.openings.ask() }
         stage.onHover = { [weak self] in self?.hover($0) }
+        stage.onFiles = { [weak self] in self?.write() }
+        model.onChoose = { [weak self] in self?.choose() }
         geometry.onStill = { [weak model] in model?.moving = !$0 }
         observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -167,9 +169,33 @@ final class PanelController {
     /// Another app has come to the front. One without a window of its own, a menu bar tool or a helper that has just started,
     /// is nothing the user has gone to.
     private func left(for app: NSRunningApplication?) {
-        guard model.wide else { return }
+        guard model.wide, !choosing else { return }
         if app == nil || app?.activationPolicy == .regular { return model.collapse() }
         if model.takesKeyboard, !panel.isKeyWindow { panel.makeKeyAndOrderFront(nil); model.focus() }
+    }
+    /// The keyboard is wanted here now.
+    private func write() {
+        panel.makeKeyAndOrderFront(nil)
+        model.focus()
+    }
+
+    /// The Mac's own window for choosing files. Like this one, it takes the keyboard without making Psst the active app.
+    private var choosing = false
+    private func choose() {
+        guard !choosing, model.wide else { return }
+        choosing = true
+        let thread = model.layer == .chat ? model.pinnedId : nil, picker = NSOpenPanel()
+        picker.allowsMultipleSelection = true
+        picker.canChooseDirectories = false
+        picker.prompt = "Attach"
+        picker.styleMask.insert(.nonactivatingPanel)
+        picker.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
+        picker.begin { [self] answer in
+            choosing = false
+            if answer == .OK { model.take(picker.urls.map { .file($0) }, for: thread) }
+            write()
+        }
+        picker.makeKeyAndOrderFront(nil)
     }
     private func copy() -> Bool {
         guard let words = stage.board.copied else { return false }
@@ -343,8 +369,9 @@ final class PanelController {
             return
         }
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown]
-        let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
-            MainActor.assumeIsolated { event.type == .mouseMoved ? self?.aim() : self?.clickedOutside() }
+        // What is dragged out of another app has to be let in, too.
+        let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: events.union(.leftMouseDragged)) { [weak self] event in
+            MainActor.assumeIsolated { [.mouseMoved, .leftMouseDragged].contains(event.type) ? self?.aim() : self?.clickedOutside() }
         }
         let here = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             MainActor.assumeIsolated {
@@ -356,7 +383,7 @@ final class PanelController {
         monitors = [elsewhere, here].compactMap { $0 }
         aim()
     }
-    private func clickedOutside() { if model.wide { model.collapse() } }
+    private func clickedOutside() { if model.wide, !choosing { model.collapse() } }
     /// A click past an open picker closes it, one past a name keeps the name, and both still do what they were meant for.
     private func clickedInside(_ event: NSEvent?) {
         let point = local(NSEvent.mouseLocation)

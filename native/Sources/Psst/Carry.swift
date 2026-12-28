@@ -45,6 +45,8 @@ extension IslandModel {
         let frame: CGRect
         /// Nil: there are no other chats around it.
         let spot: Tiles.Spot?
+        /// It reaches down to the edge of the window and follows its corners.
+        var whole = false
     }
 }
 
@@ -53,9 +55,10 @@ struct CarryLayer: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let place = model.landing?.frame {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.10))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.38), lineWidth: 1))
+            if let landing = model.landing {
+                let place = landing.frame, shape = RoundedRectangle(cornerRadius: landing.whole ? 23 : 14, style: .continuous)
+                shape.fill(.white.opacity(0.10))
+                    .overlay(shape.strokeBorder(.white.opacity(0.38), lineWidth: 1))
                     .padding(5)
                     .frame(width: place.width, height: place.height).offset(x: place.minX, y: place.minY)
                     .transition(.opacity)

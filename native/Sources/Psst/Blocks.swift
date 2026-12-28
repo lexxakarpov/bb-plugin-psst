@@ -727,9 +727,33 @@ final class PictureBlock: Block {
     override func hint(at place: CGPoint) -> String? { image != nil && layer.frame.contains(place) ? "Open in Preview" : nil }
 }
 
-/// Pictures the user has sent. They know them already, so small ones will do, and a click opens the original.
+/// Pictures and files the user has sent. They know them already, so small ones will do, and a click opens the original.
 final class SentBlock: Block {
-    private final class Stamp { let part: ChatPart, layer = PlainLayer(); var image: NSImage?, frame = CGRect.zero, failed = false; init(_ part: ChatPart) { self.part = part } }
+    @MainActor private final class Stamp {
+        let part: ChatPart, layer = PlainLayer(), chip: Chip?
+        var image: NSImage?, frame = CGRect.zero, failed = false
+        init(_ part: ChatPart) { (self.part, chip) = (part, part.kind == .file ? Chip(part) : nil) }
+        /// It can be opened.
+        var ready: Bool { image != nil || chip != nil }
+        var width: CGFloat { chip?.width ?? image.map(Thumb.width) ?? 80 }
+    }
+    /// The same as `FileChip`.
+    @MainActor private final class Chip {
+        let width: CGFloat, icon = PlainLayer(), name = LabelLayer(), note = LabelLayer()
+        init(_ part: ChatPart) {
+            let title = part.name ?? ""
+            width = FileChip.width(title, part.size)
+            icon.contents = FileChip.icon(of: title).layerContents(forContentsScale: WordsLayer.scale)
+            icon.contentsGravity = .resizeAspect
+            icon.frame = CGRect(x: FileChip.lead, y: (Thumb.height - FileChip.icon) / 2, width: FileChip.icon, height: FileChip.icon)
+            name.write(FileChip.title(title))
+            if let size = part.size { note.write(FileChip.note(size)) }
+            let high = name.height + (part.size == nil ? 0 : 1 + note.height), top = ((Thumb.height - high) / 2).rounded(), room = width - FileChip.words - FileChip.tail
+            name.place(CGPoint(x: FileChip.words, y: top), room: room)
+            if part.size != nil { note.place(CGPoint(x: FileChip.words, y: top + name.height + 1), room: room) }
+        }
+        func stand(on layer: CALayer) { for part in [icon, name, note] { layer.addSublayer(part) } }
+    }
     private let stamps: [Stamp]
     private var task: Task<Void, Never>?
     private weak var shelf: Shelf?
@@ -738,14 +762,17 @@ final class SentBlock: Block {
         super.init()
         for stamp in stamps {
             let layer = stamp.layer
-            layer.cornerRadius = 9
+            layer.cornerRadius = Thumb.corner
             layer.cornerCurve = .continuous
             layer.masksToBounds = true
             layer.backgroundColor = Paint.fill
             layer.contentsGravity = .resizeAspectFill
             layer.minificationFilter = .trilinear
             root.addSublayer(layer)
-            if let ready = shelf.model.media.ready(stamp.part, in: shelf.thread) { show(ready, stamp) }
+            if let chip = stamp.chip {
+                chip.stand(on: layer)
+                (layer.borderColor, layer.borderWidth) = (Paint.white(0.13), 0.8)
+            } else if let ready = shelf.model.media.ready(stamp.part, in: shelf.thread) { show(ready, stamp) }
         }
     }
     private func show(_ image: NSImage, _ stamp: Stamp) {
@@ -756,9 +783,9 @@ final class SentBlock: Block {
     }
     override func turn(near: Bool) {
         super.turn(near: near)
-        guard near, task == nil, stamps.contains(where: { $0.image == nil && !$0.failed }), let shelf else { return }
+        guard near, task == nil, stamps.contains(where: { !$0.ready && !$0.failed }), let shelf else { return }
         task = Task { [weak self, thread = shelf.thread, media = shelf.model.media] in
-            for stamp in self?.stamps ?? [] where stamp.image == nil {
+            for stamp in self?.stamps ?? [] where !stamp.ready {
                 do { let image = try await media.image(stamp.part, in: thread); now { self?.show(image, stamp) } } catch { stamp.failed = true }
             }
             if let self { self.shelf?.resized(self) }
@@ -767,15 +794,14 @@ final class SentBlock: Block {
     override func measure(_ width: CGFloat) -> CGFloat {
         let room = min(440, width), high = Thumb.height
         var rows: [[Stamp]] = [], wide: CGFloat = .infinity, y: CGFloat = 0
-        func size(_ stamp: Stamp) -> CGFloat { stamp.image.map { min(110, max(40, high * $0.size.width / max(1, $0.size.height))) } ?? 80 }
         for stamp in stamps {
-            let next = size(stamp)
+            let next = stamp.width
             if wide + 8 + next > room { rows.append([stamp]); wide = next } else { rows[rows.count - 1].append(stamp); wide += 8 + next }
         }
         for row in rows {
-            var x = width - row.reduce(CGFloat(row.count - 1) * 8) { $0 + size($1) }
+            var x = width - row.reduce(CGFloat(row.count - 1) * 8) { $0 + $1.width }
             for stamp in row {
-                stamp.frame = CGRect(x: x, y: y, width: size(stamp), height: high)
+                stamp.frame = CGRect(x: x, y: y, width: stamp.width, height: high)
                 stamp.layer.frame = stamp.frame
                 x += stamp.frame.width + 8
             }
@@ -784,10 +810,10 @@ final class SentBlock: Block {
         return max(0, y - 8)
     }
     override func press(at place: CGPoint) -> (() -> Void)? {
-        guard let stamp = stamps.first(where: { $0.image != nil && $0.frame.contains(place) }) else { return nil }
-        return { [weak shelf, part = stamp.part] in if let shelf { shelf.model.media.openOriginal(part, in: shelf.thread) } }
+        guard let part = stamps.first(where: { $0.ready && $0.frame.contains(place) })?.part else { return nil }
+        return { [weak shelf] in if let shelf { if part.kind == .file { shelf.model.open(part, in: shelf.thread) } else { shelf.model.media.openOriginal(part, in: shelf.thread) } } }
     }
-    override func hint(at place: CGPoint) -> String? { stamps.contains { $0.image != nil && $0.frame.contains(place) } ? "Open in Preview" : nil }
+    override func hint(at place: CGPoint) -> String? { stamps.first { $0.ready && $0.frame.contains(place) }.map { $0.part.kind == .file ? "Open \($0.part.name ?? "")" : "Open in Preview" } }
 }
 
 // MARK: SwiftUI

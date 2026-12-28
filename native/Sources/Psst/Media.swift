@@ -46,7 +46,7 @@ final class MediaStore {
     func prepare(_ items: ArraySlice<ChatItem>, in thread: String) async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await Markdown.prepare(items.flatMap { item in item.parts.compactMap { $0.text.map { Markdown.Source(text: $0, typed: item.role == .user) } } }) }
-            for part in items.flatMap(\.parts) where part.kind != .text {
+            for part in items.flatMap(\.parts) where part.kind == .image || part.kind == .page {
                 group.addTask { @MainActor [self] in
                     if part.kind == .image { _ = try? await image(part, in: thread) } else if let page = try? await page(part, in: thread), !page.markdown {
                         // The others start once the window has opened.
@@ -158,6 +158,8 @@ struct InlinePage: View {
 
 /// Passes vertical scrolling on to the chat: the page itself is never taller than its frame.
 private final class PassiveWebView: WKWebView {
+    /// Files are for the window and not for the page.
+    override func registerForDraggedTypes(_ types: [NSPasteboard.PasteboardType]) {}
     var page: PageContent?
     /// Not on screen.
     var free = false

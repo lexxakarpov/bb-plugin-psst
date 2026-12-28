@@ -13,10 +13,10 @@ enum Ink {
     static let screen = Color(red: 1.0, green: 0.76, blue: 0.42)
     static func status(_ status: ThreadStatus) -> Color {
         switch status {
-        case .needs: Color(red: 1.0, green: 0.70, blue: 0.28)
-        case .failed: Color(red: 1.0, green: 0.42, blue: 0.42)
-        case .running: Color(red: 0.42, green: 0.70, blue: 1.0)
-        case .done: Color(red: 0.36, green: 0.86, blue: 0.56)
+        case .needs: Look.needs
+        case .failed: Look.failed
+        case .running: Look.running
+        case .done: Look.done
         case .idle: Color.white.opacity(0.26)
         }
     }
@@ -54,24 +54,32 @@ struct IconButton: View {
     var active = false
     /// Its menu is open.
     var held = false
+    /// What it does when it is held down.
+    var hold: (() -> Void)?
     let action: () -> Void
     @State private var hovering = false
     /// A symbol is centred together with what sticks out of it, so the body of this one hangs a point below its neighbours.
     private static let hanging = "square.and.pencil"
+    @State private var down = false
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12.5, weight: .medium))
-                .offset(y: symbol == Self.hanging ? -1 : 0)
-                .foregroundStyle(active ? Color.black : hovering || held ? Ink.text : Ink.soft)
-                .frame(width: 26, height: 26)
-                .background(active ? Color.white : hovering || held ? Ink.hover : .clear, in: Circle())
-                .contentShape(Circle())
+        Group {
+            if let hold {
+                face.opacity(down ? 0.6 : 1).press(tap: action, hold: hold) { down = $0 }
+                    .accessibilityElement().accessibilityAddTraits(.isButton).accessibilityAction(.default, action)
+            } else { Button(action: action) { face }.buttonStyle(.plain) }
         }
-        .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(help)
+    }
+    private var face: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12.5, weight: .medium))
+            .offset(y: symbol == Self.hanging ? -1 : 0)
+            .foregroundStyle(active ? Color.black : hovering || held ? Ink.text : Ink.soft)
+            .frame(width: 26, height: 26)
+            .background(active ? Color.white : hovering || held ? Ink.hover : .clear, in: Circle())
+            .contentShape(Circle())
     }
 }
 

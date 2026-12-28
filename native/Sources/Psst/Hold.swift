@@ -3,7 +3,7 @@ import SwiftUI
 /// A click does one thing, holding the button down another, and moving it a third. The gestures of SwiftUI do not tell the two apart on
 /// a Mac: either the click is lost, or it follows the hold.
 private struct Press: ViewModifier {
-    static let length = 0.45
+    static let length = Look.hold
     let tap: () -> Void
     let hold: () -> Void
     let onDown: (Bool) -> Void
@@ -80,7 +80,7 @@ struct HoldDot: View {
     /// The colour of the ring that has just let go.
     @State private var burst: Color?
     @Environment(\.accessibilityReduceMotion) private var still
-    private static let size: CGFloat = 15
+    private static let size = Look.ring
 
     var body: some View {
         // The ring to be closed takes the place of the light that goes round.

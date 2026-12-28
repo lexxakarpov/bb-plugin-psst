@@ -99,7 +99,7 @@ final class HeadView: NSView {
         /// It is the one that is written to; there are others; it is the first of them; there is another place for it.
         var front = true, several = false, first = true, movable = false
         /// `back`: it was opened from another file.
-        struct File: Equatable { let path: String, icon: String, here: Bool, back: Bool }
+        struct File: Equatable { let path: String, name: String, icon: String, here: Bool, attached: Bool, back: Bool }
         /// It is a file. Its folder stands in the place of the project.
         var file: File?
     }
@@ -277,7 +277,7 @@ final class HeadView: NSView {
     }
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let file = face.file else { return nil }
-        let menu = NSMenu(), url = URL(filePath: file.path)
+        let menu = NSMenu(), url = file.attached ? Link.copy(file.path, named: file.name) : URL(filePath: file.path)
         if file.here {
             if let app = NSWorkspace.shared.urlForApplication(toOpen: url) {
                 menu.addItem(withTitle: "Open in \(app.deletingPathExtension().lastPathComponent)", action: #selector(openFile), keyEquivalent: "")

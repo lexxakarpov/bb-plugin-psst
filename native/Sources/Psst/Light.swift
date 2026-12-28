@@ -79,8 +79,8 @@ final class PulseView: LayerView {
         guard window != nil else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 1
-        fade.toValue = 0.35
-        fade.duration = 0.8
+        fade.toValue = Look.low
+        fade.duration = Look.beat
         fade.autoreverses = true
         fade.repeatCount = .infinity
         fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -91,7 +91,7 @@ final class PulseView: LayerView {
 /// A light that goes round the dot of a thread for as long as something goes on in its background. The dot itself keeps
 /// its colour, for that says how the thread stands. Some watchers run for days, so it goes slowly and with few frames.
 struct Orbit: NSViewRepresentable {
-    static let size: CGFloat = 13
+    static let size = Look.orbit
     let turns: Bool
     func makeNSView(context: Context) -> OrbitView { OrbitView() }
     func updateNSView(_ view: OrbitView, context: Context) { view.turns = turns }
@@ -133,7 +133,7 @@ final class OrbitView: LayerView {
         now { light.opacity = turns ? 1 : 0; track.opacity = turns ? 0.16 : 0.42 }
         guard turns else { return }
         let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-        (turn.fromValue, turn.toValue, turn.duration, turn.repeatCount) = (0, 2 * Double.pi, 2.6, .infinity)
+        (turn.fromValue, turn.toValue, turn.duration, turn.repeatCount) = (0, 2 * Double.pi, Look.turn, .infinity)
         turn.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 40, preferred: 30)
         light.add(turn, forKey: "turn")
     }

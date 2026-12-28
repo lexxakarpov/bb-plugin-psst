@@ -20,7 +20,7 @@
   },
   "bb": {
     "name": "Psst",
-    "description": "bb in your Mac's notch. Read and answer threads, start tasks and projects, and attach screenshots on top of any app, by keyboard, mouse or voice: just double-tap Option.",
+    "description": "bb in your Mac's notch. Read and answer threads, start tasks and projects, and attach files and screenshots on top of any app, by keyboard, mouse or voice: just double-tap Option.",
     "branding": {
       "icon": "./assets/icon.svg"
     },
@@ -33,9 +33,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "check:native": "native/check.sh"
+    "check:native": "native/check.sh",
+    "look": "node native/look.mjs"
   },
   "dependencies": {
+    "bb-plugin-quiet-sidebar": "file:../quiet-sidebar",
     "mdast-util-directive": "^3.2.1",
     "mdast-util-from-markdown": "^2.1.0",
     "micromark-extension-directive": "^4.0.0",

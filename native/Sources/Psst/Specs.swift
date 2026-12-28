@@ -28,7 +28,7 @@ struct Reader {
     func read(_ item: ChatItem, inset: CGFloat = 0, faint: Bool = false) -> [Spec] {
         switch item.role {
         case .user:
-            let sent = item.parts.filter { $0.kind == .image }
+            let sent = item.parts.filter { $0.kind == .image || $0.kind == .file }
             var specs: [Spec] = sent.isEmpty ? [] : [Spec(key: item.id + " sent", inset: inset, what: .sent(sent))]
             let text = item.parts.last { $0.kind == .text }?.text
             if let from = item.from {
@@ -78,6 +78,7 @@ struct Reader {
             switch part.kind {
             case .image: specs.append(Spec(key: key, gap: gap, inset: inset, what: .picture(part, most: most)))
             case .page: specs.append(Spec(key: key, gap: gap, inset: inset, what: .page(part)))
+            case .file: specs.append(Spec(key: key, gap: gap, inset: inset, what: .sent([part])))
             case .text:
                 var first = true
                 for (row, passage) in Markdown.parsed(.init(text: part.text ?? "", typed: false)).enumerated() {

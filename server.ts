@@ -1,12 +1,13 @@
 import { type BbPluginApi, defineRpcContract } from "@get-bb/plugin-sdk";
+import { standsAlone } from "bb-plugin-quiet-sidebar/core";
+import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
-import { Usage } from "./lib/limits.ts";
 import { NativeService } from "./lib/native-service.ts";
 import { nextThread } from "./lib/next.ts";
 import { type HelperCommand, Revisions } from "./lib/revisions.ts";
 import { Router } from "./lib/router.ts";
 import { defineSettings } from "./lib/settings.ts";
-import { standsAlone, State } from "./lib/state.ts";
+import { State } from "./lib/state.ts";
 import { Tour } from "./lib/tour.ts";
 import { Speech } from "./lib/voice.ts";
 

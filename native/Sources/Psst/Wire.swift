@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirrors lib/state.ts, lib/background.ts, lib/limits.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/interactions.ts.
+// Mirrors core/threads.ts, core/arrange.ts and core/limits.ts of the plugin Quiet Sidebar, and here lib/state.ts, lib/background.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/interactions.ts.
 
 enum ThreadStatus: String, Decodable {
     case needs, failed, running, done, idle
@@ -27,7 +27,21 @@ struct Snapshot: Decodable {
     let projects: [Project]
     let models: [Model]
     var threads: [ThreadInfo]
+    /// Them as the window shows them, and as it will show them the next time it opens.
+    var list: ThreadLines, fresh: ThreadLines
     let alerts: [Alert]
+}
+
+/// The list of threads, ready to be drawn: Quiet Sidebar has sorted it, for bb and for the island alike.
+struct ThreadLines: Decodable {
+    /// A project, or all threads in one when they are not grouped.
+    struct Section: Decodable, Equatable { let id: String?; var rows: [Row] }
+    /// `under`: the threads it stands below, the outermost first. `below`: how many stand right below it.
+    struct Row: Decodable, Equatable { let id: String, depth: Int, below: Int, under: [String] }
+    var sections: [Section]
+    /// Handed back with the next question, it keeps everything where it is.
+    let order: [String]
+    var ids: [String] { sections.flatMap { $0.rows.map(\.id) } }
 }
 
 struct Limits: Decodable, Identifiable, Equatable {
@@ -125,13 +139,15 @@ struct StepDetail: Decodable, Equatable {
     var isEmpty: Bool { command.isEmpty && output.isEmpty && parts.isEmpty && items.isEmpty }
 }
 
-/// A stretch of a message: Markdown, a picture, or an inline-vis page.
+/// A stretch of a message: Markdown, a picture, an inline-vis page, or a file that was sent with it.
 struct ChatPart: Decodable, Equatable {
-    enum Kind: String, Decodable { case text, image, page }
+    enum Kind: String, Decodable { case text, image, page, file }
     let kind: Kind
     let text: String?, source: String?, path: String?, alt: String?, html: String?, height: Double?, seq: Int?
     /// Another one when the picture has changed.
     var mark: String?
+    /// What the file is called, and how large it is in bytes.
+    var name: String?, size: Int?
 }
 
 /// Can be megabytes long, so it is told from others by a mark made once.

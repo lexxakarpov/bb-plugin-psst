@@ -13,6 +13,8 @@ struct BBError: LocalizedError {
 @MainActor
 final class Client {
     var onSnapshot: ((Snapshot) -> Void)?
+    /// How the list stands that is on screen. Nil: nobody is looking at it.
+    var order: () -> [String]? = { nil }
     var onCommand: ((HelperCommand) -> Void)?
     var onConnection: ((Bool) -> Void)?
 
@@ -57,7 +59,16 @@ final class Client {
         for try await line in bytes.lines where line.hasPrefix("data: ") {
             guard let message = try? JSONDecoder().decode(Message.self, from: Data(line.dropFirst(6).utf8)) else { continue }
             if let command = message.command { onCommand?(command) }
-            if message.revision != nil { onSnapshot?(try await get("state")) }
+            if message.revision != nil { onSnapshot?(try await state()) }
+        }
+    }
+
+    private func state() async throws -> Snapshot {
+        while true {
+            let order = order(), body: [String: Any] = ["order": order ?? NSNull()]
+            let state = try JSONDecoder().decode(Snapshot.self, from: try await post("state", body))
+            // Opened in the meantime, the window must not get a list in another order.
+            if order != nil || self.order() == nil { return state }
         }
     }
 
@@ -71,9 +82,10 @@ final class Client {
     }
 
     /// `link`: as it is written in a message, or in the file `from`. `known`: the mark of what the island shows already.
-    func file(_ link: String, in thread: String, from: String? = nil, known: String? = nil) async throws -> LinkedFile {
+    /// `attached`: what a file is called that was sent with a message, and `link` is where bb keeps it.
+    func file(_ link: String, in thread: String, from: String? = nil, known: String? = nil, attached: String? = nil) async throws -> LinkedFile {
         try await get("file", query: [URLQueryItem(name: "threadId", value: thread), URLQueryItem(name: "link", value: link)]
-            + [("from", from), ("known", known)].compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } })
+            + [("from", from), ("known", known), ("attached", attached)].compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } })
     }
 
     /// What came out of a step; `more` is what the step itself carries.
@@ -93,15 +105,17 @@ final class Client {
         return try JSONDecoder().decode(Answer<[String]>.self, from: try await post("find", body))
     }
 
-    /// Hands a picture to bb and returns the path a message refers to it by.
-    func attach(_ shot: Shot, to project: String) async throws -> String {
-        struct Saved: Decodable { let path: String }
-        var request = request("attach", query: [URLQueryItem(name: "projectId", value: project), URLQueryItem(name: "name", value: shot.name)])
+    /// Hands a file to bb and returns what a message refers to it by.
+    func attach(_ attachment: Attachment, to project: String) async throws -> Any {
+        var request = request("attach", query: [URLQueryItem(name: "projectId", value: project), URLQueryItem(name: "name", value: attachment.name)])
         request.httpMethod = "POST"
-        request.setValue(shot.mimeType, forHTTPHeaderField: "Content-Type")
-        let (data, response) = try await session.upload(for: request, from: shot.data)
+        request.setValue(attachment.mimeType, forHTTPHeaderField: "Content-Type")
+        let (data, response) = switch attachment.content {
+        case .data(let data): try await session.upload(for: request, from: data)
+        case .copy(let copy): try await session.upload(for: request, fromFile: copy.url)
+        }
         try check(response, data)
-        return try JSONDecoder().decode(Saved.self, from: data).path
+        return try JSONSerialization.jsonObject(with: data)
     }
 
     /// Has the voice service of bb read a recording.

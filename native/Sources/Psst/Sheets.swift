@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 struct LinkedFile: Decodable {
     struct Place: Decodable { let line: Int?, heading: String?, text: String? }
     let path: String, name: String, place: String, mark: String, parts: [ChatPart]?, outside: Bool, here: Bool, at: Place?
+    /// It was sent with a message, and bb keeps it for that.
+    let attached: Bool
 }
 
 /// A file that is open beside the thread it was opened from. It is read like a chat with one message.
@@ -13,8 +15,8 @@ struct Sheet: Equatable {
     /// Where a link into it leads. `back`: to where it was left.
     enum Goal: Equatable { case top, back, line(Int), heading(String), text(String) }
     let path: String, name: String, place: String, goal: Goal
-    /// It is on this Mac.
-    let here: Bool
+    /// It is on this Mac. `attached`: where bb keeps what was sent with messages.
+    let here: Bool, attached: Bool
     /// Another number each time something is opened.
     let visit: Int
     /// The files that led to it.
@@ -24,7 +26,7 @@ struct Sheet: Equatable {
     /// Nil: there is nothing to show of it.
     init?(_ file: LinkedFile, visit: Int, trail: [String], back: Bool) {
         guard let parts = file.parts else { return nil }
-        (path, name, place, here, mark) = (file.path, file.name, file.place, file.here, file.mark)
+        (path, name, place, here, attached, mark) = (file.path, file.name, file.place, file.here, file.attached, file.mark)
         (self.visit, self.trail) = (visit, trail)
         goal = if back { .back } else if let line = file.at?.line { .line(line) } else if let heading = file.at?.heading { .heading(heading) } else if let text = file.at?.text { .text(text) } else { .top }
         chat = Self.chat(file.path, parts, visit)
@@ -63,10 +65,18 @@ enum Link {
     /// A path as a link that means nothing else.
     static func to(_ path: String) -> String { path.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "/-._~"))) ?? path }
 
+    /// What was sent with a message should stay as it was, so other apps get a copy of it, and with its own name.
+    static func copy(_ path: String, named name: String) -> URL {
+        let file = URL(filePath: path), folder = FileManager.default.temporaryDirectory.appending(path: "Psst/opened/\(file.lastPathComponent)", directoryHint: .isDirectory)
+        let copy = folder.appending(path: name)
+        if FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)) { return copy }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return (try? FileManager.default.copyItem(at: file, to: copy)) == nil ? file : copy
+    }
     /// Opens what the island does not show: pages in the browser, documents in their app. Everything else could also be
     /// a program, so it is only shown in its folder.
-    @MainActor static func openOutside(_ path: String) {
-        let file = URL(filePath: path), workspace = NSWorkspace.shared
+    @MainActor static func openOutside(_ found: LinkedFile) {
+        let file = found.attached ? copy(found.path, named: found.name) : URL(filePath: found.path), workspace = NSWorkspace.shared
         let kind = (try? file.resourceValues(forKeys: [.contentTypeKey]))?.contentType
         func isAny(of kinds: [UTType]) -> Bool { kinds.contains { kind?.conforms(to: $0) == true } }
         if isAny(of: [.html, .init("public.xhtml")].compactMap(\.self)), let browser = workspace.urlForApplication(toOpen: URL(string: "https://example.com")!) {

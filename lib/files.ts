@@ -5,6 +5,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { posix } from "node:path";
 import { z } from "zod";
+import { givenName, isAttachment, placeOfAttachment } from "./attachments.ts";
 import { root } from "./media.ts";
 import { type ChatPart, splitMessage } from "./parts.ts";
 
@@ -19,6 +20,8 @@ export const fileQuery = z.strictObject({
   from: z.string().startsWith("/").max(4000).optional(),
   /** The `mark` of what the island shows already. */
   known: z.string().max(100).optional(),
+  /** What a file that was sent with a message is called. `link` is its path among the attachments then. */
+  attached: z.string().min(1).max(1000).optional(),
 });
 type FileQuery = z.infer<typeof fileQuery>;
 
@@ -36,6 +39,8 @@ export interface LinkedFile {
   outside: boolean;
   /** It is on this Mac. */
   here: boolean;
+  /** bb keeps it for the message it was sent with. It should stay as it was then. */
+  attached: boolean;
   /** Where in the file the link leads: a line of code, or a heading or other words that stand there. */
   at: { line: number } | { heading: string } | { text: string } | null;
 }
@@ -140,16 +145,21 @@ function placeOf(path: string, folder: string | null): string {
 
 const status = (error: unknown) => (error as { status?: number } | null)?.status;
 
-export async function readFile(bb: BbPluginApi, { threadId, link, from, known }: FileQuery): Promise<LinkedFile> {
+export async function readFile(bb: BbPluginApi, { threadId, link, from, known, attached }: FileQuery): Promise<LinkedFile> {
   const target = readLink(link);
   const [folder, { primaryHostId }] = await Promise.all([root(bb, threadId, "workspace").catch(() => null), bb.sdk.system.config()]);
-  const hostId = folder?.hostId ?? primaryHostId ?? undefined;
-  const here = hostId === primaryHostId;
   const folderPath = folder?.rootPath ?? null;
-  // A name may also look like a place in a file.
-  const paths = [...placesOf(target.path, folderPath, from), ...(from && !target.path ? [] : placesOf(decoded(link), folderPath, from))];
+  const paths =
+    attached === undefined
+      ? // A name may also look like a place in a file.
+        [...placesOf(target.path, folderPath, from), ...(from && !target.path ? [] : placesOf(decoded(link), folderPath, from))]
+      : [link.startsWith("/") ? link : placeOfAttachment(bb, (await bb.sdk.threads.get({ threadId })).projectId, link)];
   for (const path of new Set(paths)) {
-    const about = { path, name: posix.basename(path), place: placeOf(path, folderPath), here };
+    // The attachments are with bb itself, wherever the thread works.
+    const kept = isAttachment(bb, path);
+    const hostId = (kept ? null : folder?.hostId) ?? primaryHostId ?? undefined;
+    const here = hostId === primaryHostId;
+    const about = { path, name: attached ?? (kept ? givenName(path) : posix.basename(path)), place: kept ? "attached" : placeOf(path, folderPath), here, attached: kept };
     const elsewhere = (): LinkedFile => {
       if (!here) throw new Error(`“${about.name}” is on another machine. Only text and pictures can be shown from there.`);
       return { ...about, mark: "", parts: null, outside: true, at: null };
@@ -187,5 +197,5 @@ export async function readFile(bb: BbPluginApi, { threadId, link, from, known }:
     const skipped = /^\n*/.exec(text)![0].length;
     return shown(() => (text.trim() ? [{ kind: "text", text: fenced(text.slice(skipped).trimEnd()) }, ...rest] : []), target.line === null ? null : { line: Math.max(1, target.line - skipped) });
   }
-  throw new Error(`There is no file ${target.path || decoded(link)}`);
+  throw new Error(`There is no file ${(attached ?? target.path) || decoded(link)}`);
 }

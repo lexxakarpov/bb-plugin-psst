@@ -9,9 +9,10 @@ function files(contents, { path = folder, hostId = "mac" } = {}) {
   const asked = [];
   return {
     asked,
+    server: { experimental_dataDir: "/data" },
     sdk: {
       system: { config: async () => ({ primaryHostId: "mac" }) },
-      threads: { get: async () => ({ environment: path && { id: "e", path, hostId } }) },
+      threads: { get: async () => ({ projectId: "p1", environment: path && { id: "e", path, hostId } }) },
       files: {
         read: async (args) => {
           asked.push(args);
@@ -54,7 +55,7 @@ test("a path counts from the document it stands in, then from the folder of the 
 test("a document comes as the parts of a message", async () => {
   const bb = files({ "/w/robot/knowledge/plan.md": "# Plan\n\n![map](img/map.png)\n\nGo." });
   assert.deepEqual(await open(bb, "knowledge/plan.md"), {
-    path: "/w/robot/knowledge/plan.md", name: "plan.md", place: "robot/knowledge", mark: "sha of /w/robot/knowledge/plan.md", outside: false, here: true, at: null,
+    path: "/w/robot/knowledge/plan.md", name: "plan.md", place: "robot/knowledge", mark: "sha of /w/robot/knowledge/plan.md", outside: false, here: true, attached: false, at: null,
     parts: [{ kind: "text", text: "# Plan" }, { kind: "image", source: "absolute", path: "/w/robot/knowledge/img/map.png", alt: "map" }, { kind: "text", text: "Go." }],
   });
   assert.deepEqual(bb.asked, [{ path: "/w/robot/knowledge/plan.md", hostId: "mac" }]);
@@ -131,4 +132,20 @@ test("a thread without a folder still opens full paths", async () => {
   assert.equal((await open(bb, "/w/a.md")).place, "/w");
   assert.deepEqual(bb.asked[0], { path: "/w/a.md", hostId: "mac" });
   await assert.rejects(open(bb, "a.md"), /There is no file a.md/);
+});
+
+test("what was sent with a message is read from where bb keeps it, wherever the thread works", async () => {
+  const path = "-1--1798448170656-djjotz.md";
+  const bb = files({ ["/data/attachments/p1/" + path]: "# Plan", "/w/robot/a.md": "x" }, { hostId: "server" });
+  const about = ({ name, place, here, attached, outside }) => [name, place, here, attached, outside];
+  const first = await open(bb, path, { attached: "Plan (1).md" });
+  assert.deepEqual(about(first), ["Plan (1).md", "attached", true, true, false]);
+  assert.deepEqual(bb.asked[0], { path: "/data/attachments/p1/" + path, hostId: "mac" });
+  // Read again, it is only known by its path.
+  assert.equal((await open(bb, first.path, { known: first.mark })).parts, null);
+  assert.equal(bb.asked[1].hostId, "mac");
+  // A file somewhere else that was sent by its full path.
+  assert.deepEqual(about(await open(bb, "/w/robot/a.md", { attached: "a.md" })), ["a.md", "robot", false, false, false]);
+  await assert.rejects(open(bb, "../../auth.json", { attached: "x" }), /not among the attachments/);
+  await assert.rejects(open(bb, "gone.md", { attached: "gone.md" }), /There is no file gone.md/);
 });

@@ -1,17 +1,29 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import {
+  arrange,
+  classify,
+  isSide,
+  type Limits,
+  type List,
+  type Listed,
+  listThreads,
+  type Origin,
+  orderThreads,
+  sourceOf,
+  type Thread,
+  type ThreadStatus,
+  titleOf,
+  toThreads,
+  UNNAMED,
+} from "bb-plugin-quiet-sidebar/core";
 import { type Background, inBackground } from "./background.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
 import { normalizeInteraction, type PsstInteraction } from "./interactions.ts";
-import type { Limits } from "./limits.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
 import type { ChatPart } from "./parts.ts";
 import type { Catalog, Inside } from "./route-prompt.ts";
 import { parseAliases, type PsstSettings } from "./settings.ts";
 
-type Sdk = BbPluginApi["sdk"];
-type Listed = Awaited<ReturnType<Sdk["threads"]["list"]>>[number];
-
-export type ThreadStatus = "needs" | "failed" | "running" | "done" | "idle";
 export interface ProjectInfo {
   id: string;
   name: string;
@@ -32,19 +44,8 @@ export interface ModelInfo {
   efforts: string[];
   defaultEffort: string | null;
 }
-export interface ThreadInfo {
-  id: string;
-  title: string;
-  projectId: string;
+export interface ThreadInfo extends Thread {
   projectName: string;
-  status: ThreadStatus;
-  updatedAt: number;
-  /** The listed thread it stands below. */
-  parentId: string | null;
-  /** A side chat: it knows what was said in the thread above it, and says nothing there. */
-  side: boolean;
-  /** Something goes on in it beside its agent: a watcher, a long command, a helper. Its status says nothing of that. */
-  background: boolean;
 }
 export interface Alert {
   id: number;
@@ -63,6 +64,9 @@ export interface Snapshot {
   projects: ProjectInfo[];
   models: ModelInfo[];
   threads: ThreadInfo[];
+  /** Them as the window shows them, and as it will show them the next time it opens. */
+  list: List;
+  fresh: List;
   alerts: Alert[];
 }
 export interface Chat {
@@ -84,73 +88,12 @@ export interface Chat {
 /** Messages further back. */
 export type Page = Pick<Chat, "items" | "before">;
 
-const DAY = 24 * 3600 * 1000;
 const CATALOG_TTL = 5 * 60 * 1000;
-const urgent: ThreadStatus[] = ["needs", "failed", "running", "done"];
-const PAGE = 200;
 
-type StatusRow = Pick<Listed, "status" | "hasPendingInteraction" | "latestAttentionAt" | "lastReadAt">;
-export function classify(row: StatusRow, now = Date.now()): ThreadStatus {
-  if (row.hasPendingInteraction) return "needs";
-  if (row.status === "active" || row.status === "starting" || row.status === "stopping" || row.status === "pending") {
-    return "running";
-  }
-  // Null: the user has marked it unread, and that does not wear off.
-  const unread = row.lastReadAt === null || (row.latestAttentionAt > row.lastReadAt && now - row.latestAttentionAt < DAY);
-  if (row.status === "error" && unread) return "failed";
-  if (row.status === "idle" && unread) return "done";
-  return "idle";
-}
-
-/**
- * Threads that want something come first; the rest stay in the order of their last activity. What belongs to a thread
- * follows it at once, and a thread is as pressing as the most pressing one below it.
- */
-export function orderThreads(threads: ThreadInfo[]) {
-  const listed = new Set(threads.map(({ id }) => id));
-  const below = new Map<string | null, ThreadInfo[]>();
-  for (const thread of threads) {
-    const parentId = thread.parentId !== null && listed.has(thread.parentId) ? thread.parentId : null;
-    below.set(parentId, [...(below.get(parentId) ?? []), thread]);
-  }
-  const families = (parentId: string | null): { rank: number; at: number; rows: ThreadInfo[] }[] =>
-    (below.get(parentId) ?? [])
-      .map((thread) => {
-        const inside = families(thread.id);
-        const own = urgent.includes(thread.status) ? urgent.indexOf(thread.status) : urgent.length;
-        return {
-          rank: Math.min(own, ...inside.map(({ rank }) => rank)),
-          at: Math.max(thread.updatedAt, ...inside.map(({ at }) => at)),
-          rows: [thread, ...inside.flatMap(({ rows }) => rows)],
-        };
-      })
-      .sort((a, b) => a.rank - b.rank || b.at - a.at);
-  return families(null).flatMap(({ rows }) => rows);
-}
-
-/** Whether a thread speaks for itself. The helpers of an agent report to it, and matter only when they are stuck. */
-export const standsAlone = ({ parentId, side, status }: Pick<ThreadInfo, "parentId" | "side" | "status">) => parentId === null || side || status === "needs";
-
-type Origin = Pick<Listed, "originKind" | "originPluginId" | "visibility" | "sourceThreadId">;
-/** bb's own side chats are hidden forks made by this plugin. */
-const SIDE_CHAT = "side-chat";
-/** What a side chat is called until something is said in it. */
-export const UNNAMED = "Side chat";
-export const isSideChat = (row: Origin, pluginId: string) =>
-  row.originKind === "fork" && row.visibility === "hidden" && row.sourceThreadId !== null && [pluginId, SIDE_CHAT].includes(row.originPluginId ?? "");
-
-const busyBehind = ({ activity }: Pick<Listed, "activity">) =>
-  activity.activeBackgroundCommandCount + activity.activeBackgroundAgentCount + activity.activeWorkflowCount > 0;
-
-const titleOf = (row: Pick<Listed, "title" | "titleFallback">, side = false) =>
-  (row.title || row.titleFallback || (side ? UNNAMED : "Untitled")).replace(/\s+/g, " ").slice(0, 160);
 const snippet = (text: string | null | undefined) => {
   const flat = (text ?? "").replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
   return flat.length > 180 ? flat.slice(0, 179) + "…" : flat;
 };
-
-/** Forked and never spoken to: bb is done with it within seconds. */
-const untouched = (row: Pick<Listed, "createdAt" | "updatedAt">) => row.updatedAt - row.createdAt < 10_000;
 
 /** The beginning of a message, cut between words. */
 export function shortTitle(text: string, most = 60) {
@@ -232,11 +175,11 @@ export class State {
     kind: Alert["kind"],
     summary: string | null,
   ) {
-    const side = isSideChat(thread, this.bb.pluginId);
+    const side = isSide(thread);
     if (thread.originPluginId !== this.bb.pluginId || (thread.visibility !== "visible" && !side) || thread.archivedAt !== null) return;
     this.alerts = [
       ...this.alerts.slice(-9),
-      { id: ++this.alertId, threadId: thread.id, title: titleOf(thread, side), kind, summary: snippet(plainMentions(summary ?? "", this.nameOf)) },
+      { id: ++this.alertId, threadId: thread.id, title: titleOf(thread), kind, summary: snippet(plainMentions(summary ?? "", this.nameOf)) },
     ];
   }
 
@@ -312,35 +255,12 @@ export class State {
   }
 
   private async loadThreads() {
-    const rows: Listed[] = [];
-    for (let page: Listed[] | null = null; page === null || page.length === PAGE; rows.push(...page)) {
-      page = (await this.bb.sdk.threads.list({ limit: PAGE, offset: rows.length, includeHidden: true })) as Listed[];
-    }
+    const rows = await listThreads(this.bb);
     // A project made in bb since the last look.
     if (rows.some((row) => !this.projects.some((project) => project.id === row.projectId))) await this.loadCatalog();
-    const side = (row: Listed) => isSideChat(row, this.bb.pluginId);
-    for (const row of rows) this.titles.set(row.id, titleOf(row, side(row)));
+    for (const row of rows) this.titles.set(row.id, titleOf(row));
     const names = new Map(this.projects.map((project) => [project.id, project.name]));
-    const live = new Set(rows.filter((row) => row.archivedAt === null && (row.visibility === "visible" || side(row))).map(({ id }) => id));
-    this.threads = orderThreads(
-      rows
-        // A side chat without its thread is of no use, and bb leaves those it was asked for by mistake empty.
-        .filter((row) => live.has(row.id) && (!side(row) || (live.has(row.sourceThreadId!) && !(row.originPluginId === SIDE_CHAT && untouched(row)))))
-        .map((row) => {
-          const parentId = side(row) ? row.sourceThreadId : row.parentThreadId;
-          return {
-            id: row.id,
-            title: titleOf(row, side(row)),
-            projectId: row.projectId,
-            projectName: names.get(row.projectId) ?? "",
-            status: classify(row),
-            updatedAt: row.updatedAt,
-            parentId: parentId !== null && live.has(parentId) ? parentId : null,
-            side: side(row),
-            background: busyBehind(row),
-          };
-        }),
-    );
+    this.threads = orderThreads(toThreads(rows.map(sourceOf)).map((thread) => ({ ...thread, projectName: names.get(thread.projectId) ?? "" })));
   }
 
   // MARK: Side chats
@@ -357,7 +277,7 @@ export class State {
   async dropSide(threadId: string) {
     const { threads } = this.bb.sdk;
     const thread = await threads.get({ threadId });
-    if (thread.originPluginId !== this.bb.pluginId || !isSideChat(thread, this.bb.pluginId) || thread.archivedAt !== null) return;
+    if (thread.originPluginId !== this.bb.pluginId || !isSide(thread) || thread.archivedAt !== null) return;
     const [timeline, queued] = await Promise.all([threads.timeline({ threadId, deferContent: true }), threads.queuedMessages.list({ threadId })]);
     if (!("rows" in timeline) || timeline.rows.some((row) => row.kind !== "system") || queued.length > 0) return;
     await threads.archive({ threadId });
@@ -370,7 +290,7 @@ export class State {
     if (listed && (!listed.side || listed.title !== UNNAMED)) return;
     const title = shortTitle(plainMentions(text, this.nameOf));
     const thread = await this.bb.sdk.threads.get({ threadId });
-    if (!title || thread.title || !isSideChat(thread, this.bb.pluginId)) return;
+    if (!title || thread.title || !isSide(thread)) return;
     await this.bb.sdk.threads.update({ threadId, title });
     this.schedule(0);
   }
@@ -419,8 +339,10 @@ export class State {
     this.catalogAt = this.complete ? Date.now() : 0;
   }
 
-  snapshot(revision: number, settings: PsstSettings, voice: string | null, limits: Limits[]): Snapshot {
+  /** `order`: of the list on screen, which has to stay as it is. Null: nobody is looking at it. */
+  snapshot(revision: number, settings: PsstSettings, voice: string | null, limits: Limits[], order: string[] | null = null): Snapshot {
     const { aliases: _aliases, enabled: _enabled, router: _router, ...visible } = settings;
+    const fresh = arrange(this.threads, settings.groupByProject);
     return {
       revision,
       settings: visible,
@@ -429,6 +351,8 @@ export class State {
       projects: this.projects,
       models: this.models,
       threads: this.threads,
+      list: order ? arrange(this.threads, settings.groupByProject, order) : fresh,
+      fresh,
       alerts: this.alerts,
     };
   }
@@ -461,7 +385,7 @@ export class State {
     ]);
     const cards = pending.filter((row) => row.status === "pending");
     const said = "rows" in timeline ? timeline.rows : [];
-    const side = isSideChat(thread, this.bb.pluginId);
+    const side = isSide(thread);
     const state = classify({ ...thread, hasPendingInteraction: cards.length > 0 });
     // A new side chat takes a second to be made. Nobody has asked it anything yet.
     const status = side && state === "running" && said.every((row) => row.kind === "system") ? "idle" : state;
@@ -469,7 +393,7 @@ export class State {
     await this.nameThreads(items);
     return {
       id: thread.id,
-      title: titleOf(thread, side),
+      title: titleOf(thread),
       projectId: thread.projectId,
       projectName: this.projects.find((project) => project.id === thread.projectId)?.name ?? "",
       status,

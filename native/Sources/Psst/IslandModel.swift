@@ -12,7 +12,7 @@ enum MenuKind { case project, model, settings, thread }
 @MainActor @Observable
 final class IslandModel {
     /// What the island is waiting for, in the order it deserves mention.
-    enum Activity { case capturing, makingProject, creating, sending, finding, understanding }
+    enum Activity { case capturing, reading, makingProject, creating, sending, finding, understanding }
 
     /// Something chosen by hand, the draft as it was then and what it meant. Words said later win over the choice.
     /// Earlier ones do not, also when the voice service spells them differently the next time.
@@ -124,8 +124,8 @@ final class IslandModel {
     // Drafts. Collapsing the island keeps them.
     private(set) var draft = ""
     private(set) var reply = ""
-    private(set) var draftShots: [Shot] = []
-    private(set) var replyShots: [Shot] = []
+    private(set) var draftFiles: [Attachment] = []
+    private(set) var replyFiles: [Attachment] = []
     /// What the model made of the draft, and the exact draft it read.
     private(set) var route: Route?
     private(set) var routing = false
@@ -138,16 +138,15 @@ final class IslandModel {
     private(set) var remark: (text: String, undo: [String])?
     /// Archived from here. Until bb has done it, too, its list still has them.
     private var leaving: Set<String> = []
-    /// The rows as they stood before the last one was archived.
-    @ObservationIgnored private var places: [String] = []
     /// The user said the words are a task after all.
     private var insistsOnTask = false
     private var pickedProject: Pick<String>?
     private var pickedModel: Pick<Model>?
     private var pickedEffort: String?
     private var capturing = 0
-    /// Pictures from the pasteboard that are not ready yet.
-    private var pasting = 0
+    /// Files on their way in, and those of them that take a while.
+    private var arriving = 0
+    private var slow = 0
     private var makingProject = false
     private(set) var screenDenied = false
 
@@ -166,7 +165,7 @@ final class IslandModel {
     @ObservationIgnored private var replyIsSpoken = false
     /// The thread `reply` is for, and what was written to others and not sent.
     @ObservationIgnored private var addressee: String?
-    @ObservationIgnored private var unsent: [String: (reply: String, shots: [Shot])] = [:]
+    @ObservationIgnored private var unsent: [String: (reply: String, files: [Attachment])] = [:]
     @ObservationIgnored private var routeTask: Task<Void, Never>?
     @ObservationIgnored private var dictation = Dictation(desk: .composer, prefix: "", written: "")
     /// When the last of the words on screen was said or typed.
@@ -212,6 +211,7 @@ final class IslandModel {
         self.client = client
         media = MediaStore(client: client)
         client.onSnapshot = { [weak self] in self?.receive($0) }
+        client.order = { [weak self] in self.flatMap { $0.keepsOrder ? $0.snapshot?.list.order : nil } }
         client.onCommand = { [weak self] in self?.run($0) }
         client.onConnection = { [weak self] in self?.connected = $0 }
         voice.read = { [client] in try await client.transcribe($0) }
@@ -239,12 +239,22 @@ final class IslandModel {
     private var dimming: Int?
     var projects: [Project] { snapshot?.projects ?? [] }
     var models: [Model] { snapshot?.models ?? [] }
+    /// The list as it is drawn.
+    var sections: [ThreadLines.Section] {
+        let all = snapshot?.list.sections ?? []
+        guard !leaving.isEmpty else { return all }
+        // What stands below a thread goes with it.
+        return all.compactMap { section in
+            let rows = section.rows.filter { !leaving.contains($0.id) && leaving.isDisjoint(with: $0.under) }
+            return rows.isEmpty ? nil : ThreadLines.Section(id: section.id, rows: rows)
+        }
+    }
+    /// All of them, in the order of the list.
     var threads: [ThreadInfo] {
         let all = snapshot?.threads ?? []
         guard !leaving.isEmpty else { return all }
-        // What stands below a thread goes with it. In the list it comes after it.
-        let gone = all.reduce(into: leaving) { gone, thread in if let parent = thread.parentId, gone.contains(parent) { gone.insert(thread.id) } }
-        return remaining(all) { !gone.contains($0.id) }
+        let here = Set(sections.flatMap { $0.rows.map(\.id) })
+        return all.filter { here.contains($0.id) }
     }
     func info(_ id: String) -> ThreadInfo? { threads.first { $0.id == id } ?? newborns.first { $0.id == id } }
     /// What there is to show of an open thread.
@@ -267,6 +277,10 @@ final class IslandModel {
     private var candidates: [ThreadInfo] { foundIds.compactMap { id in threads.first { $0.id == id } } }
     /// The list on screen. While a thread is being looked for its rows are numbered, so a number is always an answer.
     var listed: [ThreadInfo] { opening && !candidates.isEmpty ? candidates : threads }
+    /// The same as it is drawn: one below the other, whatever belongs to what.
+    var found: [ThreadLines.Section] {
+        listed.isEmpty ? [] : [.init(id: nil, rows: listed.map { .init(id: $0.id, depth: 0, below: 0, under: []) })]
+    }
     var projectIsHeard: Bool { wantsProject || pickedProject == nil && route?.projectId != nil }
     var model: Model? {
         if let pickedModel { return pickedModel.value }
@@ -287,16 +301,17 @@ final class IslandModel {
     }
     var effortIsHeard: Bool { pickedEffort == nil && route?.effort != nil && effort == route?.effort }
     var words: String { desk == .chat ? reply : draft }
-    var shots: [Shot] { desk == .chat ? replyShots : draftShots }
+    var files: [Attachment] { desk == .chat ? replyFiles : draftFiles }
     /// The agent of the open thread is at work.
     var working: Bool { desk == .chat && chat?.id == pinnedId && chat?.status == .running }
-    var canSend: Bool { !busy && (!trimmed(desk).isEmpty || !shots.isEmpty || pasting > 0) }
+    var canSend: Bool { !busy && (!trimmed(desk).isEmpty || !files.isEmpty || arriving > 0) }
     var attention: Int { Self.count(.needs, in: threads) }
     var runningCount: Int { Self.count(.running, in: threads) }
     private static func count(_ status: ThreadStatus, in threads: [ThreadInfo]) -> Int { threads.count { $0.status == status && $0.standsAlone } }
     var pinned: ThreadInfo? { pinnedId.flatMap(info) }
     var activity: Activity? {
         if capturing > 0 { return .capturing }
+        if slow > 0 { return .reading }
         if makingProject { return .makingProject }
         if busy { return !understood || !voice.settled ? .understanding : desk == .chat ? .sending : opening ? .finding : .creating }
         return finding ? .finding : routing ? .understanding : nil
@@ -312,7 +327,7 @@ final class IslandModel {
             guard let old = (unseen ?? snapshot)?.threads.first(where: { $0.id == id }), let new = next.threads.first(where: { $0.id == id }) else { continue }
             if old.status != new.status || old.background != new.background || new.status != .running && old.updatedAt != new.updatedAt { naps[id]?.cancel() }
         }
-        let writing = layer == .chat && (dictating || busy || !trimmed(.chat).isEmpty || !replyShots.isEmpty)
+        let writing = layer == .chat && (dictating || busy || !trimmed(.chat).isEmpty || !replyFiles.isEmpty)
         for id in tiles?.ids ?? [] where had.contains(id) && !has.contains(id) && !(writing && id == pinnedId) { lose(id) }
         if parting != nil { unseen = next } else if layer == .collapsed, leaving.isEmpty, let snapshot, looksSame(next, as: snapshot) { unseen = next } else {
             // Whoever is looking at the list sees where a thread goes.
@@ -344,8 +359,10 @@ final class IslandModel {
     private func take(_ next: Snapshot) {
         let had = hasSidebar
         var now = next
-        if keepsOrder { now.threads = steady(next.threads) } else { places = [] }
-        (snapshot, unseen) = (now, now.threads == next.threads ? nil : next)
+        if !keepsOrder { now.list = next.fresh }
+        let info = Dictionary(uniqueKeysWithValues: next.threads.map { ($0.id, $0) })
+        now.threads = now.list.ids.compactMap { info[$0] }
+        (snapshot, unseen) = (now, now.list.sections == next.fresh.sections ? nil : next)
         if dimming == next.settings.darkness { dimming = nil }
         if !leaving.isEmpty { leaving.formIntersection(next.threads.map(\.id)) }
         // Switched on or off, it comes and goes before the user's eyes.
@@ -355,41 +372,6 @@ final class IslandModel {
     /// is the most pressing one, and rows that change places all the time can neither be read nor hit. The dots tell the
     /// news.
     private var keepsOrder: Bool { wide && hasSidebar }
-    private func steady(_ next: [ThreadInfo]) -> [ThreadInfo] {
-        let now = snapshot?.threads ?? [], old = Set(now.map(\.id)), listed = Set(next.map(\.id))
-        var rows = remaining(now) { listed.contains($0.id) }.compactMap { row in next.first { $0.id == row.id } }
-        let fresh = next.filter { !old.contains($0.id) }, below = { (thread: ThreadInfo) in thread.parentId.map(listed.contains) == true }
-        for new in fresh.reversed() where !below(new) {
-            // At the top of its project, so that the projects stay in place, too.
-            let top = settings?.groupByProject == true ? rows.firstIndex { $0.projectId == new.projectId } : nil
-            rows.insert(new, at: top ?? 0)
-        }
-        for new in fresh where below(new) {
-            // Below its thread, after what is there already.
-            guard let at = rows.firstIndex(where: { $0.id == new.parentId }) else { continue }
-            var family: Set = [rows[at].id], end = at + 1
-            while end < rows.count, let parent = rows[end].parentId, family.contains(parent) { family.insert(rows[end].id); end += 1 }
-            rows.insert(new, at: end)
-        }
-        // One that was archived by mistake goes back to where it was.
-        if next.contains(where: { !old.contains($0.id) && places.contains($0.id) }) {
-            let place = Dictionary(uniqueKeysWithValues: places.enumerated().map { ($1, $0) })
-            rows.sort { place[$0.id] ?? -1 < place[$1.id] ?? -1 }
-        }
-        return rows
-    }
-    /// Projects stand where their first thread does. When it goes the next one takes its place, or the whole project would
-    /// jump away from under the pointer.
-    private func remaining(_ rows: [ThreadInfo], _ stays: (ThreadInfo) -> Bool) -> [ThreadInfo] {
-        guard keepsOrder, settings?.groupByProject == true else { return rows.filter(stays) }
-        var rows = rows
-        while let at = rows.firstIndex(where: { !stays($0) }) {
-            let project = rows.remove(at: at).projectId
-            guard !rows[..<at].contains(where: { $0.projectId == project }), let next = rows[at...].firstIndex(where: { $0.projectId == project }) else { continue }
-            rows.insert(rows.remove(at: next), at: at)
-        }
-        return rows
-    }
     /// The open thread was archived or deleted. Its chat folds back into the list, and there its row goes, too.
     private func letGo() {
         openComposer(keyboard: takesKeyboard)
@@ -677,6 +659,16 @@ final class IslandModel {
         if desk == .chat { follow() }
     }
 
+    /// Files are held over the notch. The keyboard stays where it is until they are let go.
+    func openForFiles() {
+        switch layer {
+        case .toast: if let toast { openChat(toast.threadId, keyboard: false) }
+        case .collapsed: if let pinnedId { openChat(pinnedId, keyboard: false) } else { openComposer(keyboard: false) }
+        case .live: surface()
+        case .composer, .chat: break
+        }
+    }
+
     /// Something needs the user's eyes while the window is folded. It opens without taking the keyboard.
     private func surface() {
         guard layer == .live else { return }
@@ -798,10 +790,10 @@ final class IslandModel {
     }
     /// Empties the composer once it is out of sight: words that vanish while it folds would catch the eye.
     private func clearDraftSoon() {
-        let sent = draft, shots = draftShots
+        let sent = draft, files = draftFiles
         Task {
             try? await Task.sleep(for: .milliseconds(layer == .composer ? 0 : 450))
-            if draftShots == shots { draftShots = [] }
+            draftFiles.removeAll(where: files.contains)
             if draft == sent { write("") }
         }
     }
@@ -811,12 +803,12 @@ final class IslandModel {
         forgetDictation()
         if menu == .thread { menu = nil }
         plainAt = nil
-        if let addressee, !reply.isEmpty || !replyShots.isEmpty { unsent[addressee] = (reply, replyShots) }
+        if let addressee, !reply.isEmpty || !replyFiles.isEmpty { unsent[addressee] = (reply, replyFiles) }
         clearReply()
         addressee = id
-        if let left = unsent.removeValue(forKey: id) { (reply, replyShots) = left }
+        if let left = unsent.removeValue(forKey: id) { (reply, replyFiles) = left }
     }
-    private func clearReply() { reply = ""; replyShots = []; routedReply = ""; replyRoute = nil; replyIsSpoken = false; screensTaken[.chat] = 0 }
+    private func clearReply() { reply = ""; replyFiles = []; routedReply = ""; replyRoute = nil; replyIsSpoken = false; screensTaken[.chat] = 0 }
 
     private func trimmed(_ desk: Desk) -> String { (desk == .chat ? reply : draft).trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -881,7 +873,7 @@ final class IslandModel {
     /// a request to go to another thread or to go on with another model.
     private var ordered: Bool {
         guard let command else { return false }
-        let empty = message(without: command).isEmpty && shots.isEmpty
+        let empty = message(without: command).isEmpty && files.isEmpty
         if desk == .chat {
             if command.action == .open { return command.threadWords != nil || command.projectId != nil }
             if command.switchWords != nil, empty { return true }
@@ -974,36 +966,62 @@ final class IslandModel {
         }
     }
 
-    /// ⌘V with a picture on the pasteboard.
-    func pastePictures() -> Bool {
-        let copied = Shot.copied(on: .general)
-        guard !copied.isEmpty else { return false }
+    /// ⌘V with files or a picture on the pasteboard.
+    func pasteFiles() -> Bool {
+        let found = Attachment.found(on: .general)
+        attach(found)
+        return !found.isEmpty
+    }
+    /// Files that were let go over the window, or chosen. `thread`: whose chat they are for, if there are several.
+    func take(_ found: [Attachment.Source], for thread: String?) {
+        menu = nil
+        if let thread, thread != pinnedId { focus(thread, keyboard: false) }
+        attach(found)
+    }
+    private func attach(_ found: [Attachment.Source]) {
+        guard !found.isEmpty else { return }
         let desk = desk, thread = pinnedId
-        pasting += 1
-        Task {
-            var shots: [Shot] = []
-            for one in copied { if let shot = await Shot.made(from: one) { shots.append(shot) } }
-            add(shots, to: desk, of: thread)
-            if shots.isEmpty { fail("The picture could not be read", in: desk == .chat ? thread : nil) }
-            pasting -= 1
+        guard found.count <= Self.mostFiles else { return fail("\(found.count) files are too many. Attach up to \(Self.mostFiles) at once.", in: desk == .chat ? thread : nil) }
+        arriving += 1
+        let late = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return false }
+            self?.slow += 1
+            return true
         }
-        return true
+        Task {
+            var failure: String?
+            for one in found {
+                do { add(try await Attachment.made(from: one), to: desk, of: thread) } catch { failure = failure ?? error.localizedDescription }
+            }
+            if let failure { fail(failure, in: desk == .chat ? thread : nil) }
+            late.cancel()
+            if await late.value { slow -= 1 }
+            arriving -= 1
+        }
+    }
+    private static let mostFiles = 50
+    /// The window chooses files with what the Mac has for that.
+    @ObservationIgnored var onChoose: (() -> Void)?
+    /// Files are held over the window: where they would go lights up.
+    func offer(_ place: Landing?) {
+        guard place != landing, carried == nil else { return }
+        withAnimation(landing == nil || place == nil ? .easeOut(duration: 0.14) : Motion.small) { landing = place }
     }
 
-    /// By the time a picture is ready, another thread may be open. It stays with the one it was meant for.
-    func add(_ shots: [Shot], to desk: Desk, of thread: String?) {
-        if desk == .composer { draftShots += shots } else if let thread, let addressee, thread != addressee {
-            unsent[thread, default: ("", [])].shots += shots
-        } else { replyShots += shots }
+    /// By the time a file is ready, another thread may be open. It stays with the one it was meant for.
+    func add(_ files: [Attachment], to desk: Desk, of thread: String?) {
+        if desk == .composer { draftFiles += files } else if let thread, let addressee, thread != addressee {
+            unsent[thread, default: ("", [])].files += files
+        } else { replyFiles += files }
     }
-    func remove(_ shot: Shot) {
-        draftShots.removeAll { $0 == shot }
-        replyShots.removeAll { $0 == shot }
+    func remove(_ file: Attachment) {
+        draftFiles.removeAll { $0 == file }
+        replyFiles.removeAll { $0 == file }
     }
-    private func upload(_ shots: [Shot], to project: String) async throws -> [String] {
-        var paths: [String] = []
-        for shot in shots { paths.append(try await client.attach(shot, to: project)) }
-        return paths
+    private func upload(_ files: [Attachment], to project: String) async throws -> [Any] {
+        var kept: [Any] = []
+        for file in files { kept.append(try await client.attach(file, to: project)) }
+        return kept
     }
 
     // MARK: Sending
@@ -1033,11 +1051,12 @@ final class IslandModel {
             // Then they go to the model, and the last picture may still be with the screen: give them a moment.
             let deadline = ContinuousClock.now + .seconds(4)
             let settled = { [self] in understood || desk == .composer && pickedProject != nil && pickedModel != nil }
-            while !settled() || capturing > 0 || pasting > 0, ContinuousClock.now < deadline {
+            while !settled() || capturing > 0 || arriving > 0, ContinuousClock.now < deadline {
                 understandSoon()
                 try? await Task.sleep(for: .milliseconds(50))
             }
-            guard spoken || !trimmed(desk).isEmpty || !shots.isEmpty else { busy = false; return }
+            guard arriving == 0 else { busy = false; return fail("A file is not ready yet. Send it in a moment.", in: here) }
+            guard spoken || !trimmed(desk).isEmpty || !files.isEmpty else { busy = false; return }
             if spoken || desk == .chat && replyIsSpoken, let command {
                 if command.action == .cancel, !confirmed { busy = false; return cancelDictation() }
                 if desk == .chat, command.action == .open { return await leave(command, listening: spoken) }
@@ -1047,7 +1066,7 @@ final class IslandModel {
                         busy = false
                         return fail(error.localizedDescription, in: here)
                     }
-                    if message.isEmpty, shots.isEmpty {
+                    if message.isEmpty, files.isEmpty {
                         // That was all. The microphone stays, for the message itself.
                         busy = false
                         clearReply()
@@ -1055,7 +1074,7 @@ final class IslandModel {
                         return
                     }
                 }
-                guard !message.isEmpty || !shots.isEmpty else { busy = false; return cancelDictation() }
+                guard !message.isEmpty || !files.isEmpty else { busy = false; return cancelDictation() }
                 if desk == .chat { reply = message; routedReply = message } else { draft = message; routedDraft = message }
             }
             if desk == .chat { return sendReply() }
@@ -1174,7 +1193,7 @@ final class IslandModel {
         var body: [String: Any] = ["text": task]
         if let model { body["providerId"] = model.providerId; body["model"] = model.id }
         if let effort { body["reasoningLevel"] = effort }
-        let shots = draftShots
+        let files = draftFiles
         perform { [self] in
             defer { busy = false }
             struct Created: Decodable { let threadId: String }
@@ -1182,13 +1201,13 @@ final class IslandModel {
                 project = try await makeProject(name)
                 // From here on it is a known project, also when what follows fails.
                 settle(in: project, task: task)
-                if let question, shots.isEmpty {
+                if let question, files.isEmpty {
                     busy = false
                     return ask(question, listening: listening)
                 }
             }
             body["projectId"] = project.id
-            body["images"] = try await upload(shots, to: project.id)
+            body["attachments"] = try await upload(files, to: project.id)
             let created = try JSONDecoder().decode(Created.self, from: try await client.post("create", body))
             if settings?.sounds == true { Sounds.play(.sent) }
             newborns.append(ThreadInfo(id: created.threadId, title: "New thread", projectId: project.id, projectName: project.name, status: .running, updatedAt: Date.now.timeIntervalSince1970 * 1000, parentId: nil, side: false))
@@ -1208,12 +1227,14 @@ final class IslandModel {
 
     private func sendReply() {
         guard let id = pinnedId, let project = chat?.id == id ? chat?.projectId : pinned?.projectId else { busy = false; return }
-        let text = trimmed(.chat), shots = replyShots
+        let text = trimmed(.chat), files = replyFiles
         perform(in: id) { [self] in
             defer { busy = false }
-            try await client.post("send", ["threadId": id, "text": text, "images": try await upload(shots, to: project)])
+            try await client.post("send", ["threadId": id, "text": text, "attachments": try await upload(files, to: project)])
             if settings?.sounds == true { Sounds.play(.sent) }
-            if addressee == id { clearReply() } else { unsent[id] = nil }
+            // What was attached meanwhile is for the next one.
+            let later = (addressee == id ? replyFiles : unsent[id]?.files ?? []).filter { !files.contains($0) }
+            if addressee == id { clearReply(); replyFiles = later } else { unsent[id] = later.isEmpty ? nil : ("", later) }
             sent = Voice.now
             busy = false
             if layer == .live { go(.collapsed) } else { await reloadChat(id) }
@@ -1362,23 +1383,25 @@ final class IslandModel {
             openFile(text, in: thread, from: from?.path, trail: from.map { $0.trail + [$0.path] } ?? [])
         }
     }
+    /// Opens what was sent with a message.
+    func open(_ part: ChatPart, in thread: String) { if let path = part.path { openFile(path, in: thread, trail: [], attached: part.name ?? "") } }
     /// Back to the file it was opened from. The first one is closed.
     func leaveFile(of thread: String) {
         guard let last = sheets[thread]?.trail.last else { return close(Tiles.file(of: thread)) }
         openFile(Link.to(last), in: thread, trail: sheets[thread]!.trail.dropLast(), back: true)
     }
-    private func openFile(_ link: String, in thread: String, from: String? = nil, trail: [String], back: Bool = false) {
+    private func openFile(_ link: String, in thread: String, from: String? = nil, trail: [String], back: Bool = false, attached: String? = nil) {
         visits += 1
         let visit = visits, id = Tiles.file(of: thread)
         perform(in: thread) { [self] in
             let file: LinkedFile
-            do { file = try await client.file(link, in: thread, from: from) } catch {
+            do { file = try await client.file(link, in: thread, from: from, attached: attached) } catch {
                 // It is gone, and the next step back leads past it.
                 if back { sheets[thread]?.trail = trail }
                 throw error
             }
             guard visit == visits else { return }
-            if file.outside { return Link.openOutside(file.path) }
+            if file.outside { return Link.openOutside(file) }
             // Another place in the same file is no step.
             let now = sheets[thread], trail = now?.path == file.path ? now!.trail : trail
             guard let next = Sheet(file, visit: visit, trail: trail, back: back) else { return }
@@ -1605,7 +1628,6 @@ final class IslandModel {
         // The next row has just come up under the pointer: this may be the second half of a double click.
         guard Voice.now - archived > 0.4 else { return }
         archived = Voice.now
-        places = threads.map(\.id)
         expect(nil)
         if tiles?.contains(id) == true { close(id) }
         withAnimation(Motion.small) { _ = leaving.insert(id) }
@@ -1748,7 +1770,7 @@ final class IslandModel {
         guard !busy, !dictation.isEmpty, !answered else {
             count(0)
             // Called by mistake: nobody said anything.
-            if silent > 12, !busy { stopDictation(); if shots.isEmpty, layer == .composer, !unread, answered || trimmed(.composer).isEmpty { collapse() } }
+            if silent > 12, !busy { stopDictation(); if files.isEmpty, layer == .composer, !unread, answered || trimmed(.composer).isEmpty { collapse() } }
             return
         }
         if desk == .composer, opening {

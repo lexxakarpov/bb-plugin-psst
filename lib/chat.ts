@@ -1,5 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { givenName } from "./attachments.ts";
 import { letterOf, type Sender } from "./letters.ts";
 import { type ChatPart, splitMessage } from "./parts.ts";
 import { concept, foldedTurn, oneLine, type Row, type Step, summary, type System, toSteps, troubles, type Work } from "./steps.ts";
@@ -56,9 +57,14 @@ function message(row: Extract<Row, { kind: "conversation" }>): ChatItem[] {
   if (letter === null) return [];
   if (letter && "step" in letter) return [{ ...blank, id: row.id, role: "work", steps: [letter.step] }];
   const text = (letter?.text ?? row.text).trim().slice(0, MAX_TEXT);
+  const sent = row.attachments;
   const parts: ChatPart[] = [
-    ...(row.attachments?.localImagePaths ?? []).map((path) => ({ kind: "image", source: "attachment", path, alt: "" }) as const),
-    ...(row.attachments?.imageUrls ?? []).map((path) => ({ kind: "image", source: "web", path, alt: "" }) as const),
+    ...(sent?.localImagePaths ?? []).map((path) => ({ kind: "image", source: "attachment", path, alt: "" }) as const),
+    ...(sent?.imageUrls ?? []).map((path) => ({ kind: "image", source: "web", path, alt: "" }) as const),
+    ...(sent?.localFilePaths ?? []).map((path) => {
+      const about = sent?.localFileDetails.find((file) => file.path === path);
+      return { kind: "file", path, name: about?.name || givenName(path), size: about?.sizeBytes ?? null } as const;
+    }),
   ];
   // Only an agent's pictures and pages are taken out of the text around them.
   if (text) parts.push(...(row.role === "user" ? [{ kind: "text", text } as const] : splitMessage(text)));

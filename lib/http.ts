@@ -1,25 +1,31 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { standsAlone } from "bb-plugin-quiet-sidebar/core";
+import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
+import { attach, attachment, type Attachment } from "./attachments.ts";
 import { pageBefore, readStep } from "./chat.ts";
 import { explain, stopAgent } from "./errors.ts";
 import { fileQuery, readFile } from "./files.ts";
 import { respondToInteraction } from "./interactions.ts";
 import { createProject, projectName } from "./projects.ts";
-import { mediaQuery, readImage, readPage, saveImage } from "./media.ts";
+import { mediaQuery, readImage, readPage } from "./media.ts";
 import { nextThread } from "./next.ts";
-import type { Usage } from "./limits.ts";
 import type { Router } from "./router.ts";
 import type { Revisions } from "./revisions.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
-import { standsAlone, type State } from "./state.ts";
+import type { State } from "./state.ts";
 import type { Tour } from "./tour.ts";
 import type { Speech } from "./voice.ts";
 
 const id = z.string().trim().min(1).max(256);
 const target = z.strictObject({ threadId: id });
-/** A message: words, pictures already uploaded through /attach, or both. */
-const message = { text: z.string().trim().max(64_000), images: z.array(z.string().min(1).max(2000)).max(20).default([]) };
-const notEmpty = (body: { text: string; images: string[] }) => body.text !== "" || body.images.length > 0;
+/** A message: words, files already uploaded through /attach, or both. */
+const message = { text: z.string().trim().max(64_000), attachments: z.array(attachment).max(100).default([]) };
+interface Message {
+  text: string;
+  attachments: Attachment[];
+}
+const notEmpty = ({ text, attachments }: Message) => text !== "" || attachments.length > 0;
 const heard = z.string().trim().min(1).max(8000);
 const createBody = z
   .strictObject({
@@ -30,7 +36,7 @@ const createBody = z
     reasoningLevel: id.optional(),
   })
   .refine((body) => !body.model === !body.providerId, "model and providerId go together")
-  .refine(notEmpty, "text or images required");
+  .refine(notEmpty, "text or attachments required");
 export type CreateRequest = z.infer<typeof createBody>;
 
 type Handler = Parameters<BbPluginApi["http"]["route"]>[2];
@@ -56,9 +62,9 @@ interface Services {
   seen: () => void;
 }
 
-const input = (state: State, { text, images }: { text: string; images: string[] }) => [
+const input = (state: State, { text, attachments }: Message) => [
   ...(text ? [{ type: "text" as const, text, mentions: state.tags(text) }] : []),
-  ...images.map((path) => ({ type: "localImage" as const, path })),
+  ...attachments,
 ];
 
 export async function createThread(bb: BbPluginApi, state: State, body: CreateRequest) {
@@ -108,8 +114,9 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
       }
     });
 
-  route("GET", "/state", (c) =>
-    c.json(state.snapshot(revisions.revision, services.settings(), services.speech.service, services.usage.limits)),
+  // `order`: what the last answer had, as long as the list is on screen.
+  post("state", z.strictObject({ order: z.array(z.string().max(300)).max(20_000).nullable() }), async ({ order }) =>
+    state.snapshot(revisions.revision, services.settings(), services.speech.service, services.usage.limits, order),
   );
   route("GET", "/events", (c) => revisions.stream(c.req.raw.signal));
   route("GET", "/chat", async (c) => {
@@ -172,15 +179,15 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     }
   });
 
-  const upload = z.strictObject({ projectId: id, name: z.string().trim().min(1).max(120).regex(/^[^/\\]+$/) });
+  const upload = z.strictObject({ projectId: id, name: z.string().trim().min(1).max(255).regex(/^[^/]+$/) });
   route("POST", "/attach", async (c) => {
     const query = upload.safeParse(c.req.query());
     if (!query.success) return c.json({ error: "Invalid request: attach" }, 400);
     try {
       const { projectId, name } = query.data;
-      return c.json(await saveImage(bb, projectId, name, c.req.header("content-type") ?? "", new Uint8Array(await c.req.arrayBuffer())));
+      return c.json(await attach(bb, projectId, name, c.req.header("content-type") ?? "", new Uint8Array(await c.req.arrayBuffer())));
     } catch (error) {
-      return c.json({ error: why(error, "Could not attach the picture") }, 409);
+      return c.json({ error: why(error, "Could not attach the file") }, 409);
     }
   });
 
