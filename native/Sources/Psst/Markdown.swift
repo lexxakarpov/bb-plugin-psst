@@ -1,3 +1,4 @@
+import PsstCore
 import SwiftUI
 
 /// Draws an agent's Markdown. Foundation does the parsing; this lays the parsed blocks out.
@@ -52,28 +53,21 @@ struct Markdown: View {
     /// Blocks in a row that share a quote, or that are in none.
     struct Passage: Equatable { var blocks: [Block]; var quoted: Bool { blocks[0].quote != nil } }
 
-    private final class Key: NSObject {
-        let source: Source
-        init(_ source: Source) { self.source = source }
-        override var hash: Int { source.hashValue }
-        override func isEqual(_ other: Any?) -> Bool { (other as? Key)?.source == source }
-    }
-    private final class Parsed { let passages: [Passage]; init(_ passages: [Passage]) { self.passages = passages } }
-    @MainActor private static let cache = NSCache<Key, Parsed>()
-    /// A chat is redrawn on every new step of the agent, and its older messages have not changed.
+    /// A chat is redrawn on every new step of the agent, and its older messages have not changed. Counted in bytes of text.
+    @MainActor private static var cache = Recent<Source, [Passage]>(limit: 4_000_000)
     @MainActor static func parsed(_ source: Source) -> [Passage] {
-        if let ready = cache.object(forKey: Key(source)) { return ready.passages }
+        if let ready = cache.find(source) { return ready }
         let fresh = passages(source)
-        cache.setObject(Parsed(fresh), forKey: Key(source))
+        cache.keep(fresh, for: source, cost: source.text.utf8.count)
         return fresh
     }
 
-    @MainActor static func knows(_ source: Source) -> Bool { cache.object(forKey: Key(source)) != nil }
+    @MainActor static func knows(_ source: Source) -> Bool { cache.has(source) }
     /// Reads messages before they are shown, out of the way of what moves.
     @MainActor static func prepare(_ sources: [Source]) async {
-        let new = sources.filter { cache.object(forKey: Key($0)) == nil }
+        let new = sources.filter { !cache.has($0) }
         for (source, passages) in await Task.detached(priority: .userInitiated, operation: { new.map { ($0, passages($0)) } }).value {
-            cache.setObject(Parsed(passages), forKey: Key(source))
+            cache.keep(passages, for: source, cost: source.text.utf8.count)
         }
     }
 

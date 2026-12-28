@@ -507,6 +507,9 @@ final class PageView: NSView, Shelf {
     func look() { doc.look() }
     /// Back to the end, as if it had just been opened. In a file nobody loses their place.
     func rewind() {
+        // It may have been put away while the window was moving. Nobody told it that this was over, and as long as it waits
+        // for that, it takes in no older messages.
+        rest()
         following = !isFile
         now { if following { go(to: 0) }; see() }
     }

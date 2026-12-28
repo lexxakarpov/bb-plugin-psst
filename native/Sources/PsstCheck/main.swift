@@ -212,5 +212,15 @@ for _ in 0..<200 { critical.advance(0.01); highest = max(highest, critical.value
 expect(highest <= 100, true, "without a bounce it never goes too far")
 expect(critical.settles(within: 0.1), true, "and settles")
 
+var recent = Recent<Int, String>(limit: 10)
+for n in 1...5 { recent.keep("\(n)", for: n, cost: 1) }
+expect((1...5).map { recent.find($0) }, ["1", "2", "3", "4", "5"], "all of it fits")
+for n in 6...12 { recent.keep("\(n)", for: n, cost: 1); _ = recent.find(1) }
+expect([1, 2, 12].map(recent.has), [true, false, true], "what is used stays, the rest goes")
+recent.keep("large", for: 20, cost: 100)
+expect(recent.find(20), "large", "even what is larger than the limit is there at first")
+recent.keep("new", for: 20, cost: 1)
+expect(recent.find(20), "new", "the last one counts")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)
