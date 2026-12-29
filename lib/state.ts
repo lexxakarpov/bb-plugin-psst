@@ -43,6 +43,7 @@ export interface ModelInfo {
   isDefault: boolean;
   efforts: string[];
   defaultEffort: string | null;
+  guarded: boolean;
 }
 export interface ThreadInfo extends Thread {
   projectName: string;
@@ -332,6 +333,7 @@ export class State {
           isDefault: model.isDefault,
           efforts: model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
           defaultEffort: model.defaultReasoningEffort ?? null,
+          guarded: provider.capabilities.permissionModes.includes("accept-edits"),
         }));
       }),
     );

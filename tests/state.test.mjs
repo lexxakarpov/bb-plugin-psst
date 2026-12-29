@@ -10,7 +10,7 @@ test("providers that are not up yet are asked again, and one that falls silent k
   let providers = [];
   const sdk = {
     projects: { list: async () => [] },
-    providers: { list: async () => providers.map((id) => ({ id, displayName: id, available: true })) },
+    providers: { list: async () => providers.map((id) => ({ id, displayName: id, available: true, capabilities: { permissionModes: ["accept-edits"] } })) },
     system: { executionOptions: async ({ providerId }) => { if (!up[providerId]) throw new Error("not connected"); return { models: up[providerId] }; } },
     threads: { list: async () => [] },
   };
@@ -38,7 +38,7 @@ test("a tagged thread goes to bb with its title and its project", async () => {
   await state.refresh();
   assert.deepEqual(state.tags("@thread:thr_a, @thread:thr_c, @thread:thr_x"), [
     { start: 0, end: 13, resource: { kind: "thread", threadId: "thr_a", projectId: "p", label: "weekly stats" } },
-    { start: 17, end: 30, resource: { kind: "thread", threadId: "thr_c", projectId: "p", label: "child" } },
+    { start: 15, end: 28, resource: { kind: "thread", threadId: "thr_c", projectId: "p", label: "child" } },
   ]);
 });
 

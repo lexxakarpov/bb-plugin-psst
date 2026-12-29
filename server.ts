@@ -82,7 +82,7 @@ export default async function psst(bb: BbPluginApi) {
         if (!signal.aborted) next = setTimeout(() => void look(), wait);
       };
       try {
-        const ready = look(true).then(() => router.start()).then(() => router.warm());
+        const ready = look(true).then(() => router.start());
         await Promise.all([ready, native.run(signal, () => settings.enabled)]);
         if (!signal.aborted) await new Promise((done) => signal.addEventListener("abort", done, { once: true }));
       } finally {

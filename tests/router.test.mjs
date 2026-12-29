@@ -6,8 +6,8 @@ import { parseChain, Router } from "../lib/router.ts";
 const catalog = {
   projects: [{ id: "proj_a", name: "moonlab", aliases: ["мун"] }, { id: "proj_b", name: "tabata", aliases: [] }],
   models: [
-    { providerId: "claude-code", providerName: "Claude", id: "opus", name: "Opus", isDefault: true, efforts: ["low", "high"] },
-    { providerId: "codex", providerName: "Codex", id: "luna", name: "Luna", isDefault: false, efforts: ["low"] },
+    { providerId: "claude-code", providerName: "Claude", id: "opus", name: "Opus", isDefault: true, efforts: ["low", "high"], guarded: true },
+    { providerId: "codex", providerName: "Codex", id: "luna", name: "Luna", isDefault: false, efforts: ["low"], guarded: true },
   ],
 };
 const heard = "сделай в мун лабе на опусе новую шапку, поехали";
@@ -32,8 +32,8 @@ test("requests for a screenshot are counted and quoted", () => {
 test("a new project takes the place of a known one", () => {
   const said = "создай новый проект ромашка и сделай лендинг";
   const read = (patch) => parseRoute(JSON.stringify({ action: "none", project: "p1", ...patch }), said, catalog);
-  const route = read({ new_project: "karamelka", new_project_words: "создай новый проект карамелька и" });
-  assert.deepEqual([route.projectId, route.newProject, route.newProjectWords], [null, "karamelka", "создай новый проект карамелька и"]);
+  const route = read({ new_project: "romashka", new_project_words: "создай новый проект ромашка и" });
+  assert.deepEqual([route.projectId, route.newProject, route.newProjectWords], [null, "romashka", "создай новый проект ромашка и"]);
   for (const name of ["../etc", "/tmp", ".git", "a/b", "", "x".repeat(81)]) assert.equal(read({ new_project: name }).newProject, null, name);
 });
 
@@ -117,9 +117,9 @@ function fakeBb(behave) {
   };
   return { bb, log, threads };
 }
-const make = (behave, chain = "claude-code/opus, codex/luna") => {
+const make = (behave, chain = "claude-code/opus, codex/luna", known = catalog) => {
   const fake = fakeBb(behave);
-  const router = new Router(fake.bb, { catalog: () => catalog, threads: () => threads, chain: () => chain, personalProject: () => "proj_personal" });
+  const router = new Router(fake.bb, { catalog: () => known, threads: () => threads, chain: () => chain, personalProject: () => "proj_personal" });
   router.listen();
   return { router, ...fake };
 };
@@ -164,7 +164,26 @@ test("when nobody can answer the reason is told instead of a guess", async () =>
   assert.deepEqual(await router.route(heard), { value: null, by: null, reason: "Luna: лимит исчерпан" });
   assert.equal((await router.route(heard)).reason, "The models that read your words do not answer.");
   assert.match((await make(good, "").router.route(heard)).reason, /No model is chosen/);
-  assert.match((await make(good, "nobody/x").router.route(heard)).reason, /does not have the models/);
+  const none = { ...catalog, models: catalog.models.map((model) => ({ ...model, guarded: false })) };
+  assert.match((await make(good, "nobody/x", none).router.route(heard)).reason, /no model that can read/);
+});
+
+test("without the models from the settings the default ones read, if they have to ask before they act", async () => {
+  const models = [
+    { ...catalog.models[0], providerId: "loose", guarded: false },
+    { ...catalog.models[0], efforts: ["medium"] },
+    { ...catalog.models[1] },
+  ];
+  const { router, log } = make(good, "nobody/x", { ...catalog, models });
+  await router.warm();
+  assert.deepEqual(log.spawned.map(({ providerId, model, reasoningLevel }) => [providerId, model, reasoningLevel]), [["claude-code", "opus", undefined]]);
+  await router.stop();
+});
+
+test("nothing is asked until somebody needs an answer", async () => {
+  const { router, log } = make(good);
+  await router.start();
+  assert.equal(log.spawned.length, 0);
 });
 
 test("threads left by a crashed run are erased on start", async () => {

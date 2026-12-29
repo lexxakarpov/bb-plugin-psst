@@ -23,6 +23,8 @@ interface Candidate {
   providerId: string;
   model: string;
   name: string;
+  /** Reading a sentence takes little thought. Undefined: the model has no such step. */
+  effort: "low" | undefined;
 }
 interface Session {
   threadId: string;
@@ -48,6 +50,8 @@ export const parseChain = (source: string) =>
     .split(",")
     .map((part) => part.trim())
     .filter((part) => /^[^/\s]+\/\S+$/.test(part));
+
+const keyOf = ({ providerId, id }: Catalog["models"][number]) => `${providerId}/${id}`;
 
 /**
  * Asks a fast model which project and model a half-finished sentence names.
@@ -95,13 +99,21 @@ export class Router {
     });
   }
 
+  /**
+   * The models from the settings that bb has. If it has none of them, the default model of each provider takes their
+   * place, but only where a model that begins to do the task instead of reading it would have to ask first.
+   */
   private candidates(): Candidate[] {
     const { models } = this.catalog();
-    return parseChain(this.chain()).flatMap((key) => {
-      const [providerId, ...rest] = key.split("/");
-      const model = models.find((candidate) => candidate.providerId === providerId && candidate.id === rest.join("/"));
-      return model ? [{ key, providerId, model: model.id, name: model.name }] : [];
-    });
+    const chain = parseChain(this.chain());
+    const chosen = chain.flatMap((key) => models.find((model) => keyOf(model) === key) ?? []);
+    return (chosen.length || !chain.length ? chosen : models.filter((model) => model.isDefault && model.guarded)).map((model) => ({
+      key: keyOf(model),
+      providerId: model.providerId,
+      model: model.id,
+      name: model.name,
+      effort: model.efforts.includes("low") ? "low" : undefined,
+    }));
   }
   private rested(candidate: Candidate) {
     return (this.restUntil.get(candidate.key) ?? 0) <= Date.now();
@@ -152,7 +164,7 @@ export class Router {
     const none = (reason: string): Answer<T> => ({ value: null, by: null, reason });
     if (!parseChain(this.chain()).length) return none("No model is chosen for this in the settings.");
     const candidates = this.candidates();
-    if (!candidates.length) return none("bb does not have the models chosen for this.");
+    if (!candidates.length) return none("bb has no model that can read your words.");
     let reason = "The models that read your words do not answer.";
     for (const candidate of candidates.filter((item) => this.rested(item))) {
       try {
@@ -198,7 +210,7 @@ export class Router {
       environment: { type: "host", workspace: { type: "personal" } },
       providerId: candidate.providerId,
       model: candidate.model,
-      reasoningLevel: "low",
+      ...(candidate.effort ? { reasoningLevel: candidate.effort } : {}),
       // Its folder is its own and empty; anything beyond editing there needs a permission, which is refused above.
       permissionMode: "accept-edits",
       visibility: "hidden",
