@@ -354,23 +354,38 @@ private struct EffortScale: View {
     }
 }
 
+/// Stands above the settings that belong together.
+struct MenuTitle: View {
+    let title: String, first: Bool
+    init(_ title: String, first: Bool = false) { (self.title, self.first) = (title, first) }
+    var body: some View {
+        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.faint)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.top, first ? 5 : 11).padding(.bottom, 3)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 private struct SettingsMenu: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
         if let settings = model.settings {
             VStack(spacing: 0) {
-                row("Send after a pause", "timer", settings.autoSend, "autoSend")
-                ReadAfter(seconds: settings.readAfterSeconds)
-                row("Sidebar", "sidebar.left", settings.sidebar, "sidebar")
-                row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject")
-                SideChats(beside: settings.sideChat == "beside")
-                row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen")
+                MenuTitle("Appearance", first: true)
                 Darkness()
                 row("Lively eyes", "eyes", settings.liveEyes, "liveEyes")
+                MenuTitle("Window")
+                row("Sidebar", "sidebar.left", settings.sidebar, "sidebar")
+                row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen")
+                SideChats(beside: settings.sideChat == "beside")
+                MenuTitle("Threads")
+                row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject")
+                ReadAfter(seconds: settings.readAfterSeconds)
+                MenuTitle("Voice and sound")
+                row("Send after a pause", "timer", settings.autoSend, "autoSend")
                 row("Sounds", "speaker.wave.2", settings.sounds, "sounds")
                 Text(model.snapshot?.voice.map { "Dictation is read by \($0), as in bb" } ?? "No dictation: voice is off in bb")
                     .font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 26)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
             }
         }
     }
