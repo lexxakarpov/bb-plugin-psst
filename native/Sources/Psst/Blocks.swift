@@ -203,18 +203,18 @@ final class TableBlock: Block {
         }
     }
 
-    init(_ rows: [[AttributedString]], least: [CGFloat], _ ink: CGColor) {
+    init(_ rows: [[AttributedString]], least: [CGFloat], headed: Bool, _ ink: CGColor) {
         count = max(1, least.count)
         words = least.isEmpty ? [0] : least
         var cells: [Words] = []
         for (at, row) in rows.enumerated() {
-            for column in 0..<count { cells.append(Words(column < row.count ? Paint.words(row[column], size: 12, weight: at == 0 ? .semibold : .regular, ink) : Paint.words(" ", .systemFont(ofSize: 12), ink))) }
+            for column in 0..<count { cells.append(Words(column < row.count ? Paint.words(row[column], size: 12, weight: at == 0 && headed ? .semibold : .regular, ink) : Paint.words(" ", .systemFont(ofSize: 12), ink))) }
         }
         self.cells = cells
         var ideal = [CGFloat](repeating: 0, count: count), single = ideal
         for (at, cell) in cells.enumerated() {
             ideal[at % count] = max(ideal[at % count], cell.natural)
-            if at >= count { single[at % count] = max(single[at % count], cell.natural) }
+            if at >= count || !headed { single[at % count] = max(single[at % count], cell.natural) }
         }
         (self.ideal, self.single) = (ideal, single.map { $0 <= 140 ? $0 : 0 })
         columns = (0..<count).map { column in
@@ -235,6 +235,7 @@ final class TableBlock: Block {
         page.addSublayer(light)
         columns.forEach(page.addSublayer)
         rule.backgroundColor = Paint.line
+        rule.isHidden = !headed
         page.addSublayer(rule)
         window.addSublayer(page)
         root.addSublayer(window)
@@ -268,7 +269,7 @@ final class TableBlock: Block {
                 tops.append(y)
                 heights.append(height)
                 y += height + Self.lead
-                if row == 0 { y += Self.lead }
+                if row == 0, !rule.isHidden { y += Self.lead }
             }
             var x: CGFloat = 0
             for (at, column) in columns.enumerated() {
@@ -745,9 +746,12 @@ final class PictureBlock: Block {
     override var used: CGFloat { image == nil ? width : layer.bounds.width }
     override func press(at place: CGPoint) -> (() -> Void)? {
         guard image != nil, layer.frame.contains(place) else { return nil }
-        return { [weak shelf, part] in if let shelf { shelf.model.media.openOriginal(part, in: shelf.thread) } }
+        return { [weak shelf, part] in
+            guard let shelf else { return }
+            if let link = part.link.flatMap(URL.init) { shelf.follow(link) } else { shelf.model.media.openOriginal(part, in: shelf.thread) }
+        }
     }
-    override func hint(at place: CGPoint) -> String? { image != nil && layer.frame.contains(place) ? "Open in Preview" : nil }
+    override func hint(at place: CGPoint) -> String? { image != nil && layer.frame.contains(place) ? part.link ?? "Open in Preview" : nil }
 }
 
 /// Pictures and files the user has sent. They know them already, so small ones will do, and a click opens the original.

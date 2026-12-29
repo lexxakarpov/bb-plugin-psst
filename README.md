@@ -3,7 +3,7 @@
 **[bb](https://getbb.app) in your Mac's notch.** Press Option twice, over any app: read your threads, answer an agent, start the
 next task. Press it twice again, and you are back where you were.
 
-[![Watch Psst in 40 seconds](docs/film.jpg)](../../releases/latest/download/psst.mp4)
+[![Watch Psst in 40 seconds](docs/film.jpg)](https://github.com/lexxakarpov/psst/releases/latest/download/psst.mp4)
 
 - **It is always there.** The notch shows the thread you are in and whether it works, is done or needs you.
 - **It is all of bb you need in between.** Chats with pictures, pages and files, questions to answer, up to four side by side.
@@ -148,7 +148,7 @@ bb plugin remove psst               # and it is gone
 
 ## Thanks
 
-The list of threads is the one of [Quiet Sidebar](../../../bb-quiet-sidebar), a plugin that shows it in bb itself. How it is
+The list of threads is the one of [Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar), a plugin that shows it in bb itself. How it is
 made: [docs/development.md](docs/development.md).
 
 MIT

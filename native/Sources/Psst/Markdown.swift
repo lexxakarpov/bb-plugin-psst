@@ -37,6 +37,8 @@ struct Markdown: View {
         var depth = 0
         var marker: String?
         var rows: [[AttributedString]] = []
+        /// Its first row names the columns. In Markdown those names may be left empty.
+        var headed = false
         /// How narrow each column of the table may get.
         var least: [CGFloat] = []
         /// The quote it belongs to, the outermost one.
@@ -81,7 +83,7 @@ struct Markdown: View {
         guard let parsed = try? AttributedString(markdown: source.text, options: .init(interpretedSyntax: .full)) else {
             return [Block(id: 0, kind: .text, text: AttributedString(source.text))]
         }
-        var blocks: [Block] = [], marked = Set<Int>(), cell = 0
+        var blocks: [Block] = [], marked = Set<Int>(), cell = 0, line = 0
         for run in parsed.runs {
             // The path from the innermost block outwards: paragraph, list item, list.
             let path = run.presentationIntent?.components ?? []
@@ -94,15 +96,16 @@ struct Markdown: View {
             }
             let quote = path.last { if case .blockQuote = $0.kind { true } else { false } }?.identity
             if let table = path.first(where: { if case .table = $0.kind { true } else { false } }), path.count >= 3 {
-                if blocks.last?.id != table.identity { blocks.append(Block(id: table.identity, kind: .table, quote: quote)); cell = 0 }
+                if blocks.last?.id != table.identity { blocks.append(Block(id: table.identity, kind: .table, quote: quote)); (cell, line) = (0, 0) }
                 let last = blocks.count - 1
                 if path[0].identity == cell, let row = blocks[last].rows.indices.last {
                     blocks[last].rows[row][blocks[last].rows[row].count - 1] += piece
                 } else {
+                    // Empty cells have no text of their own, so they are skipped by the parser, and so are empty rows.
                     if case .tableCell(let column) = path[0].kind {
-                        if column == 0 || blocks[last].rows.isEmpty { blocks[last].rows.append([]) }
+                        if path[1].identity != line { blocks[last].rows.append([]); line = path[1].identity }
+                        if path[1].kind == .tableHeaderRow { blocks[last].headed = true }
                         let row = blocks[last].rows.count - 1
-                        // Empty cells have no text of their own, so they are skipped by the parser.
                         while blocks[last].rows[row].count < column { blocks[last].rows[row].append(AttributedString()) }
                         blocks[last].rows[row].append(piece)
                     }
@@ -184,13 +187,13 @@ struct Markdown: View {
 
     @ViewBuilder private func table(_ block: Block, _ ink: Color) -> some View {
         let rows = block.rows, columns = block.least.count
-        let cells = Columns(words: block.least) {
+        let cells = Columns(words: block.least, headed: block.headed) {
             ForEach(0..<rows.count * columns, id: \.self) { at in
                 let row = at / columns, column = at % columns
                 Text(column < rows[row].count ? rows[row][column] : AttributedString())
-                    .font(.system(size: 12, weight: row == 0 ? .semibold : .regular)).foregroundStyle(ink)
+                    .font(.system(size: 12, weight: row == 0 && block.headed ? .semibold : .regular)).foregroundStyle(ink)
             }
-            Rectangle().fill(Ink.line)
+            Rectangle().fill(block.headed ? Ink.line : .clear)
         }
         .padding(10)
         // Only a table that cannot be squeezed any further is wider than the chat, and scrolled.
@@ -209,6 +212,7 @@ private struct Columns: Layout {
     private static let gap: CGFloat = 16, lead: CGFloat = 7
     /// The longest word of each column.
     let words: [CGFloat]
+    let headed: Bool
     private var count: Int { words.count }
 
     struct Plan { var widths: [CGFloat] = [], heights: [CGFloat] = [] }
@@ -221,7 +225,7 @@ private struct Columns: Layout {
         for at in 0..<subviews.count - 1 {
             let width = subviews[at].sizeThatFits(.unspecified).width.rounded(.up)
             ideal[at % count] = max(ideal[at % count], width)
-            if at >= count { line[at % count] = max(line[at % count], width) }
+            if at >= count || !headed { line[at % count] = max(line[at % count], width) }
         }
         return Cache(ideal: ideal, line: line.map { $0 <= 140 ? $0 : 0 })
     }
@@ -253,7 +257,7 @@ private struct Columns: Layout {
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let plan = plan(proposal.width, subviews, &cache)
-        return CGSize(width: plan.widths.reduce(Self.gap * CGFloat(count - 1), +), height: plan.heights.reduce(Self.lead * CGFloat(plan.heights.count), +))
+        return CGSize(width: plan.widths.reduce(Self.gap * CGFloat(count - 1), +), height: plan.heights.reduce(Self.lead * CGFloat(plan.heights.count - (headed ? 0 : 1)), +))
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let plan = plan(proposal.width, subviews, &cache)
@@ -265,7 +269,7 @@ private struct Columns: Layout {
                 x += width + Self.gap
             }
             y += height + Self.lead
-            if row == 0 {
+            if row == 0, headed {
                 subviews[subviews.count - 1].place(at: CGPoint(x: bounds.minX, y: y - 1), proposal: ProposedViewSize(width: bounds.width, height: 1))
                 y += Self.lead
             }

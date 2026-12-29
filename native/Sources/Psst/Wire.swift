@@ -164,6 +164,8 @@ struct ChatPart: Decodable, Equatable {
     var mark: String?
     /// What the file is called, and how large it is in bytes.
     var name: String?, size: Int?
+    /// Where a click on the picture leads, if not to the picture itself.
+    var link: String?
     /// A page for a browser, and not a Markdown file.
     var isWeb: Bool { kind == .page && !["md", "markdown"].contains(((path ?? "") as NSString).pathExtension.lowercased()) }
 }

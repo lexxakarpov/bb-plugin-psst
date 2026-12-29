@@ -7,14 +7,16 @@ import { directive } from "micromark-extension-directive";
 export type MediaSource = "workspace" | "thread-storage" | "attachment" | "absolute" | "web";
 export type ChatPart =
   | { kind: "text"; text: string }
-  /** `seq`: the event in which an agent looked at the picture. `mark`: another one when the picture has changed. */
-  | { kind: "image"; source: MediaSource; path: string; alt: string; seq?: number; mark?: string }
+  /** `seq`: the event in which an agent looked at the picture. `mark`: another one when the picture has changed. `link`: where a click on it leads. */
+  | { kind: "image"; source: MediaSource; path: string; alt: string; seq?: number; mark?: string; link?: string }
   /** A file that was sent with the message. `path`: as bb names it among the attachments, or the full one. */
   | { kind: "file"; path: string; name: string; size: number | null }
   /** An inline-vis page: either a file or, for a fenced block, the page itself. */
   | { kind: "page"; source: "workspace" | "thread-storage"; path: string; html: string | null; height: number | null };
 
-function imagePart(url: string, alt: string): ChatPart | null {
+type Picture = Extract<ChatPart, { kind: "image" }>;
+
+function imagePart(url: string, alt: string): Picture | null {
   if (/^(https?:|data:image\/)/i.test(url)) return { kind: "image", source: "web", path: url, alt };
   if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return null;
   let path = url;
@@ -22,6 +24,19 @@ function imagePart(url: string, alt: string): ChatPart | null {
     path = decodeURIComponent(url);
   } catch {}
   return { kind: "image", source: path.startsWith("/") ? "absolute" : "workspace", path, alt };
+}
+
+/** The pictures of a link that holds nothing else. */
+function linkedPictures(node: Nodes): Picture[] | null {
+  if (node.type !== "link" || !node.children.some((child) => child.type === "image")) return null;
+  const pictures: Picture[] = [];
+  for (const child of node.children) {
+    if (child.type === "text" && !child.value.trim()) continue;
+    const part = child.type === "image" ? imagePart(child.url, child.alt ?? "") : null;
+    if (!part) return null;
+    pictures.push({ ...part, link: node.url });
+  }
+  return pictures;
 }
 
 function pagePart(node: Nodes): ChatPart | null {
@@ -56,12 +71,13 @@ export function splitMessage(text: string): ChatPart[] {
     }
     // A picture inside a list or a table keeps its caption there and is drawn right after the block.
     const nested: ChatPart[] = [];
-    const visit = (node: Nodes) => {
-      if (node.type === "image") {
-        const part = imagePart(node.url, node.alt ?? "");
-        if (part && block.type === "paragraph") cut(node, [part]);
-        else if (part) nested.push(part);
-      } else if ("children" in node) node.children.forEach(visit);
+    const visit = (node: Nodes, inside = false) => {
+      const linked = linkedPictures(node);
+      const found = linked ?? (node.type === "image" ? [imagePart(node.url, node.alt ?? "")].filter((part) => part !== null) : []);
+      // Taken out of a link that has words as well, it would leave half of the link behind.
+      if (found.length && block.type === "paragraph" && !inside) cut(node, found);
+      else if (found.length) nested.push(...found);
+      else if ("children" in node) for (const child of node.children) visit(child, inside || node.type === "link" || node.type === "strong" || node.type === "emphasis");
     };
     visit(block);
     if (nested.length) {

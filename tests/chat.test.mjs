@@ -90,6 +90,10 @@ test("pictures and inline pages are cut out of the text around them", () => {
   assert.deepEqual(splitMessage('Before\n\n::inline-vis{source="thread-storage" file="m/a.html" height="300"}\n\nafter'),
     [text("Before"), page({ source: "thread-storage", path: "m/a.html", height: 300 }), text("after")]);
   assert.deepEqual(splitMessage("```inline-vis\n<b>1</b>\n```"), [page({ html: "<b>1</b>" })]);
+  // A picture may be a link, and one with words beside it stays whole.
+  assert.deepEqual(splitMessage("Look:\n\n[![Film](a.jpg)](https://e.com/film.mp4)\n\nNice."), [text("Look:"), { ...image("a.jpg", "Film"), link: "https://e.com/film.mp4" }, text("Nice.")]);
+  assert.deepEqual(splitMessage("[![A](a.svg)](b.md) [![C](c.svg)](d.md)"), [{ ...image("a.svg", "A"), link: "b.md" }, { ...image("c.svg", "C"), link: "d.md" }]);
+  assert.deepEqual(splitMessage("See [![A](a.png) the plan](b.md)."), [text("See [![A](a.png) the plan](b.md)."), image("a.png", "A")]);
   assert.deepEqual(splitMessage("- one ![x](https://e.com/x.png)\n- two"), [text("- one ![x](https://e.com/x.png)\n- two"), image("https://e.com/x.png", "x", "web")]);
   // Quoted source, an unfinished directive, a foreign one and an unsafe address stay text.
   for (const plain of ["`::inline-vis{file=\"a.html\"}`", "```\n::inline-vis{file=\"a.html\"}\n```", '::inline-vis{file="a.ht', "![x](javascript:alert)"]) {

@@ -161,7 +161,7 @@ struct Reader {
     fileprivate static func words(_ block: Markdown.Block, _ ink: CGColor) -> Block {
         switch block.kind {
         case .rule: return RuleBlock()
-        case .table: return TableBlock(block.rows, least: block.least, ink)
+        case .table: return TableBlock(block.rows, least: block.least, headed: block.headed, ink)
         case .code:
             let code = CodeBlock(code(block, ink))
             return block.depth > 0 ? StackBlock([code], .init(lead: CGFloat(block.depth) * 15)) : code
