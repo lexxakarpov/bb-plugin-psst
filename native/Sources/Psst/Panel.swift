@@ -106,7 +106,7 @@ private final class IslandPanel: NSPanel {
 /// Names of the keys in shortcuts. In a layout without Latin letters the place of the key decides.
 enum Keys {
     private static let codes: [UInt16: String] = [
-        0: "a", 6: "z", 7: "x", 8: "c", 9: "v", 2: "d", 31: "o", 45: "n", 15: "r", 32: "u", 14: "e", 1: "s", 13: "w", 18: "1", 19: "2", 20: "3", 21: "4", 47: ".", 42: "\\", 36: "return", 76: "return",
+        0: "a", 6: "z", 7: "x", 8: "c", 9: "v", 2: "d", 31: "o", 45: "n", 46: "m", 15: "r", 32: "u", 14: "e", 1: "s", 13: "w", 18: "1", 19: "2", 20: "3", 21: "4", 47: ".", 42: "\\", 36: "return", 76: "return",
     ]
     static func latin(_ event: NSEvent) -> String? {
         if let typed = event.charactersIgnoringModifiers?.lowercased(), typed.count == 1, typed >= "a", typed <= "z" { return typed }
@@ -161,6 +161,7 @@ final class PanelController {
             case "s": if model.layer == .chat, let id = model.pinnedId { model.sideChat(of: id) }
             case "w": if model.layer == .chat, let id = model.reading.map(Tiles.file(of:)) ?? model.pinnedId { model.close(id) }
             case "e": self?.broaden()
+            case "m": model.toggleModels()
             case "1", "2", "3", "4": return model.focus(at: (Int(key) ?? 1) - 1)
             case ".": model.stopAgent()
             case "\\": guard model.hasSidebar else { return false }; model.toggleSidebar()

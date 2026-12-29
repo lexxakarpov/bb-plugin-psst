@@ -109,7 +109,7 @@ private struct ModelChip: View {
     var body: some View {
         Chip(symbol: "cpu", title: model.model?.name ?? "Model", detail: model.effort.map(Effort.name), tint: Ink.model,
              heard: model.modelIsHeard || model.effortIsHeard, pending: model.routing && !model.modelIsHeard,
-             open: model.menu == .model, help: "Model") { model.toggleMenu(.model) }
+             open: model.menu == .model, help: "Model (⌘M)") { model.toggleMenu(.model) }
             .opensMenu(.model)
     }
 }

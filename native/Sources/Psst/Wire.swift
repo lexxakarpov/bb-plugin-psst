@@ -63,7 +63,13 @@ struct Project: Decodable, Identifiable, Equatable {
 struct Model: Decodable, Equatable {
     /// Two providers may offer a model under the same id.
     var key: String { providerId + "/" + id }
+    /// "Opus alias" only repeats a real version.
+    var isAlias: Bool { name.lowercased().hasSuffix(" alias") }
     let providerId: String, providerName: String, id: String, name: String, isDefault: Bool, efforts: [String], defaultEffort: String?
+    /// What a thread goes on with. It keeps its effort if this model has one like that.
+    func runs(like old: Chat.Runs, effort: String?) -> Chat.Runs {
+        Chat.Runs(providerId: providerId, model: id, effort: [effort, old.effort, defaultEffort].compactMap { $0 }.first(where: efforts.contains))
+    }
 }
 
 /// What the routing model understood from the words so far.

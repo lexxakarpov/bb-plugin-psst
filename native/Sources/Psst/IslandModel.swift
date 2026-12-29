@@ -6,7 +6,11 @@ import SwiftUI
 enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 /// Where typed and spoken words go. It outlives the window, so a dictation can go on while it is closed.
 enum Desk { case composer, chat }
-enum MenuKind { case project, model, settings, thread }
+/// `runs`: the model of a thread that is there already.
+enum MenuKind {
+    case project, model, runs, settings, thread
+    static let modelsWidth: CGFloat = 286
+}
 
 /// Everything the island shows and does. Views read it; the panel and the voice engine feed it.
 @MainActor @Observable
@@ -159,6 +163,9 @@ final class IslandModel {
     private var pickedProject: Pick<String>?
     private var pickedModel: Pick<Model>?
     private var pickedEffort: String?
+    /// What the user has chosen for a thread, until bb tells it, too, and those who tell bb.
+    private var switching: [String: Chat.Runs] = [:]
+    @ObservationIgnored private var switches: [String: Task<Bool, Never>] = [:]
     private var capturing = 0
     /// Files on their way in, and those of them that take a while.
     private var arriving = 0
@@ -304,9 +311,13 @@ final class IslandModel {
         return models.first { $0.providerId == project?.providerId && $0.id == project?.model }
     }
     /// What works in the open chat: "Opus 5.6", "Extra High".
-    func runs(of id: String) -> (model: String, effort: String?)? {
-        guard let runs = chat(of: id)?.runs else { return nil }
-        return (models.first { $0.providerId == runs.providerId && $0.id == runs.model }?.name ?? runs.model, runs.effort)
+    func runs(of id: String) -> (model: String, effort: String?)? { next(of: id).map { (known($0)?.name ?? $0.model, $0.effort) } }
+    private func next(of id: String) -> Chat.Runs? { switching[id] ?? chat(of: id)?.runs }
+    private func known(_ runs: Chat.Runs) -> Model? { models.first { $0.providerId == runs.providerId && $0.id == runs.model } }
+    /// What the chat in front goes on with, and what it could go on with instead: its provider stays.
+    var ahead: (model: Model?, effort: String?, others: [Model])? {
+        guard desk == .chat, let runs = pinnedId.flatMap(next(of:)) else { return nil }
+        return (known(runs), runs.effort, models.filter { $0.providerId == runs.providerId && !$0.isAlias })
     }
     var modelIsHeard: Bool { pickedModel == nil && route?.model != nil }
     /// The level the thread will get. Like bb's composer, it starts from the one last used in the project.
@@ -702,6 +713,8 @@ final class IslandModel {
     func focus() { focusRequest += 1 }
 
     func toggleMenu(_ kind: MenuKind) { if menu == kind { closeMenu() } else { menu = kind } }
+    /// Of the new thread or of the open one.
+    func toggleModels() { if layer != .chat { if !opening { toggleMenu(.model) } } else if ahead != nil { toggleMenu(.runs) } }
     func closeMenu() {
         guard menu != nil else { return }
         if menu == .thread { plainAt = tagSearch?.at }
@@ -852,7 +865,7 @@ final class IslandModel {
     private func understand(_ text: String, on desk: Desk) async {
         routing = true
         let said = said
-        let answer = try? await client.route(text, inside: desk == .chat ? chat?.runs : nil)
+        let answer = try? await client.route(text, inside: desk == .chat ? chat.flatMap { next(of: $0.id) } : nil)
         routing = false
         let current = !trimmed(desk).isEmpty
         if desk == .chat {
@@ -1167,19 +1180,44 @@ final class IslandModel {
 
     /// Lets the thread go on with the model or the effort that was asked for. Its provider stays.
     private func switchModel(_ request: Route) async throws {
-        guard let chat, let runs = chat.runs else { throw BBError(message: "bb has not told yet which model works in this thread.") }
-        let now = models.first { $0.providerId == runs.providerId && $0.id == runs.model }
+        guard let chat, let runs = next(of: chat.id) else { throw BBError(message: "bb has not told yet which model works in this thread.") }
+        let now = known(runs)
         let next = request.model == nil ? now : models.first { $0.providerId == request.providerId && $0.id == request.model }
         guard let next else { throw BBError(message: "bb does not have this model right now.") }
         guard next.providerId == runs.providerId else {
             throw BBError(message: "This thread runs on \(now?.providerName ?? runs.providerId) and cannot move to \(next.providerName). Choose another model of the same provider or start a new thread.")
         }
         if let effort = request.effort, !next.efforts.contains(effort) { throw BBError(message: "\(next.name) has no effort level \(Effort.name(effort)).") }
-        let effort = [request.effort, runs.effort, next.defaultEffort].compactMap { $0 }.first(where: next.efforts.contains)
-        var body = ["threadId": chat.id, "model": next.id]
-        if let effort { body["reasoningLevel"] = effort }
-        _ = try await client.post("switch", body)
+        try await tell(next.runs(like: runs, effort: request.effort), to: chat.id)
         await reloadChat(chat.id)
+    }
+    private func tell(_ runs: Chat.Runs, to id: String) async throws {
+        var body = ["threadId": id, "model": runs.model]
+        if let effort = runs.effort { body["reasoningLevel"] = effort }
+        _ = try await client.post("switch", body)
+    }
+    /// From the picker. The window shows it at once, and what is sent waits until bb knows it.
+    func goOn(with model: Model? = nil, effort: String? = nil) {
+        guard let id = pinnedId, let runs = next(of: id), let model = model ?? known(runs), model.providerId == runs.providerId else { return }
+        let wanted = model.runs(like: runs, effort: effort)
+        guard wanted != runs else { return }
+        switching[id] = wanted
+        // Whoever is on the way to bb takes this along.
+        if switches[id] == nil { switches[id] = Task { await passOn(id) } }
+    }
+    private func passOn(_ id: String) async -> Bool {
+        defer { switches[id] = nil }
+        while let wanted = switching[id] {
+            do { try await tell(wanted, to: id) } catch {
+                switching[id] = nil
+                fail(error.localizedDescription, in: id)
+                return false
+            }
+            guard switching[id] == wanted else { continue }
+            await reloadChat(id)
+            if switching[id] == wanted { switching[id] = nil }
+        }
+        return true
     }
 
     /// Goes into a thread. A request made by voice keeps the microphone, so the next words are the message.
@@ -1246,6 +1284,8 @@ final class IslandModel {
         let text = trimmed(.chat), files = replyFiles
         perform(in: id) { [self] in
             defer { busy = false }
+            // It is for the model that was chosen for it, and for no other.
+            if let change = switches[id], await !change.value { return }
             try await client.post("send", ["threadId": id, "text": text, "attachments": try await upload(files, to: project)])
             if settings?.sounds == true { Sounds.play(.sent) }
             // What was attached meanwhile is for the next one.
@@ -1308,6 +1348,8 @@ final class IslandModel {
         entering?.cancel()
         entering = nil
         if dictating { endListening() }
+        // It is about the other one.
+        if menu == .runs { menu = nil }
         address(id)
         leaveFailure(for: id)
         let next = chat(of: id)

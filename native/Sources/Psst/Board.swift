@@ -38,6 +38,7 @@ final class BoardView: FlatView {
         addSubview(bar)
         bar.onHeight = { [weak self] in self?.answered() }
         model.onTiles = { [weak self] in self?.turn($0) }
+        geometry.anchors[.runs] = { [weak self] in self.flatMap { $0.tiles[model.front ?? ""]?.head.choice } }
         watch = Watch { [weak self] in self?.sync() }
     }
     required init?(coder: NSCoder) { nil }
@@ -72,7 +73,7 @@ final class BoardView: FlatView {
                 thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", project: project == "Personal" ? "" : project,
                 model: runs?.model ?? "", effort: runs?.effort.map(Effort.name) ?? "", status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
                 forking: model.forking == thread, canFork: model.canFork, typed: model.renaming.flatMap { $0.id == thread ? $0.name : nil },
-                front: id == front, several: several, first: id == first, movable: movable))
+                front: id == front, several: several, first: id == first, movable: movable, choosing: model.menu == .runs && thread == model.pinnedId))
             tile.stand(front: !several || id == front, waits: thread != id, taken: model.carriedId == thread, shown)
             tile.tasks.show(model.chat(of: id)?.background)
             tile.page.show(model.chat(of: id), pull)

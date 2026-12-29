@@ -44,6 +44,9 @@ one at full brightness: click a chat, or press **⌘1** to **⌘4**, and the fie
 write to it. The others are a little dimmer, and brighten when you point at them. **⌘W** or the cross closes a chat. A click in the sidebar opens a thread in place of the one in front. Chats that were open together
 come back together when you open one of them.
 
+**Another model.** Click the model beside the name of a thread, or press **⌘M**, and the thread goes on with another one, or
+with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread.
+
 **Wide window.** The arrows beside the gear, or **⌘E**, make the window 1.6 times as wide, and narrow again. It stays as you
 left it. A narrow window also widens by itself for as long as chats, files or pages stand side by side, and already when you
 hold a thread over a place beside the open chat, before you let go. Take it away again, or close the second column, and the
@@ -156,6 +159,7 @@ with a message: “switch to Sonnet and fix the header, send it”. The provider
 | ⌘1 … ⌘4 | write to the first, second … of several open chats |
 | ⌘W | close the file you are reading, or the open chat |
 | ⌘E | wide or narrow window |
+| ⌘M | choose the model, of a new thread or of the open one |
 | ⌘R | rename the open thread |
 | ⌘\ | show or hide the sidebar, if it is turned on |
 | ⌘U | mark the open thread unread and go back to the list |

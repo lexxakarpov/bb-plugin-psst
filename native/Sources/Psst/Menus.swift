@@ -49,16 +49,17 @@ struct MenuLayer: View {
             if let kind = model.menu, let anchor = kind == .thread ? model.tagSearch?.place() : geometry.anchors[kind]?() {
                 let width: CGFloat = switch kind {
                 case .project: 232
-                case .model: 286
+                case .model, .runs: MenuKind.modelsWidth
                 case .thread: 300
                 case .settings: 318
                 }
                 // At the foot of a tall window there is no room for it below the button.
-                let up = geometry.maxHeight + 50 - anchor.maxY < Self.tallest
+                let up = geometry.maxHeight + 50 - anchor.maxY < Self.tallest, ends = kind == .settings || kind == .runs
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
                     case .model: ModelMenu()
+                    case .runs: RunsMenu()
                     case .settings: SettingsMenu()
                     case .thread: TagMenu()
                     }
@@ -68,9 +69,9 @@ struct MenuLayer: View {
                 .background { Card(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { geometry.card = $0 }
                 .onDisappear { geometry.card = .zero }
-                .transition(.scale(scale: 0.93, anchor: kind == .settings ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
+                .transition(.scale(scale: 0.93, anchor: ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
                 .frame(height: up ? max(0, anchor.minY - 7) : nil, alignment: .bottom)
-                .offset(x: kind == .settings ? anchor.maxX - width : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7)
+                .offset(x: kind == .settings ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7)
                 .id(kind)
             }
         }
@@ -252,8 +253,7 @@ private struct ModelMenu: View {
     @State private var query = ""
     @State private var tab: String?
 
-    /// "Opus alias" entries only repeat a real version.
-    private var models: [Model] { model.models.filter { !$0.name.lowercased().hasSuffix(" alias") } }
+    private var models: [Model] { model.models.filter { !$0.isAlias } }
     private var providers: [(id: String, name: String)] {
         var seen = Set<String>()
         return models.filter { seen.insert($0.providerId).inserted }.map { ($0.providerId, $0.providerName) }
@@ -288,6 +288,29 @@ private struct ModelMenu: View {
                 .background(id == provider ? Ink.hover : .clear, in: Capsule()).contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// What an open thread goes on with.
+private struct RunsMenu: View {
+    @Environment(IslandModel.self) private var model
+    @State private var query = ""
+    var body: some View {
+        if let ahead = model.ahead {
+            VStack(spacing: 4) {
+                OptionList(prompt: "Model", query: $query,
+                           options: ahead.others.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) },
+                           key: \.key, chosen: ahead.model?.key, pick: { model.goOn(with: $0); if !query.isEmpty { model.closeMenu() } }) { option in
+                    Text(option.name).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
+                }
+                Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.top, 2)
+                if let chosen = ahead.model, let level = ahead.effort, chosen.efforts.count > 1 {
+                    EffortScale(levels: chosen.efforts, level: level) { model.goOn(effort: $0) }
+                }
+                Text("From the next turn on").font(.system(size: 11)).foregroundStyle(Ink.faint)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
+            }
+        }
     }
 }
 
