@@ -181,7 +181,7 @@ the cloud. It is built on each of these Macs and talks to the server through the
 address to enter and nothing to open to the outside. If the server is out of reach, the notch says “No connection to bb” until it
 is back.
 
-- In bb, Plugins → Psst → Status shows every Mac and turns Psst off where you do not want it. In the Terminal that is
+- In bb, Settings → Psst → Status shows every Mac and turns Psst off where you do not want it. In the Terminal that is
   `bb psst stop --mac "Mac mini"`. A Mac nobody is signed in on waits until somebody is.
 - Models and agents are those of the machine a project is on. A task without a project goes to a machine that has its model.
 - Files open from there, too: text and pictures in the window, others as a copy in their app. Folders and very large files can

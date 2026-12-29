@@ -115,7 +115,7 @@ more.
 | --- | --- |
 | **⌥⌥ opens another app, too** | Some assistants use the same keys. Change them there, or in Psst: the gear → Shortcuts. |
 | **There is no notch on my Mac** | Psst hangs in its place at the middle of the top edge and works the same. With several screens it lives on the one with the notch, and opens on the one your pointer is on. |
-| **Nothing is in the notch** | `bb psst status` says why, and so does bb: Plugins → Psst → Status. |
+| **Nothing is in the notch** | `bb psst status` says why, and so does bb: Settings → Psst → Status. |
 | **bb runs on another machine** | Add your Mac to bb under Settings → Machines, and Psst builds itself there. It appears on every Mac you have added; the ones that can do without it are turned off in the same place, under Status. |
 | **“No connection to bb”** | bb does not reach this Mac, or its server is off. Psst goes on by itself when it is back. |
 | **There is no microphone, or it is crossed out** | bb turns speech into text, so voice has to be on in the settings of bb. If it is, macOS does not let Psst use the microphone; click it to change that. |

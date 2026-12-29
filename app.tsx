@@ -45,7 +45,7 @@ function NewsOf({ mac, several, again, turn }: { mac: MacState; several: boolean
         duration: Infinity,
         action: { label: "Try again", onClick: () => again(macId) },
         // Not every Mac has to have it.
-        ...(several ? { cancel: { label: "Not there", onClick: () => turn(macId, false) } } : {}),
+        ...(several ? { cancel: { label: "Turn off there", onClick: () => turn(macId, false) } } : {}),
       });
     } else {
       told.current = null;
