@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { shortTitle, State } from "../lib/state.ts";
 
 const quiet = { activeBackgroundAgentCount: 0, activeBackgroundCommandCount: 0, activePlanModeCount: 0, activeWorkflowCount: 0 };
+const system = { config: async () => ({ primaryHostId: "mac" }) };
 const model = (name) => ({ model: name, displayName: name, isDefault: true, supportedReasoningEfforts: [], defaultReasoningEffort: null });
 
 test("providers that are not up yet are asked again, and one that falls silent keeps its models", async () => {
@@ -11,7 +15,7 @@ test("providers that are not up yet are asked again, and one that falls silent k
   const sdk = {
     projects: { list: async () => [] },
     providers: { list: async () => providers.map((id) => ({ id, displayName: id, available: true, capabilities: { permissionModes: ["accept-edits"] } })) },
-    system: { executionOptions: async ({ providerId }) => { if (!up[providerId]) throw new Error("not connected"); return { models: up[providerId] }; } },
+    system: { ...system, executionOptions: async ({ providerId }) => { if (!up[providerId]) throw new Error("not connected"); return { models: up[providerId] }; } },
     threads: { list: async () => [] },
   };
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
@@ -32,6 +36,7 @@ test("a tagged thread goes to bb with its title and its project", async () => {
   const sdk = {
     projects: { list: async () => [] },
     providers: { list: async () => [] },
+    system,
     threads: { list: async () => [row("thr_a", "weekly  stats"), row("thr_c", "child", { parentThreadId: "thr_a" })] },
   };
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
@@ -44,7 +49,7 @@ test("a tagged thread goes to bb with its title and its project", async () => {
 
 const old = 1_000_000;
 const bbWith = (rows, more = {}) => {
-  const sdk = { projects: { list: async () => [] }, providers: { list: async () => [] }, threads: { list: async ({ includeHidden }) => rows.filter((row) => includeHidden || row.visibility === "visible"), ...more } };
+  const sdk = { projects: { list: async () => [] }, providers: { list: async () => [] }, system, threads: { list: async ({ includeHidden }) => rows.filter((row) => includeHidden || row.visibility === "visible"), ...more } };
   return new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
 };
 const thread = (id, more) => ({ id, title: id, projectId: "p", visibility: "visible", archivedAt: null, parentThreadId: null, sourceThreadId: null, originKind: null, originPluginId: null, status: "idle", lastReadAt: 1, latestAttentionAt: 0, createdAt: 0, updatedAt: old, activity: quiet, ...more });
@@ -126,7 +131,7 @@ test("a watcher that ends without waking its agent is noticed, and a busy thread
   const rows = [thread("a", { activity: { ...quiet, activeBackgroundCommandCount: 1 } })], heard = {}, asked = [];
   let tasks = [{ itemId: "x" }], reads = 0;
   const sdk = {
-    projects: { list: async () => [] }, providers: { list: async () => [] },
+    projects: { list: async () => [] }, providers: { list: async () => [] }, system,
     threads: { list: async () => (reads++, rows), experimental_backgroundTasks: { list: async ({ threadId }) => (asked.push(threadId), { backgroundTasks: tasks }) } },
   };
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} }, events: { on: (name, handler) => (heard[name] = handler) } }, () => {});
@@ -139,4 +144,34 @@ test("a watcher that ends without waking its agent is noticed, and a busy thread
   rows[0].activity = quiet;
   assert.deepEqual(await tell("idle"), [2, 2]);
   assert.equal(state.threads[0].background, false);
+});
+
+test("a project Git keeps on this Mac offers a copy of its own, and a thread in one names its branch", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "psst-state-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  await mkdir(join(home, "repo", ".git"), { recursive: true });
+  const project = (id, hostId, path) => ({ id, name: id, kind: "standard", sources: [{ isDefault: true, hostId, path }] });
+  const projects = { list: async () => [project("repo", "mac", join(home, "repo")), project("plain", "mac", home), project("far", "other", join(home, "repo"))], newThreadExecution: async () => null, defaultExecutionOptions: async () => null };
+  const threads = { list: async () => [thread("a", { projectId: "repo", environmentIsWorktree: true, environmentBranchName: "bb/tidy" }), thread("b", { projectId: "repo", environmentBranchName: "main" })] };
+  const state = new State({ pluginId: "psst", sdk: { projects, threads, providers: { list: async () => [] }, system }, log: { warn() {} } }, () => {});
+  await state.refresh();
+  assert.deepEqual(state.projects.map(({ id, repo }) => [id, repo]), [["repo", true], ["plain", false], ["far", false]]);
+  assert.deepEqual(state.threads.map(({ id, worktree }) => [id, worktree]).sort(), [["a", "bb/tidy"], ["b", null]]);
+});
+
+test("alerts come from the threads started here, or from all that stand alone", () => {
+  for (const all of [false, true]) {
+    const told = [], on = {};
+    const state = new State({ pluginId: "psst", sdk: {}, log: { warn() {} }, events: { on: (event, run) => (on[event] = run) } }, () => {}, () => all);
+    state.schedule = () => {};
+    state.listen();
+    const say = (id, more) => on["thread.idle"]({ thread: thread(id, more), lastAssistantText: "Done" });
+    say("mine", { originPluginId: "psst" });
+    say("bbs");
+    say("helper", { parentThreadId: "bbs" });
+    say("hidden", { visibility: "hidden" });
+    on["interaction.pending"]({ thread: thread("stuck", { parentThreadId: "bbs" }) });
+    told.push(...state.alerts.map(({ threadId, kind }) => threadId + " " + kind));
+    assert.deepEqual(told, all ? ["mine done", "bbs done", "stuck needs"] : ["mine done"]);
+  }
 });

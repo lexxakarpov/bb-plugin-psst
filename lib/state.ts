@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   arrange,
@@ -31,6 +33,8 @@ export interface ProjectInfo {
   personal: boolean;
   /** The machine its folder is on. */
   hostId: string | null;
+  /** Git keeps it, so a thread can work in a copy of its own. */
+  repo: boolean;
   providerId: string | null;
   model: string | null;
   /** The effort last used there; bb's composer starts from it. */
@@ -48,6 +52,8 @@ export interface ModelInfo {
 }
 export interface ThreadInfo extends Thread {
   projectName: string;
+  /** The branch of the copy of the project it works in. Null: it works in the project itself. */
+  worktree: string | null;
 }
 export interface Alert {
   id: number;
@@ -126,10 +132,13 @@ export class State {
   private again = false;
   private readonly bb: BbPluginApi;
   private readonly changed: () => void;
+  private readonly tellsAll: () => boolean;
 
-  constructor(bb: BbPluginApi, changed: () => void) {
+  /** `tellsAll`: also threads that were not started in Psst raise alerts. */
+  constructor(bb: BbPluginApi, changed: () => void, tellsAll = () => false) {
     this.bb = bb;
     this.changed = changed;
+    this.tellsAll = tellsAll;
   }
 
   listen() {
@@ -175,14 +184,18 @@ export class State {
     clearTimeout(this.debounce);
   }
 
-  /** Alerts drop out of the notch, so only threads started from Psst raise them. An archived one still ends its turn. */
+  /**
+   * Alerts drop out of the notch, so only threads started from Psst raise them, unless the user wants to hear of all. The
+   * helpers of an agent report to it, and matter only when they are stuck. An archived one still ends its turn.
+   */
   private alert(
-    thread: Origin & Pick<Listed, "id" | "title" | "titleFallback" | "archivedAt">,
+    thread: Origin & Pick<Listed, "id" | "title" | "titleFallback" | "archivedAt" | "parentThreadId">,
     kind: Alert["kind"],
     summary: string | null,
   ) {
     const side = isSide(thread);
-    if (thread.originPluginId !== this.bb.pluginId || (thread.visibility !== "visible" && !side) || thread.archivedAt !== null) return;
+    const ours = thread.originPluginId === this.bb.pluginId || (this.tellsAll() && (thread.parentThreadId === null || kind === "needs"));
+    if (!ours || (thread.visibility !== "visible" && !side) || thread.archivedAt !== null) return;
     this.alerts = [
       ...this.alerts.slice(-9),
       { id: ++this.alertId, threadId: thread.id, title: titleOf(thread), kind, summary: snippet(plainMentions(summary ?? "", this.nameOf)) },
@@ -266,7 +279,10 @@ export class State {
     if (rows.some((row) => !this.projects.some((project) => project.id === row.projectId))) await this.loadCatalog();
     for (const row of rows) this.titles.set(row.id, titleOf(row));
     const names = new Map(this.projects.map((project) => [project.id, project.name]));
-    this.threads = orderThreads(toThreads(rows.map(sourceOf)).map((thread) => ({ ...thread, projectName: names.get(thread.projectId) ?? "" })));
+    const copies = new Map(rows.flatMap((row) => (row.environmentIsWorktree ? [[row.id, row.environmentBranchName ?? "worktree"]] : [])));
+    this.threads = orderThreads(
+      toThreads(rows.map(sourceOf)).map((thread) => ({ ...thread, projectName: names.get(thread.projectId) ?? "", worktree: copies.get(thread.id) ?? null })),
+    );
   }
 
   // MARK: Side chats
@@ -302,19 +318,24 @@ export class State {
   }
 
   private async loadCatalog() {
-    const { projects, providers } = this.bb.sdk;
-    const listed = await projects.list({ includePersonal: true });
+    const { projects, providers, system } = this.bb.sdk;
+    const [listed, here] = await Promise.all([
+      projects.list({ includePersonal: true }),
+      system.config().then(({ primaryHostId }) => primaryHostId, () => null),
+    ]);
     this.projects = await Promise.all(
       listed.map(async (project) => {
         const [execution, last] = await Promise.all([
           projects.newThreadExecution({ projectId: project.id }).catch(() => null),
           projects.defaultExecutionOptions({ projectId: project.id }).catch(() => null),
         ]);
+        const source = project.sources.find((source) => source.isDefault) ?? project.sources[0];
         return {
           id: project.id,
           name: project.name,
           personal: project.kind === "personal",
-          hostId: (project.sources.find((source) => source.isDefault) ?? project.sources[0])?.hostId ?? null,
+          hostId: source?.hostId ?? null,
+          repo: source !== undefined && source.hostId === here && existsSync(join(source.path, ".git")),
           providerId: execution?.providerId ?? null,
           model: execution?.model ?? null,
           effort: last?.reasoningLevel ?? null,

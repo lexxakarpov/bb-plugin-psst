@@ -68,9 +68,9 @@ final class BoardView: FlatView {
             }
             // The name is there before the messages are.
             let thread = id == front ? model.pinnedId ?? id : id, chat = model.chat(of: thread), info = model.info(thread), runs = model.runs(of: thread)
-            let project = chat?.projectName ?? info?.projectName ?? ""
+            let project = chat?.projectName ?? info?.projectName ?? "", place = [project == "Personal" ? "" : project, info?.worktree ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
             tile.head.show(.init(
-                thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", project: project == "Personal" ? "" : project,
+                thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", project: place,
                 model: runs?.model ?? "", effort: runs?.effort.map(Effort.name) ?? "", status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
                 forking: model.forking == thread, canFork: model.canFork, typed: model.renaming.flatMap { $0.id == thread ? $0.name : nil },
                 front: id == front, several: several, first: id == first, movable: movable, keys: keys, choosing: model.menu == .runs && thread == model.pinnedId))

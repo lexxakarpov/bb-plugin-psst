@@ -16,7 +16,7 @@ enum ThreadStatus: String, Decodable {
 
 struct Snapshot: Decodable {
     struct Settings: Decodable, Equatable {
-        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, widen: Bool, groupByProject: Bool, darkness: Int, liveEyes: Bool, sounds: Bool
+        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, widen: Bool, workspace: Workspace, allAlerts: Bool, groupByProject: Bool, projectsFolder: String, darkness: Int, liveEyes: Bool, sounds: Bool
     }
     let revision: Int
     let settings: Settings
@@ -33,6 +33,9 @@ struct Snapshot: Decodable {
     var list: ThreadLines, fresh: ThreadLines
     let alerts: [Alert]
 }
+
+/// Where a new thread works: in the folder of its project, or in a copy of its own on a new branch.
+enum Workspace: String, Decodable, CaseIterable { case folder, worktree }
 
 /// The list of threads, ready to be drawn: Quiet Sidebar has sorted it, for bb and for the island alike.
 struct ThreadLines: Decodable {
@@ -58,7 +61,7 @@ struct Limits: Decodable, Identifiable, Equatable {
 }
 
 struct Project: Decodable, Identifiable, Equatable {
-    let id: String, name: String, personal: Bool, providerId: String?, model: String?, effort: String?
+    let id: String, name: String, personal: Bool, repo: Bool, providerId: String?, model: String?, effort: String?
     var label: String { personal ? "No project" : name }
 }
 
@@ -103,6 +106,8 @@ struct ThreadInfo: Decodable, Identifiable, Equatable {
     let side: Bool
     /// Something goes on in it beside its agent: a watcher, a long command, a helper. Its status says nothing of that.
     var background = false
+    /// The branch of the copy of the project it works in. Nil: it works in the project itself.
+    var worktree: String?
     /// The helpers of an agent report to it, and matter only when they are stuck.
     var standsAlone: Bool { parentId == nil || side || status == .needs }
     var projectLabel: String { projectName == "Personal" ? "No project" : projectName }

@@ -51,6 +51,7 @@ struct MenuLayer: View {
                 let width: CGFloat = switch kind {
                 case .project: 232
                 case .model, .runs: MenuKind.modelsWidth
+                case .workspace: 292
                 case .thread: 300
                 case .settings: 318
                 }
@@ -61,6 +62,7 @@ struct MenuLayer: View {
                     case .project: ProjectMenu()
                     case .model: ModelMenu()
                     case .runs: RunsMenu()
+                    case .workspace: WorkspaceMenu()
                     case .settings: SettingsMenu()
                     case .thread: TagMenu()
                     }
@@ -227,7 +229,40 @@ private struct ProjectMenu: View {
     }
 }
 
-/// Only the name is asked for: the folder is always ~/projects.
+/// Two ways to work, and what each of them means for the files of the user.
+private struct WorkspaceMenu: View {
+    @Environment(IslandModel.self) private var model
+    var body: some View {
+        VStack(spacing: 0) { ForEach(Workspace.allCases, id: \.self) { Row(one: $0, chosen: $0 == model.workspace) } }
+            .focusable().focusEffectDisabled()
+            .onKeyPress(.escape) { model.closeMenu(); return .handled }
+    }
+    private struct Row: View {
+        @Environment(IslandModel.self) private var model
+        let one: Workspace, chosen: Bool
+        @State private var hovering = false
+        var body: some View {
+            Button { model.pick(workspace: one); model.closeMenu() } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Image(systemName: one.symbol).font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(one.name).font(.system(size: 12.5)).foregroundStyle(Ink.text)
+                        Text(one.about).font(.system(size: 11)).foregroundStyle(Ink.faint).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 6)
+                    if chosen { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Ink.text) }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }
+            .accessibilityAddTraits(chosen ? .isSelected : [])
+        }
+    }
+}
+
+/// Only the name is asked for. The folder is the one in the settings.
 private struct NewProject: View {
     @Environment(IslandModel.self) private var model
     @State var name: String
@@ -248,7 +283,7 @@ private struct NewProject: View {
                 }
                 .buttonStyle(.plain).disabled(ready == nil).accessibilityLabel("Create the project")
             }
-            Text("~/projects/" + (ready ?? "…")).font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1).truncationMode(.middle).padding(.leading, 25)
+            Place(folder: model.settings?.projectsFolder ?? "~/projects", name: ready ?? "…").padding(.leading, 25)
         }
         .padding(.leading, 9).padding(.trailing, 4).padding(.vertical, 5)
         .onAppear { typing = true }
@@ -380,6 +415,7 @@ private struct SettingsMenu: View {
                 row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen")
                 SideChats(beside: settings.sideChat == "beside")
                 MenuTitle("Threads")
+                row("Tell about all threads", "bell", settings.allAlerts, "allAlerts")
                 row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject")
                 ReadAfter(seconds: settings.readAfterSeconds)
                 MenuTitle("Voice and sound")

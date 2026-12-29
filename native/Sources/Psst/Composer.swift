@@ -41,6 +41,7 @@ struct ComposerView: View {
                 if model.opening { OpeningLabel() } else {
                     ProjectChip()
                     ModelChip()
+                    if model.project?.repo == true, !model.wantsProject { WorkspaceChip() }
                 }
                 AttachButton()
                 Spacer(minLength: 8)
@@ -112,6 +113,20 @@ private struct ModelChip: View {
              open: model.menu == .model, help: "Model" + model.hint(.model)) { model.toggleMenu(.model) }
             .opensMenu(.model)
     }
+}
+
+/// Only Git can make a copy of a project, so without it there is nothing to choose.
+private struct WorkspaceChip: View {
+    @Environment(IslandModel.self) private var model
+    var body: some View {
+        Chip(symbol: model.workspace.symbol, title: model.workspace.name, tint: Ink.soft, heard: false, open: model.menu == .workspace, help: model.workspace.about) { model.toggleMenu(.workspace) }
+            .opensMenu(.workspace)
+    }
+}
+extension Workspace {
+    var name: String { self == .folder ? "Project folder" : "New worktree" }
+    var symbol: String { self == .folder ? "laptopcomputer" : "arrow.triangle.branch" }
+    var about: String { self == .folder ? "The thread works right in your files" : "The thread gets a copy of the project on a branch of its own" }
 }
 
 /// Names of the effort levels, spelled as in bb.

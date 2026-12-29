@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createThread } from "../lib/http.ts";
 
-test("a new thread works in the folder of its project, never in a worktree", async () => {
+test("a new thread works in the folder of its project, or where it was asked to in a copy of its own", async () => {
   const asked = [];
   const bb = { sdk: { threads: { spawn: async (request) => (asked.push(request.environment), { id: "thr" }) } } };
-  const state = { projects: [{ id: "repo", personal: false, hostId: "mac" }, { id: "mine", personal: true }], tags: () => [], schedule() {} };
-  for (const projectId of ["repo", "mine"]) await createThread(bb, state, { projectId, text: "hello", attachments: [] });
-  assert.deepEqual(asked.map(({ hostId, workspace }) => [hostId, workspace.type]), [["mac", "unmanaged"], [undefined, "personal"]]);
+  const state = { projects: [{ id: "repo", personal: false, hostId: "mac", repo: true }, { id: "plain", personal: false, hostId: "mac", repo: false }, { id: "mine", personal: true, repo: false }], tags: () => [], schedule() {} };
+  for (const workspace of [undefined, "folder", "worktree"]) for (const projectId of ["repo", "plain", "mine"]) await createThread(bb, state, { projectId, text: "hello", attachments: [], workspace });
+  const kinds = asked.map(({ hostId, workspace }) => [hostId, workspace.type].join(" "));
+  const usual = ["mac unmanaged", "mac unmanaged", " personal"];
+  assert.deepEqual(kinds, [...usual, ...usual, "mac managed-worktree", "mac unmanaged", " personal"]);
+  assert.deepEqual(asked[6].workspace.baseBranch, { kind: "default" });
 });
 
 test("files go along with the words as bb has named them, and alone if there are no words", async () => {

@@ -7,7 +7,7 @@ import { editMessage } from "./edit.ts";
 import { explain, stopAgent } from "./errors.ts";
 import { fileQuery, readFile } from "./files.ts";
 import { respondToInteraction } from "./interactions.ts";
-import { createProject, projectName } from "./projects.ts";
+import { createProject, folderOf, projectName } from "./projects.ts";
 import { mediaQuery, readImage, readPage } from "./media.ts";
 import type { Router } from "./router.ts";
 import type { Revisions } from "./revisions.ts";
@@ -32,6 +32,8 @@ const createBody = z
     providerId: id.optional(),
     model: id.optional(),
     reasoningLevel: id.optional(),
+    /** Where it works: in the folder of the project, or in a copy of its own. */
+    workspace: z.enum(["folder", "worktree"]).default("folder"),
   })
   .refine((body) => !body.model === !body.providerId, "model and providerId go together")
   .refine(notEmpty, "text or attachments required");
@@ -68,12 +70,12 @@ export async function createThread(bb: BbPluginApi, state: State, body: CreateRe
   const project = state.projects.find((candidate) => candidate.id === body.projectId);
   if (!project) throw new Error("bb does not have this project.");
   if (!project.personal && !project.hostId) throw new Error("This project has no folder in bb.");
+  const own = body.workspace === "worktree" && project.repo;
   const thread = await bb.sdk.threads.spawn({
     projectId: project.id,
-    // Always the folder of the project itself.
     environment: project.personal
       ? { type: "host", workspace: { type: "personal" } }
-      : { type: "host", hostId: project.hostId!, workspace: { type: "unmanaged", path: null } },
+      : { type: "host", hostId: project.hostId!, workspace: own ? { type: "managed-worktree", baseBranch: { kind: "default" } } : { type: "unmanaged", path: null } },
     input: input(state, body),
     ...(body.model && body.providerId ? { providerId: body.providerId, model: body.model } : {}),
     ...(body.reasoningLevel ? { reasoningLevel: body.reasoningLevel } : {}),
@@ -222,7 +224,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     ({ text, shown, ...wanted }) => services.router.find(text, wanted, shown),
   );
   post("project", z.strictObject({ name: projectName }), async ({ name }) => {
-    const created = await createProject(bb, name);
+    const created = await createProject(bb, name, folderOf(services.settings().projectsFolder));
     await state.reload();
     // The model has to learn the new name before it is said.
     void services.router.warm();

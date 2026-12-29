@@ -8,7 +8,7 @@ enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 enum Desk { case composer, chat }
 /// `runs`: the model of a thread that is there already.
 enum MenuKind {
-    case project, model, runs, settings, thread
+    case project, model, runs, workspace, settings, thread
     static let modelsWidth: CGFloat = 286
 }
 
@@ -282,6 +282,9 @@ final class IslandModel {
     var darkness: Int { dimming ?? settings?.darkness ?? 5 }
     static let darkest = 10
     private var dimming: Int?
+    /// Where the next thread works. It stays as it was chosen last, here or in bb.
+    var workspace: Workspace { settling ?? settings?.workspace ?? .folder }
+    private var settling: Workspace?
     var projects: [Project] { snapshot?.projects ?? [] }
     var models: [Model] { snapshot?.models ?? [] }
     /// The list as it is drawn.
@@ -418,6 +421,7 @@ final class IslandModel {
         now.threads = now.list.ids.compactMap { info[$0] }
         (snapshot, unseen) = (now, now.list.sections == next.fresh.sections ? nil : next)
         if dimming == next.settings.darkness { dimming = nil }
+        if settling == next.settings.workspace { settling = nil }
         if tellingKeys == 0, next.settings.shortcuts != keptKeys { keptKeys = next.settings.shortcuts; shortcuts = Shortcuts(keptKeys) }
         if !leaving.isEmpty { leaving.formIntersection(next.threads.map(\.id)) }
         // Switched on or off, it comes and goes before the user's eyes.
@@ -1350,6 +1354,7 @@ final class IslandModel {
         var body: [String: Any] = ["text": task]
         if let model { body["providerId"] = model.providerId; body["model"] = model.id }
         if let effort { body["reasoningLevel"] = effort }
+        body["workspace"] = workspace.rawValue
         let files = draftFiles
         perform { [self] in
             defer { busy = false }
@@ -1944,6 +1949,16 @@ final class IslandModel {
             defer { tellingKeys -= 1 }
             do { try await client.post("settings", ["shortcuts": text]) } catch {
                 if keptKeys == text { keptKeys = settings?.shortcuts ?? ""; shortcuts = Shortcuts(keptKeys); onLayout?() }
+                throw error
+            }
+        }
+    }
+
+    func pick(workspace: Workspace) {
+        settling = workspace
+        perform { [self] in
+            do { try await client.post("settings", ["workspace": workspace.rawValue]) } catch {
+                if settling == workspace { settling = nil }
                 throw error
             }
         }

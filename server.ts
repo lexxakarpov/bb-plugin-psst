@@ -34,7 +34,7 @@ export default async function psst(bb: BbPluginApi) {
   let settings = await handle.get();
   let lastSeen: number | null = null;
   const revisions = new Revisions();
-  const state = new State(bb, () => revisions.bump());
+  const state = new State(bb, () => revisions.bump(), () => settings.allAlerts);
   const native = new NativeService(bb);
   const speech = new Speech(bb);
   const usage = new Usage(bb, () => revisions.bump());
