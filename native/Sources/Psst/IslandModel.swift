@@ -38,6 +38,13 @@ final class IslandModel {
         var written: String
         var isEmpty: Bool { written.count <= prefix.count }
     }
+    /// A message that was sent and is being changed. `reply` and `files` stood in the field before, and come back there.
+    struct Edit {
+        /// The number bb knows the message by.
+        let seq: Int, reply: String, files: [Attachment]
+        /// The new one is on its way to bb.
+        var sent = false
+    }
 
     // Data from bb
     private(set) var snapshot: Snapshot?
@@ -200,6 +207,8 @@ final class IslandModel {
     /// The thread `reply` is for, and what was written to others and not sent.
     @ObservationIgnored private var addressee: String?
     @ObservationIgnored private var unsent: [String: (reply: String, files: [Attachment])] = [:]
+    /// The messages that are being changed, by their thread.
+    private(set) var edits: [String: Edit] = [:]
     @ObservationIgnored private var routeTask: Task<Void, Never>?
     @ObservationIgnored private var dictation = Dictation(desk: .composer, prefix: "", written: "")
     /// When the last of the words on screen was said or typed.
@@ -345,6 +354,8 @@ final class IslandModel {
     var effortIsHeard: Bool { pickedEffort == nil && route?.effort != nil && effort == route?.effort }
     var words: String { desk == .chat ? reply : draft }
     var files: [Attachment] { desk == .chat ? replyFiles : draftFiles }
+    /// The field holds a message that was sent before.
+    var editing: Edit? { desk == .chat ? pinnedId.flatMap { edits[$0] } : nil }
     /// The agent of the open thread is at work.
     var working: Bool { desk == .chat && chat?.id == pinnedId && chat?.status == .running }
     var canSend: Bool { !busy && (!trimmed(desk).isEmpty || !files.isEmpty || arriving > 0) }
@@ -633,6 +644,7 @@ final class IslandModel {
         if chat?.id != next.id { keep(chat) }
         tiled[next.id] = nil
         if next != chat { chat = next }
+        missEdit(in: next)
     }
     /// What leaves the front stays in its own tile, or behind the others: so the way back is ready, too.
     private func keep(_ chat: Chat?) {
@@ -729,9 +741,10 @@ final class IslandModel {
         if desk == .chat { follow() }
     }
 
-    /// Esc: leave the name as it was, close the menu, then leave dictation, then the file, then the chat, then the island.
+    /// Esc: leave the name as it was, close the menu, then leave dictation, then the file, then the message that is being changed as it
+    /// was, then the chat, then the island.
     func escape() {
-        if renaming != nil { endRenaming() } else if menu != nil { closeMenu() } else if dictating { stopDictation() } else if layer == .chat, let reading { leaveFile(of: reading) } else if layer == .chat { openComposer() } else { collapse() }
+        if renaming != nil { endRenaming() } else if menu != nil { closeMenu() } else if dictating { stopDictation() } else if layer == .chat, let reading { leaveFile(of: reading) } else if layer == .chat, editing?.sent == false { leaveEdit() } else if layer == .chat { openComposer() } else { collapse() }
     }
 
     /// The empty part of the column was clicked.
@@ -812,7 +825,7 @@ final class IslandModel {
     }
     /// The keys that belong to the list while it is open. The caret stays in the text.
     func steer(_ key: Selector) -> Bool {
-        guard menu == .thread else { return false }
+        guard menu == .thread else { return key == #selector(NSResponder.moveUp(_:)) && takeBack() }
         let rows = taggable, at = rows.firstIndex { $0.id == tagRow } ?? 0
         switch key {
         case #selector(NSResponder.moveDown(_:)): if at + 1 < rows.count { tagRow = rows[at + 1].id }
@@ -865,6 +878,69 @@ final class IslandModel {
         if let left = unsent.removeValue(forKey: id) { (reply, replyFiles) = left }
     }
     private func clearReply() { reply = ""; replyFiles = []; routedReply = ""; replyRoute = nil; replyIsSpoken = false; screensTaken[.chat] = 0 }
+
+    // MARK: Changing a message
+
+    /// Takes a message of the user's back into the field. Sent again, it takes the place of the old one, and the agent
+    /// starts over from there.
+    func change(_ item: ChatItem, in id: String) {
+        guard !busy else { return }
+        // bb cannot take an agent back into the middle of its work, where some messages have reached it.
+        guard let seq = item.edit, chat(of: id)?.editable == true else { return say("This message can’t be edited") }
+        if id != pinnedId { focus(id) }
+        guard id == pinnedId, addressee == id, edits[id]?.sent != true else { return }
+        if dictating { endListening() }
+        if menu != nil { closeMenu() }
+        focusRequest += 1
+        guard edits[id]?.seq != seq else { return }
+        forgetDictation()
+        edits[id] = Edit(seq: seq, reply: edits[id]?.reply ?? reply, files: edits[id]?.files ?? replyFiles)
+        clearReply()
+        reply = item.text
+        replyFiles = item.parts.compactMap(Attachment.init(sent:))
+        // Words that ask for a picture of the screen got it when they were sent.
+        screensTaken[.chat] = item.parts.count { $0.kind == .image }
+        for file in replyFiles { show(file, of: id) }
+    }
+    /// A picture that was sent is usually on screen above. Otherwise it is read once more.
+    private func show(_ file: Attachment, of id: String) {
+        guard case .kept(let part) = file.content, part.kind == .image else { return }
+        func take(_ picture: NSImage) {
+            if addressee == id { if let at = replyFiles.firstIndex(where: { $0.id == file.id }) { replyFiles[at].preview = picture } } else if let at = unsent[id]?.files.firstIndex(where: { $0.id == file.id }) { unsent[id]?.files[at].preview = picture }
+        }
+        if let ready = media.ready(part, in: id) { take(ready) } else { Task { if let picture = try? await media.image(part, in: id) { take(picture) } } }
+    }
+    /// ↑ in the empty field: the last message once more, as in a terminal.
+    private func takeBack() -> Bool {
+        guard desk == .chat, let chat, chat.id == pinnedId, reply.isEmpty, replyFiles.isEmpty, arriving == 0, !dictating, !busy, editing == nil,
+              let last = chat.items.last(where: \.own) else { return false }
+        change(last, in: chat.id)
+        return true
+    }
+    /// The message stays as it was, and what stood in the field before is there again.
+    func leaveEdit() {
+        guard let id = pinnedId, let edit = edits[id], !edit.sent else { return }
+        if dictating { endListening() }
+        forgetDictation()
+        endEdit(in: id)
+        focusRequest += 1
+    }
+    /// `more`: what has come into the field meanwhile and was not sent.
+    private func endEdit(in id: String, more: [Attachment] = []) {
+        guard let edit = edits.removeValue(forKey: id) else { return }
+        let left = (reply: edit.reply, files: edit.files + more)
+        if addressee == id { clearReply(); (reply, replyFiles) = left } else { unsent[id] = left.reply.isEmpty && left.files.isEmpty ? nil : left }
+    }
+    /// The message is gone: it was changed in bb, or one before it. Its new words are not lost.
+    private func missEdit(in chat: Chat) {
+        guard let edit = edits[chat.id], !edit.sent, !chat.items.contains(where: { $0.edit == edit.seq }), chat.before.map({ $0.anchorSeq <= edit.seq }) ?? true else { return }
+        edits[chat.id] = nil
+        func both(_ now: (reply: String, files: [Attachment])) -> (reply: String, files: [Attachment]) {
+            ([edit.reply, now.reply].filter { !$0.isEmpty }.joined(separator: "\n\n"), edit.files + now.files)
+        }
+        if addressee == chat.id { (reply, replyFiles) = both((reply, replyFiles)) } else { unsent[chat.id] = both(unsent[chat.id] ?? ("", [])) }
+        say("That message is gone", for: 5)
+    }
 
     private func trimmed(_ desk: Desk) -> String { (desk == .chat ? reply : draft).trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -1071,8 +1147,8 @@ final class IslandModel {
         } else { replyFiles += files }
     }
     func remove(_ file: Attachment) {
-        draftFiles.removeAll { $0 == file }
-        replyFiles.removeAll { $0 == file }
+        draftFiles.removeAll { $0.id == file.id }
+        replyFiles.removeAll { $0.id == file.id }
     }
     private func upload(_ files: [Attachment], to project: String) async throws -> [Any] {
         var kept: [Any] = []
@@ -1186,7 +1262,7 @@ final class IslandModel {
         guard let ids = found?.value else {
             return fail(found?.reason ?? "bb did not answer", in: here)
         }
-        clearReply()
+        if let here, editing != nil { endEdit(in: here) } else { clearReply() }
         let others = ids.filter { $0 != here }
         if !ids.isEmpty, others.isEmpty {
             fail("This thread is already open.", in: here)
@@ -1308,19 +1384,27 @@ final class IslandModel {
 
     private func sendReply() {
         guard let id = pinnedId, let project = chat?.id == id ? chat?.projectId : pinned?.projectId else { busy = false; return }
-        let text = trimmed(.chat), files = replyFiles
+        let text = trimmed(.chat), files = replyFiles, edit = edits[id]
+        edits[id]?.sent = true
         perform(in: id) { [self] in
-            defer { busy = false }
+            defer { busy = false; edits[id]?.sent = false }
             // It is for the model that was chosen for it, and for no other.
             if let change = switches[id], await !change.value { return }
-            try await client.post("send", ["threadId": id, "text": text, "attachments": try await upload(files, to: project)])
+            var body: [String: Any] = ["threadId": id, "text": text, "attachments": try await upload(files, to: project)]
+            if let edit {
+                body["seq"] = edit.seq
+                // bb stops the agent first, and may wait a minute for that.
+                try await client.post("edit", body, patience: 150)
+            } else { try await client.post("send", body) }
             if settings?.sounds == true { Sounds.play(.sent) }
+            // The new message takes the place of the old one before anyone's eyes.
+            if edit != nil { await reloadChat(id) }
             // What was attached meanwhile is for the next one.
-            let later = (addressee == id ? replyFiles : unsent[id]?.files ?? []).filter { !files.contains($0) }
-            if addressee == id { clearReply(); replyFiles = later } else { unsent[id] = later.isEmpty ? nil : ("", later) }
+            let later = (addressee == id ? replyFiles : unsent[id]?.files ?? []).filter { file in !files.contains { $0.id == file.id } }
+            if edit != nil { endEdit(in: id, more: later) } else if addressee == id { clearReply(); replyFiles = later } else { unsent[id] = later.isEmpty ? nil : ("", later) }
             sent = Voice.now
             busy = false
-            if layer == .live { go(.collapsed) } else { await reloadChat(id) }
+            if layer == .live { go(.collapsed) } else if edit == nil { await reloadChat(id) }
         }
     }
 
@@ -1554,7 +1638,7 @@ final class IslandModel {
             newborns.append(ThreadInfo(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, updatedAt: Date.now.timeIntervalSince1970 * 1000, parentId: id, side: true))
             guard layer == .chat, tiles?.contains(id) == true else { return }
             foldedThreads.remove(id)
-            tiled[side] = Chat(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, runs: chat(of: id)?.runs, items: [], before: nil, thinking: false, background: [], interactions: [])
+            tiled[side] = Chat(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, runs: chat(of: id)?.runs, editable: chat(of: id)?.editable == true, items: [], before: nil, thinking: false, background: [], interactions: [])
             place(side, at: .beside(id, settings?.sideChat == "beside" ? .right : .bottom))
         }
     }
@@ -1661,6 +1745,7 @@ final class IslandModel {
 
     private func put(_ next: Chat) {
         if next.id == pinnedId { if next != chat { chat = next } } else if next != tiled[next.id] { tiled[next.id] = next }
+        missEdit(in: next)
     }
     /// The messages before those that are there. A chat asks for them long before anyone has read that far back.
     func dig(_ id: String) {

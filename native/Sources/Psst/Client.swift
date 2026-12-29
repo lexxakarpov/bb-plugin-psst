@@ -110,12 +110,20 @@ final class Client {
         var request = request("attach", query: [URLQueryItem(name: "projectId", value: project), URLQueryItem(name: "name", value: attachment.name)])
         request.httpMethod = "POST"
         request.setValue(attachment.mimeType, forHTTPHeaderField: "Content-Type")
-        let (data, response) = switch attachment.content {
-        case .data(let data): try await session.upload(for: request, from: data)
-        case .copy(let copy): try await session.upload(for: request, fromFile: copy.url)
+        let (data, response): (Data, URLResponse)
+        switch attachment.content {
+        case .data(let content): (data, response) = try await session.upload(for: request, from: content)
+        case .copy(let copy): (data, response) = try await session.upload(for: request, fromFile: copy.url)
+        case .kept(let part): return Self.reference(part)
         }
         try check(response, data)
         return try JSONSerialization.jsonObject(with: data)
+    }
+    private static func reference(_ part: ChatPart) -> [String: Any] {
+        var kept: [String: Any] = ["type": part.kind == .image ? "localImage" : "localFile", "path": part.path ?? ""]
+        if let name = part.name { kept["name"] = name }
+        if let size = part.size { kept["sizeBytes"] = size }
+        return kept
     }
 
     /// Has the voice service of bb read a recording.
@@ -141,9 +149,11 @@ final class Client {
             + (part.seq.map { [URLQueryItem(name: "seq", value: String($0))] } ?? [])
     }
 
+    /// `patience`: in seconds, for what bb may take longer to do.
     @discardableResult
-    func post(_ path: String, _ body: [String: Any]) async throws -> Data {
+    func post(_ path: String, _ body: [String: Any], patience: TimeInterval? = nil) async throws -> Data {
         var request = request(path)
+        if let patience { request.timeoutInterval = patience }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         let (answer, response) = try await session.upload(for: request, from: JSONSerialization.data(withJSONObject: body))

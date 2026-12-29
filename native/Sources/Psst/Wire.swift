@@ -117,6 +117,9 @@ struct ChatItem: Decodable, Identifiable, Equatable {
     let id: String, role: Role, text: String, parts: [ChatPart], steps: [Step], note: String, pending: Bool
     /// Nil: the user has written it.
     var from: Sender?
+    /// The number bb knows it by, if the user can still change it.
+    var edit: Int?
+    var own: Bool { role == .user && from == nil }
 }
 
 /// Another thread that has written into this one, or bb itself with news of one.
@@ -217,6 +220,8 @@ struct Chat: Decodable, Equatable {
     let id: String
     var title: String
     let projectId: String, projectName: String, status: ThreadStatus, runs: Runs?
+    /// Its agent can go back to an earlier message.
+    let editable: Bool
     var items: [ChatItem]
     /// Where the messages before these are. Nil: these are all.
     var before: PageBefore?

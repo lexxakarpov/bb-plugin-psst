@@ -38,6 +38,8 @@ class Block {
     var y: CGFloat = 0
     /// It is near the window, and drawn.
     var near = false
+    /// How strong it is when nothing stands back.
+    var tone: Float = 1
     /// Its lines find their place anew with every frame. The others are given their width when nothing moves.
     var flows: Bool { true }
     /// It is as tall as what is seen at once, and scrolls in itself.
@@ -68,6 +70,10 @@ class Block {
     /// What a click there does.
     func press(at place: CGPoint) -> (() -> Void)? { nil }
     func hint(at place: CGPoint) -> String? { nil }
+    /// It may be narrower than its place.
+    func covers(_ place: CGPoint) -> Bool { true }
+    /// A fine line round it: this one is meant.
+    func rim(_ on: Bool, _ time: Double) {}
     /// Scrolls sideways. Returns whether there is anything to scroll.
     func slide(by way: CGFloat, at place: CGPoint) -> Bool { false }
     /// What of it is near the window.
@@ -332,7 +338,7 @@ final class StackBlock: Block {
     private(set) var children: [Block]
     var look: Look
     private let ground = PlainLayer(), window = PlainLayer(), bar = PlainLayer()
-    private var shade: CAGradientLayer?
+    private var shade: CAGradientLayer?, edge: PlainLayer?
     /// There is more than is seen.
     private(set) var hidden = false
     private var frames: [CGRect] = []
@@ -384,8 +390,21 @@ final class StackBlock: Block {
             look(at: 0...look.edge + shown)
         } else { window.mask = nil }
         ground.frame = CGRect(x: look.right ? width - wide : 0, y: 0, width: wide, height: shown + 2 * look.edge)
+        edge?.frame = ground.bounds
         if look.bar { bar.frame = CGRect(x: 0, y: 0, width: 2.5, height: shown) }
         return shown + 2 * look.edge
+    }
+    override func covers(_ place: CGPoint) -> Bool { ground.frame.contains(place) }
+    override func rim(_ on: Bool, _ time: Double) {
+        guard on || edge != nil else { return }
+        let edge = edge ?? PlainLayer()
+        if self.edge == nil {
+            self.edge = edge
+            (edge.cornerRadius, edge.cornerCurve, edge.borderWidth, edge.borderColor, edge.opacity) = (look.corner, .continuous, 1, Paint.white(0.5), 0)
+            edge.frame = ground.bounds
+            ground.addSublayer(edge)
+        }
+        if edge.opacity != (on ? 1 : 0) { edge.fade(to: on ? 1 : 0, time) }
     }
     override var used: CGFloat { ground.bounds.width }
     private var origin: CGPoint { CGPoint(x: ground.frame.minX + window.frame.minX, y: window.frame.minY) }
@@ -817,6 +836,7 @@ final class SentBlock: Block {
         guard let part = stamps.first(where: { $0.ready && $0.frame.contains(place) })?.part else { return nil }
         return { [weak shelf] in if let shelf { if part.kind == .file { shelf.model.open(part, in: shelf.thread) } else { shelf.model.media.openOriginal(part, in: shelf.thread) } } }
     }
+    override func covers(_ place: CGPoint) -> Bool { stamps.contains { $0.frame.contains(place) } }
     override func hint(at place: CGPoint) -> String? { stamps.first { $0.ready && $0.frame.contains(place) }.map { $0.part.kind == .file ? "Open \($0.part.name ?? "")" : "Open in Preview" } }
 }
 

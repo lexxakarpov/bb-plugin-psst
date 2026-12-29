@@ -55,6 +55,13 @@ window goes back. One you have made wide yourself stays wide. “Widen for two c
 **Long messages.** When what you write takes more than three lines, the arrow at the top right of the field folds it down to
 its last line and leaves the room to the chat. Scroll in it to read the other lines, and click it to unfold it.
 
+**Editing a message.** Hold the button down on a message of yours, or press **↑** in the empty field for the last one, or
+right-click it and choose “Edit Message”. It goes back into the field with its files, and what came after it grows dim. Change
+it and press Enter: the new message takes the place of the old one, everything after it is gone, and the agent starts over
+from there, also if it is still working. Its background tasks are stopped. Files it has changed stay changed. Esc or “Cancel”
+leaves everything as it was, and what you had begun to write is back in the field. As in bb, a message you sent while the
+agent was working cannot be edited, and only Claude Code, Codex and Pi can go back.
+
 **Messages from other threads.** When another thread writes into this one, its message stands on the left on a card with the
 name of that thread; a click on the name opens it. When a thread that an agent has started is done, has failed, was stopped or
 needs an answer, a card says so and shows its report. A long one is cut short until you click “Show more”.
@@ -157,6 +164,7 @@ with a message: “switch to Sonnet and fix the header, send it”. The provider
 | ⌥⌥, holding the second press, with ↓ or ↑ | the same from any other app |
 | Enter | create a thread, or answer in a chat |
 | @ | tag a thread or a project |
+| ↑ | in the empty field of a chat: edit your last message |
 | ⌘Enter | create a thread and open it in bb |
 | ⌘D | start or stop dictating |
 | ⌘N | new thread |

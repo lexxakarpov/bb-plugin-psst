@@ -5,13 +5,14 @@ import UniformTypeIdentifiers
 /// What goes with a message: a picture, or any other file. Making one takes a good part of a second, so it is done aside,
 /// and the window goes on moving.
 struct Attachment: Identifiable, Equatable, @unchecked Sendable {
-    enum Content { case data(Data), copy(FileCopy) }
+    /// `kept`: bb has it already, from the message that is being changed.
+    enum Content { case data(Data), copy(FileCopy), kept(ChatPart) }
     let id: UUID, name: String, mimeType: String, content: Content
     /// What a picture looks like. Nil: it is another file.
-    let preview: NSImage?
+    var preview: NSImage?
     /// How large a file is, in bytes.
     let size: Int?
-    static func == (a: Attachment, b: Attachment) -> Bool { a.id == b.id }
+    static func == (a: Attachment, b: Attachment) -> Bool { a.id == b.id && a.preview === b.preview }
 
     /// More bb does not take.
     private static let most = 35 << 20
@@ -50,6 +51,11 @@ struct Attachment: Identifiable, Equatable, @unchecked Sendable {
         if let whole = Attachment(whole: data, name: name) { self = whole; return }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil), let made = Attachment(image: image, name: name) else { return nil }
         self = made
+    }
+    /// What was sent with a message.
+    init?(sent part: ChatPart) {
+        guard part.kind == .image || part.kind == .file, part.path != nil else { return nil }
+        self.init(name: part.name ?? "Picture", mimeType: "", content: .kept(part), preview: nil, size: part.size)
     }
     private init(name: String, mimeType: String, content: Content, preview: NSImage?, size: Int?) {
         (id, self.name, self.mimeType, self.content, self.preview, self.size) = (UUID(), name, mimeType, content, preview, size)

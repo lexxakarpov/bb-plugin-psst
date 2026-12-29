@@ -77,6 +77,8 @@ export interface Chat {
   status: ThreadStatus;
   /** What the next turn runs on. */
   runs: Inside | null;
+  /** Its agent can go back to an earlier message. */
+  editable: boolean;
   items: ChatItem[];
   /** Where the messages before these are. Null: these are all. */
   before: PageBefore | null;
@@ -398,6 +400,7 @@ export class State {
       projectName: this.projects.find((project) => project.id === thread.projectId)?.name ?? "",
       status,
       runs: options && { providerId: thread.providerId, model: options.model, effort: options.reasoningLevel ?? null },
+      editable: thread.canEditMessages,
       items,
       before: "timelinePage" in timeline ? timeline.timelinePage.olderCursor : null,
       thinking: "activeThinking" in timeline && timeline.activeThinking != null,

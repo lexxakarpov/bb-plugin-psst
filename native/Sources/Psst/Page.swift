@@ -70,6 +70,7 @@ final class PageView: NSView, Shelf {
         let sources = (next?.items ?? []).suffix(chat == nil ? 10 : 30).flatMap(Self.sources).filter { !Markdown.knows($0) }
         // The first messages of a chat are read at once: there is nothing to show meanwhile.
         guard chat != nil, !sources.isEmpty else { return put(next, pull) }
+        coming = next
         reading = Task { [version] in
             await Markdown.prepare(sources)
             guard !Task.isCancelled, version == self.version else { return }
@@ -81,9 +82,12 @@ final class PageView: NSView, Shelf {
     private func put(_ next: Chat?, _ pull: Pull?) {
         let first = chat == nil || isFile && chat?.id != next?.id, old = items, was = !blocks.isEmpty
         if first, isFile, let chat { places[chat.id] = above }
-        chat = next
+        (chat, coming) = (next, nil)
         items = next?.items ?? []
-        if first { following = !isFile }
+        if first { following = !isFile } else if let edited, place(of: edited, in: old) != nil, place(of: edited, in: items) == nil {
+            // It has been sent anew, and the answer to it is what matters now.
+            (following, attending) = (true, false)
+        }
         change(first ? nil : pull) {
             if old.isEmpty || first { (entries, start) = ([], items.count) } else if let known = entries.first?.item?.id, let at = items.firstIndex(where: { $0.id == known }) { start = at } else { start = items.count - min(items.count, entries.count) }
             rebuild()
@@ -91,8 +95,104 @@ final class PageView: NSView, Shelf {
         } then: { arrive() }
         // It takes the place of the bars that stood there while it was read.
         if first, next != nil, was { doc.layer?.opacity = 0; doc.layer?.fade(to: 1, 0.14) }
+        if wanted != edited { turn(to: wanted) } else if first { attendAgain() }
         ask()
         lookBack()
+    }
+
+    // MARK: A message that is being changed
+
+    /// The number bb knows it by, and what it will be once the messages have come that are being read.
+    private var edited: Int?, wanted: Int?, coming: Chat?
+    /// It is kept in sight until the user scrolls. `home`: that was the end before, and will be again.
+    private var attending = false, home = false
+    private var seeking: Task<Void, Never>?
+    /// The button is down on this one.
+    private var lit: String?
+    private func place(of seq: Int, in items: [ChatItem]) -> Int? { items.lastIndex { $0.edit == seq } }
+
+    /// The user changes this message. What came after it will be gone, and stands back. Nil: none.
+    func edit(_ seq: Int?) {
+        wanted = seq
+        // Sent by now, it goes together with what came after it.
+        if seq == nil, let edited, let coming, place(of: edited, in: coming.items) == nil { return }
+        turn(to: seq)
+    }
+    private func turn(to seq: Int?) {
+        guard seq != edited else { return }
+        if edited == nil { home = following }
+        edited = seq
+        seeking?.cancel()
+        tone(0.24)
+        if seq != nil {
+            (following, attending, revealing) = (false, true, nil)
+            attend()
+        } else if attending {
+            attending = false
+            following = home
+            change(geometry.still && window != nil ? .small : nil) {}
+        }
+    }
+    /// The chat is shown from its end, but that is not what the user was at.
+    private func attendAgain() {
+        guard edited != nil else { return }
+        (home, following, attending) = (true, false, true)
+        attend()
+    }
+    /// Goes to it, also if it has no blocks yet because it is far above.
+    private func attend() {
+        guard let edited, let at = place(of: edited, in: items) else { return }
+        guard at < start else { return change(geometry.still && window != nil ? .small : nil) {} }
+        seeking = Task {
+            while let at = place(of: edited, in: items), at < start {
+                await Markdown.prepare(items[max(at, start - 20)..<start].flatMap(Self.sources))
+                while held != nil { try? await Task.sleep(for: .milliseconds(30)) }
+                guard !Task.isCancelled, attending else { return }
+                let before = start
+                add(screen * 2)
+                guard start < before else { return }
+                // So that no frame is late.
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+            if !Task.isCancelled, attending { attend() }
+        }
+    }
+    /// Scrolls just enough to have it in sight, or at least its beginning.
+    private func stay() {
+        guard let edited, let entry = entries.last(where: { $0.item?.edit == edited }), let first = entry.blocks.first, let last = entry.blocks.last else { return }
+        let hidden = origin + low - (last.y + lift), room = top(of: first) - Self.edge
+        if room < 0 { go(to: origin - room) } else if hidden > 0 { go(to: origin - min(hidden, room)) }
+    }
+    /// How strong everything is. `time`: 0 for what nobody has seen yet.
+    private func tone(_ time: Double) {
+        let at = edited.flatMap { place(of: $0, in: items) }
+        func paint(_ block: Block, back: Bool) {
+            let next = block.tone * (back ? 0.3 : 1)
+            if block.root.opacity != next { block.root.fade(to: next, time) }
+        }
+        for (row, entry) in entries.enumerated() {
+            for block in entry.blocks { paint(block, back: at.map { start + row > $0 } ?? false); block.rim(start + row == at || lit != nil && entry.item?.id == lit, time) }
+        }
+        for block in foot.blocks { paint(block, back: at != nil) }
+    }
+
+    /// The message of the user's that a block belongs to.
+    func own(_ block: Block) -> ChatItem? { entries.last { $0.item?.own == true && $0.blocks.contains { $0 === block } }?.item }
+    func changes(_ item: ChatItem) -> Bool { item.edit != nil && item.edit != edited && chat?.editable == true }
+    /// The button is down on it, and soon it is meant.
+    func light(_ item: ChatItem, _ on: Bool) {
+        lit = nil
+        guard changes(item) else { return }
+        if on { lit = item.id }
+        for block in entries.last(where: { $0.item?.id == item.id })?.blocks ?? [] { block.rim(on, on ? Look.hold : 0.16) }
+    }
+    func takeBack(_ item: ChatItem) {
+        lit = nil
+        model.change(item, in: thread)
+        if model.edits[thread]?.seq != item.edit { light(item, false) }
+    }
+    func hint(for item: ChatItem) -> String? {
+        changes(item) ? "Hold to edit" + (items.last(where: \.own)?.id == item.id ? " (↑)" : "") : nil
     }
 
     // MARK: A file
@@ -162,7 +262,7 @@ final class PageView: NSView, Shelf {
         foot = make(specs, nil, from: foot)
         collect()
     }
-    private func collect() { blocks = entries.flatMap(\.blocks) + foot.blocks }
+    private func collect() { blocks = entries.flatMap(\.blocks) + foot.blocks; tone(0) }
     /// The items something has been unfolded in.
     private var changed: Set<String> = []
 
@@ -176,7 +276,7 @@ final class PageView: NSView, Shelf {
                 if block.width > 0 { block.fit(block.width, anew: true) }
             } else {
                 block = Reader.make(spec.what, spec.key, on: self)
-                if spec.faint { block.root.opacity = 0.75 }
+                if spec.faint { block.tone = 0.75 }
             }
             (block.gap, block.inset) = (spec.gap, spec.inset)
             entry.made[spec.key] = (spec.what, block)
@@ -306,6 +406,7 @@ final class PageView: NSView, Shelf {
             settle()
             keep(heir(of: anchor, shown, before))
             then()
+            if attending { stay() }
             let left = Set(blocks.map(ObjectIdentifier.init))
             for block in shown where !left.contains(ObjectIdentifier(block)) { leave(block, at: before[ObjectIdentifier(block)] ?? 0, pull != nil) }
             see()
@@ -366,7 +467,7 @@ final class PageView: NSView, Shelf {
     @objc private func scrolled() {
         guard !holding else { return }
         following = !isFile && origin <= 20
-        revealing = nil
+        (revealing, attending) = (nil, false)
         now { see() }
         lookBack()
     }
@@ -393,6 +494,7 @@ final class PageView: NSView, Shelf {
         now {
             settle()
             keep(held)
+            if attending { stay() }
             see()
         }
         lookBack()
@@ -515,6 +617,7 @@ final class PageView: NSView, Shelf {
         rest()
         following = !isFile
         now { if following { go(to: 0) }; see() }
+        attendAgain()
     }
 
     // MARK: Steps
@@ -531,7 +634,7 @@ final class PageView: NSView, Shelf {
         if !opens { reader.open.remove(key); (reader.details[key], reader.failures[key]) = (nil, nil) }
         revealing = opens ? key : nil
         // The line stays under the pointer, and what it opens goes down from it.
-        following = false
+        (following, attending) = (false, false)
         renew(key)
         if !opens { following = origin <= 20 }
         ask()
@@ -645,11 +748,12 @@ final class PageDocument: NSView {
             found?.block.point(at: found?.place)
         }
         guard point != nil else { return toolTip = nil }
-        let hint = found.flatMap { $0.block.hint(at: $0.place) }
+        let hint = found.flatMap { found in found.block.hint(at: found.place) ?? own(found).flatMap { page?.hint(for: $0) } }
         if toolTip != hint { toolTip = hint }
         guard let found else { return NSCursor.arrow.set() }
         if link(found.block, found.place) != nil || found.block.press(at: found.place) != nil { NSCursor.pointingHand.set() } else if words(found.block, found.place) != nil { NSCursor.iBeam.set() } else { NSCursor.arrow.set() }
     }
+    private func own(_ found: (block: Block, place: CGPoint)) -> ChatItem? { found.block.covers(found.place) ? page?.own(found.block) : nil }
     private func words(_ block: Block, _ place: CGPoint) -> Block.Leaf? {
         block.leaves.first { CGRect(x: $0.at.x - 4, y: $0.at.y, width: $0.words.widest + 8, height: $0.words.height).contains(place) }
     }
@@ -660,11 +764,33 @@ final class PageDocument: NSView {
     private var click: (() -> Void)?
     private var began = CGPoint.zero
 
+    /// Held down on a message of the user's, the button takes it back into the field. Then letting go is no click any more.
+    private var holding: (item: ChatItem, task: Task<Void, Never>)?
+    private func hold(_ item: ChatItem) {
+        page?.light(item, true)
+        holding = (item, Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(Look.hold)) } catch { return }
+            guard let self, window != nil else { return }
+            (holding, click) = (nil, nil)
+            select(nil, nil)
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            page?.takeBack(item)
+        })
+    }
+    private func letGo() {
+        guard let (item, task) = holding else { return }
+        task.cancel()
+        holding = nil
+        page?.light(item, false)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        letGo()
         let point = point(event), found = page?.block(at: point)
         (began, click) = (point, nil)
         if event.clickCount == 1, let found {
             if let link = link(found.block, found.place) { click = { [weak self] in self?.page?.follow(link) } } else { click = found.block.press(at: found.place) }
+            if event.modifierFlags.isDisjoint(with: [.shift, .control, .option, .command]), let item = own(found) { hold(item) }
         }
         guard let spot = page?.spot(at: point), let found, found.block === spot.block, click == nil || link(found.block, found.place) != nil else { return select(nil, nil) }
         let whole = spot.block.leaves[spot.leaf].words
@@ -679,12 +805,13 @@ final class PageDocument: NSView {
     }
     override func mouseDragged(with event: NSEvent) {
         let point = point(event)
-        if hypot(point.x - began.x, point.y - began.y) > 3 { click = nil }
+        if hypot(point.x - began.x, point.y - began.y) > 3 { click = nil; letGo() }
         guard click == nil, let ends, let spot = page?.spot(at: point) else { return }
         select(ends.0, spot)
         autoscroll(with: event)
     }
     override func mouseUp(with event: NSEvent) {
+        letGo()
         let click = click
         self.click = nil
         if let ends, ends.0.block === ends.1.block, ends.0.leaf == ends.1.leaf, ends.0.at == ends.1.at { self.ends = nil }
@@ -735,8 +862,16 @@ final class PageDocument: NSView {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(link.absoluteString, forType: .string)
     }
+    private var asked: ChatItem?
+    @objc private func editAsked() {
+        guard let asked else { return }
+        select(nil, nil)
+        page?.takeBack(asked)
+    }
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = point(event), menu = NSMenu()
+        asked = page?.block(at: point).flatMap(own).flatMap { page?.changes($0) == true ? $0 : nil }
+        if asked != nil { menu.addItem(withTitle: "Edit Message", action: #selector(editAsked), keyEquivalent: "") }
         if let found = page?.block(at: point), let link = link(found.block, found.place), link.scheme != Markdown.threadScheme {
             menu.addItem(withTitle: "Copy Link", action: #selector(copyLink), keyEquivalent: "").representedObject = link
         }
@@ -761,6 +896,9 @@ final class PageDocument: NSView {
             guard !words.isEmpty else { return nil }
             let element = Spoken(role: block is LineBlock ? .button : .staticText, words, place, in: self)
             element.press = block.press(at: CGPoint(x: 4, y: 4))
+            if let item = page.own(block), page.changes(item) {
+                element.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "Edit Message") { [weak page] in page?.takeBack(item); return page != nil }])
+            }
             return element
         }
     }

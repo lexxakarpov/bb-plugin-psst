@@ -2,7 +2,8 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
 import { attach, attachment, type Attachment } from "./attachments.ts";
-import { pageBefore, readStep } from "./chat.ts";
+import { MAX_MESSAGE, pageBefore, readStep } from "./chat.ts";
+import { editMessage } from "./edit.ts";
 import { explain, stopAgent } from "./errors.ts";
 import { fileQuery, readFile } from "./files.ts";
 import { respondToInteraction } from "./interactions.ts";
@@ -17,7 +18,7 @@ import type { Speech } from "./voice.ts";
 const id = z.string().trim().min(1).max(256);
 const target = z.strictObject({ threadId: id });
 /** A message: words, files already uploaded through /attach, or both. */
-const message = { text: z.string().trim().max(64_000), attachments: z.array(attachment).max(100).default([]) };
+const message = { text: z.string().trim().max(MAX_MESSAGE), attachments: z.array(attachment).max(100).default([]) };
 interface Message {
   text: string;
   attachments: Attachment[];
@@ -231,6 +232,10 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   post("send", z.strictObject({ threadId: id, ...message }).refine(notEmpty), async ({ threadId, ...body }) => {
     await threads().send({ threadId, mode: "auto", input: input(state, body) });
     await state.nameSide(threadId, body.text).catch(() => {});
+  });
+  post("edit", z.strictObject({ threadId: id, seq: z.number().int().nonnegative(), ...message }).refine(notEmpty), async (edit) => {
+    await editMessage(bb, edit, state.tags(edit.text));
+    state.schedule(0);
   });
   post("side", target, async ({ threadId }) => await state.openSide(threadId));
   // Closed in the window. It goes only if it was never used.

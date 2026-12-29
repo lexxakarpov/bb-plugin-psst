@@ -77,6 +77,7 @@ final class BoardView: FlatView {
             tile.stand(front: !several || id == front, waits: thread != id, taken: model.carriedId == thread, shown)
             tile.tasks.show(model.chat(of: id)?.background)
             tile.page.show(model.chat(of: id), pull)
+            tile.page.edit(model.edits[id]?.seq)
         }
         bar.name(several ? model.pinnedId.flatMap(model.name(of:)) : nil)
     }
@@ -483,12 +484,14 @@ private struct ReplyField: View {
     private var fold: Fold { state.fold }
     static func placeholder(_ model: IslandModel, _ name: String?) -> String {
         if model.dictating { return "Speak, then say “send it”" }
+        if model.editing != nil { return "Edit the message…" }
         return name.map { "Reply to “\($0)”" } ?? "Reply…"
     }
     var body: some View {
         let long = fold.isLong(model.reply, size: 14, titleOf: model.name(of:))
         VStack(alignment: .leading, spacing: 0) {
             Notice().padding(.horizontal, 20).padding(.bottom, 8)
+            if model.editing != nil { EditLine().padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 9).transition(.opacity) }
             AttachmentStrip(attachments: model.replyFiles).padding(.horizontal, 18)
             PromptField(text: model.reply, placeholder: Self.placeholder(model, state.name), highlights: [],
                         focusRequest: model.desk == .chat ? model.focusRequest : 0, fontSize: 14, maxHeight: fold.folded ? 0 : 200,
@@ -505,9 +508,32 @@ private struct ReplyField: View {
         }
         .animation(Motion.small, value: model.replyFiles)
         .animation(Motion.small, value: model.reply)
+        .animation(Motion.small, value: model.editing?.seq)
         .onChange(of: long) { if !long { fold.folded = false } }
         .onChange(of: model.pinnedId) { fold.folded = false }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { told($0) }
+    }
+}
+/// Stands above a message that is being changed, and says what will come of it.
+private struct EditLine: View {
+    @Environment(IslandModel.self) private var model
+    @State private var hovering = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(words).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: model.leaveEdit) {
+                Text("Cancel").foregroundStyle(hovering ? Ink.text : Ink.faint)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(hovering ? Ink.hover : .clear, in: Capsule()).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }.fixedSize().padding(.horizontal, -6).padding(.vertical, -2)
+            .opacity(model.editing?.sent == false ? 1 : 0).help("Leave the message as it was (Esc)")
+        }
+        .font(.system(size: 12.5))
+    }
+    private var words: String {
+        let tasks = model.chat?.background.count ?? 0
+        return "The agent will start over from here." + (tasks == 0 ? "" : tasks == 1 ? " Its background task will stop." : " Its \(tasks) background tasks will stop.") + " Changed files stay"
     }
 }
 private struct ReplyTail: View {

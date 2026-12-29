@@ -18,9 +18,13 @@ export interface ChatItem {
   pending: boolean;
   /** A message the user has not written. */
   from?: Sender;
+  /** One the user can still change: the number bb knows it by. */
+  edit?: number;
 }
 
 const MAX_TEXT = 24_000;
+/** How long a message from the island can be. */
+export const MAX_MESSAGE = 64_000;
 const blank = { text: "", parts: [], steps: [], note: "", pending: false };
 
 /** Finished thoughts and ordinary work go into groups; questions, permissions and system notes stand alone. */
@@ -52,11 +56,20 @@ function open(rows: (Work | System)[], running: boolean): ChatItem[] {
   return runs.flatMap(({ kind, rows }, i) => (kind === null ? rows.map(alone) : [group(rows, running && i === runs.length - 1)]));
 }
 
-function message(row: Extract<Row, { kind: "conversation" }>): ChatItem[] {
+type Said = Extract<Row, { kind: "conversation" }>;
+/** The same ones bb lets the user edit in its own window. */
+function editable(row: Said, text: string) {
+  if (row.role !== "user" || row.initiator !== "user" || row.attachments?.imageUrls.length || text.length > MAX_MESSAGE) return false;
+  const { kind, status, isGrouped } = row.turnRequest;
+  return kind === "message" && status === "accepted" && !isGrouped;
+}
+
+function message(row: Said): ChatItem[] {
   const letter = letterOf(row);
   if (letter === null) return [];
   if (letter && "step" in letter) return [{ ...blank, id: row.id, role: "work", steps: [letter.step] }];
-  const text = (letter?.text ?? row.text).trim().slice(0, MAX_TEXT);
+  const whole = (letter?.text ?? row.text).trim();
+  const text = whole.slice(0, MAX_TEXT);
   const sent = row.attachments;
   const parts: ChatPart[] = [
     ...(sent?.localImagePaths ?? []).map((path) => ({ kind: "image", source: "attachment", path, alt: "" }) as const),
@@ -69,7 +82,9 @@ function message(row: Extract<Row, { kind: "conversation" }>): ChatItem[] {
   // Only an agent's pictures and pages are taken out of the text around them.
   if (text) parts.push(...(row.role === "user" ? [{ kind: "text", text } as const] : splitMessage(text)));
   if (letter) return [{ ...blank, id: row.id, role: "user", text, parts, from: letter.from }];
-  return parts.length ? [{ ...blank, id: row.id, role: row.role, text, parts }] : [];
+  if (!parts.length) return [];
+  // All of its text goes back into the field.
+  return [{ ...blank, id: row.id, role: row.role, parts, ...(editable(row, whole) ? { text: whole, edit: row.sourceSeqStart } : { text }) }];
 }
 
 /** `end`: whether the last steps are still going on, may be followed by more, or are over for good. */
