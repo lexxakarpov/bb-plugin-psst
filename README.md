@@ -74,9 +74,11 @@ goes round its dot, in the list, above the chat and beside the folded notch. The
 whether the thread is unread or its agent works. A line above the field says what is running and for how long; “Stop”
 ends only that, not the agent. With several tasks the line keeps the oldest one, and “2 more” unfolds the others below it.
 
-**Tagging a thread.** Type **@** in a message or a new task, and the threads come up. Go on typing a part of the name or of the
-project, choose with ↓ and ↑, and take one with Enter, Tab or a click. The tag is one green piece in the text, and the agent
-gets a link to that thread, as from bb's own field. Esc leaves the “@” as it is.
+**Tagging threads and projects.** Type **@** in a message or a new task, and the projects and threads come up. Go on typing a
+part of the name, or the project of a thread, choose with ↓ and ↑, and take one with Enter, Tab or a click. The tag is one
+piece in the text, green for a thread and blue for a project, and the agent gets a link to it, as from bb's own field. Esc
+leaves the “@” as it is. A new thread goes into the first project you have tagged, unless you choose another one below the
+text.
 
 **Archiving.** The box beside the name of an open thread archives it at once, and with it the threads below it, as in bb. For
 ten seconds “Undo” beside the logo brings it back to its place. The window goes back to the list, or to the other chats. When the open thread is archived elsewhere, for example because you asked its agent
@@ -151,7 +153,7 @@ with a message: “switch to Sonnet and fix the header, send it”. The provider
 | ⌥↓, ⌥↑ | next or previous active thread, in Psst and in bb |
 | ⌥⌥, holding the second press, with ↓ or ↑ | the same from any other app |
 | Enter | create a thread, or answer in a chat |
-| @ | tag a thread |
+| @ | tag a thread or a project |
 | ⌘Enter | create a thread and open it in bb |
 | ⌘D | start or stop dictating |
 | ⌘N | new thread |

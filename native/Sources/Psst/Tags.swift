@@ -5,27 +5,40 @@ struct TagSearch {
     let at: Int, query: String
     /// Where the “@” is in the window.
     let place: @MainActor () -> CGRect?
-    /// Puts the tag of a thread there instead.
-    let take: @MainActor (ThreadInfo) -> Void
+    /// Puts a tag there instead.
+    let take: @MainActor (Tagged) -> Void
+}
+/// What an “@” may mean.
+enum Tagged: Identifiable, Equatable {
+    case thread(ThreadInfo), project(Project)
+    var id: String { switch self { case .thread(let thread): thread.id; case .project(let project): project.id } }
+    var name: String { switch self { case .thread(let thread): thread.title; case .project(let project): project.name } }
+    var source: String { switch self { case .thread: "@thread:" + id; case .project: "@project:" + id } }
 }
 
-/// Threads named in a message. bb writes `@thread:thr_…`, and so does the text the island keeps. In a field the tag is one
-/// piece that bears the title of the thread.
+/// Threads and projects named in a message. bb writes `@thread:thr_…` and `@project:proj_…`, and so does the text the
+/// island keeps. In a field the tag is one piece that bears the name.
 @MainActor
 enum Tags {
-    private static let pattern = try! NSRegularExpression(pattern: #"(?<![\w/@:])@thread:(thr_\w+)(?:#msg=\d+)?"#)
-    static func source(_ id: String) -> String { "@thread:" + id }
+    private static let pattern = try! NSRegularExpression(pattern: #"(?<![\w/@:])@(thread:(?=thr_)|project:(?=proj_))(\w+)(?:#msg=\d+)?"#)
+    private static func matches(in text: String) -> [NSTextCheckingResult] {
+        guard text.contains("@thread:") || text.contains("@project:") else { return [] }
+        return pattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length))
+    }
+    /// The projects named in a text, the first one first.
+    static func projects(in text: String) -> [String] {
+        matches(in: text).compactMap { (text as NSString).substring(with: $0.range(at: 1)) == "project:" ? (text as NSString).substring(with: $0.range(at: 2)) : nil }
+    }
 
     static func look(_ size: CGFloat) -> [NSAttributedString.Key: Any] {
         [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.white.withAlphaComponent(0.94)]
     }
 
-    /// A thread without a title, because it is gone, stays as it is written.
+    /// What has no name, because it is gone, stays as it is written.
     private static func replaced(_ text: String, in result: NSMutableAttributedString, titleOf: (String) -> String?, by piece: (_ source: String, _ title: String) -> NSAttributedString) {
-        guard text.contains("@thread:") else { return }
         let whole = text as NSString
-        for match in pattern.matches(in: text, range: NSRange(location: 0, length: whole.length)).reversed() {
-            guard let title = titleOf(whole.substring(with: match.range(at: 1))) else { continue }
+        for match in matches(in: text).reversed() {
+            guard let title = titleOf(whole.substring(with: match.range(at: 2))) else { continue }
             result.replaceCharacters(in: match.range, with: piece(whole.substring(with: match.range), title))
         }
     }
@@ -57,7 +70,7 @@ enum Tags {
         @MainActor init(_ source: String, _ title: String, _ font: NSFont) {
             self.source = source
             super.init(data: nil, ofType: nil)
-            attachmentCell = Cell(title, font)
+            attachmentCell = Cell(title, font, NSColor(source.hasPrefix("@project:") ? Ink.project : Ink.thread))
         }
         required init?(coder: NSCoder) { nil }
     }
@@ -68,7 +81,7 @@ enum Tags {
         private let name: NSAttributedString
         /// Above and below the line. The words around it are set in whole points, too.
         private let rise: CGFloat, drop: CGFloat
-        init(_ title: String, _ font: NSFont) {
+        init(_ title: String, _ font: NSFont, _ color: NSColor) {
             func drawn(_ name: String) -> NSAttributedString { NSAttributedString(string: "@" + name, attributes: [.font: font, .foregroundColor: color]) }
             var whole = drawn(title), start = title[...]
             while whole.size().width > Self.widest {

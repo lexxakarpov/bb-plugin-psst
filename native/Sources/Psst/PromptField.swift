@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A growing text view: Return sends, Shift-Return breaks the line, recognised words are tinted, and an “@” tags a thread.
+/// A growing text view: Return sends, Shift-Return breaks the line, recognised words are tinted, and an “@” tags a thread or a project.
 struct PromptField: NSViewRepresentable {
     struct Highlight: Equatable { let words: String; let color: NSColor }
 
@@ -16,7 +16,7 @@ struct PromptField: NSViewRepresentable {
     let onEscape: () -> Void
     /// Returns false when the pasteboard holds no picture, so that the text is pasted.
     let onPaste: () -> Bool
-    /// What a tagged thread is called.
+    /// What a tagged thread or project is called.
     let titleOf: (String) -> String?
     /// An “@” was typed, or more after it. Nil: the caret is no longer there.
     let onSearch: (TagSearch?) -> Void
@@ -218,8 +218,8 @@ final class PromptTextView: NSTextView {
         scrollRangeToVisible(selectedRange())
     }
 
-    /// The “@” before the caret and all that was typed after it. Names have spaces in them, so it goes on until no
-    /// thread is called like that. An “@” inside a word belongs to an address.
+    /// The “@” before the caret and all that was typed after it. Names have spaces in them, so it goes on until nothing
+    /// is called like that. An “@” inside a word belongs to an address.
     private var asked: NSRange? {
         let caret = selectedRange(), text = string as NSString
         guard caret.length == 0, !hasMarkedText() else { return nil }
@@ -235,10 +235,10 @@ final class PromptTextView: NSTextView {
         let query = (string as NSString).substring(with: asked).dropFirst().trimmingCharacters(in: .whitespaces)
         return TagSearch(at: asked.location, query: query, place: { [weak self] in self?.place(of: asked.location) }, take: { [weak self] in self?.tag($0) })
     }
-    private func tag(_ thread: ThreadInfo) {
+    private func tag(_ meant: Tagged) {
         guard let asked else { return }
         let text = string as NSString, end = NSMaxRange(asked)
-        let piece = NSMutableAttributedString(attributedString: Tags.drawn(Tags.source(thread.id), look) { _ in thread.title })
+        let piece = NSMutableAttributedString(attributedString: Tags.drawn(meant.source, look) { _ in meant.name })
         if end == text.length || Unicode.Scalar(text.character(at: end)).map(CharacterSet.alphanumerics.contains) == true { piece.append(NSAttributedString(string: " ", attributes: look)) }
         put(piece, at: asked)
     }

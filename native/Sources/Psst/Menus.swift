@@ -25,7 +25,7 @@ struct Spot: NSViewRepresentable {
     }
     func updateNSView(_ mark: Mark, context: Context) {}
 }
-/// A field where an “@” opens the list of threads. The list hangs from the “@” and follows it when the field grows.
+/// A field where an “@” opens the list of threads and projects. The list hangs from the “@” and follows it when the field grows.
 private struct TagField: ViewModifier {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
@@ -167,16 +167,23 @@ private struct OptionRows<Option, Label: View>: View {
     }
 }
 
-/// The threads an “@” may mean. Their names are typed in the message itself, so there is no field.
+/// What an “@” may mean. The names are typed in the message itself, so there is no field.
 private struct TagMenu: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
         OptionRows(options: model.taggable, key: \.id, chosen: nil,
                    // Enter always takes one, also when the pointer has left the list.
-                   cursor: Binding { model.tagRow } set: { if let id = $0 { model.tagRow = id } }, pick: model.tag) { thread in
-            StatusDot(status: thread.status, background: thread.background).frame(width: 15)
-            Text(thread.title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1).layoutPriority(1)
-            if thread.projectName != "Personal" { Text(thread.projectName).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1) }
+                   cursor: Binding { model.tagRow } set: { if let id = $0 { model.tagRow = id } }, pick: model.tag) { item in
+            switch item {
+            case .thread(let thread):
+                StatusDot(status: thread.status, background: thread.background).frame(width: 15)
+                Text(thread.title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1).layoutPriority(1)
+                if thread.projectName != "Personal" { Text(thread.projectName).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1) }
+            case .project(let project):
+                Image(systemName: "folder").font(.system(size: 11)).foregroundStyle(Ink.faint).frame(width: 15)
+                Text(project.name).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1).layoutPriority(1)
+                Text("project").font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1)
+            }
         }
     }
 }

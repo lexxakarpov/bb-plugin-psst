@@ -98,8 +98,8 @@ private struct ProjectChip: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
         Chip(symbol: "folder", title: model.projectTitle, detail: model.wantsProject && model.route?.newProject != nil ? "new" : nil,
-             tint: Ink.project, heard: model.projectIsHeard, mark: model.wantsProject ? "folder.badge.plus" : "sparkles",
-             pending: model.routing && !model.projectIsHeard, open: model.menu == .project, help: "Project") { model.toggleMenu(.project) }
+             tint: Ink.project, heard: model.projectIsHeard || model.projectIsTagged, mark: model.projectIsTagged ? "at" : model.wantsProject ? "folder.badge.plus" : "sparkles",
+             pending: model.routing && !model.projectIsHeard && !model.projectIsTagged, open: model.menu == .project, help: "Project") { model.toggleMenu(.project) }
             .opensMenu(.project)
     }
 }

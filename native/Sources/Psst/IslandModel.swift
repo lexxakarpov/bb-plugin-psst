@@ -54,7 +54,7 @@ final class IslandModel {
     private(set) var desk = Desk.composer
     private(set) var toast: Alert?
     var menu: MenuKind?
-    /// The “@” in the text that a thread is looked for, and the row that Enter takes.
+    /// The “@” in the text that something is looked for, and the row that Enter takes.
     private(set) var tagSearch: TagSearch?
     var tagRow: String?
     /// The “@” whose list the user has closed.
@@ -289,11 +289,14 @@ final class IslandModel {
     /// ⌥↓ and ⌥↑ are meant for the window: it has the keyboard, or is about to.
     var takesArrows: Bool { wide ? takesKeyboard : pressed || entering != nil }
     var project: Project? {
-        let id = pickedProject?.value ?? route?.projectId
+        let id = pickedProject?.value ?? taggedProject ?? route?.projectId
         return projects.first { $0.id == id } ?? projects.first(where: \.personal) ?? projects.first
     }
     /// The words ask for a project that does not exist yet. It is made when the task is sent.
     var wantsProject: Bool { pickedProject == nil && !opening && (route?.newProject != nil || route?.newProjectWords != nil) }
+    /// The first project tagged in the task is where it belongs, unless the user has chosen another one or asks for a new one.
+    private var taggedProject: String? { Tags.projects(in: draft).first { id in projects.contains { $0.id == id } } }
+    var projectIsTagged: Bool { pickedProject == nil && !wantsProject && taggedProject != nil }
     var projectTitle: String { wantsProject ? route?.newProject ?? "New project" : project?.label ?? "Project" }
     /// The words ask for an existing thread instead of describing a new task.
     var opening: Bool { route?.action == .open && !insistsOnTask }
@@ -304,7 +307,7 @@ final class IslandModel {
     var found: [ThreadLines.Section] {
         listed.isEmpty ? [] : [.init(id: nil, rows: listed.map { .init(id: $0.id, depth: 0, below: 0, under: []) })]
     }
-    var projectIsHeard: Bool { wantsProject || pickedProject == nil && route?.projectId != nil }
+    var projectIsHeard: Bool { wantsProject || pickedProject == nil && taggedProject == nil && route?.projectId != nil }
     var model: Model? {
         if let pickedModel { return pickedModel.value }
         if let route, let heard = models.first(where: { $0.providerId == route.providerId && $0.id == route.model }) { return heard }
@@ -761,19 +764,21 @@ final class IslandModel {
         edit(text)
     }
 
-    /// The threads an “@” may mean. Those whose name starts with the words come first, and the name of a project stands for
-    /// its threads.
-    var taggable: [ThreadInfo] {
+    /// What an “@” may mean. The names that start with the words come first, those of projects before those of threads, and
+    /// the name of a project stands for its threads, too. A new task needs a project first, a chat has one already.
+    var taggable: [Tagged] {
         guard let query = tagSearch?.query else { return [] }
-        let others = threads.filter { desk != .chat || $0.id != pinnedId }
-        guard !query.isEmpty else { return others }
-        func rank(_ thread: ThreadInfo) -> Int? {
+        let places = projects.filter { !$0.personal }.map(Tagged.project)
+        let others = threads.filter { desk != .chat || $0.id != pinnedId }.map(Tagged.thread)
+        guard !query.isEmpty else { return desk == .chat ? others + places : places + others }
+        func rank(_ item: Tagged) -> Int? {
             let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-            if let found = thread.title.range(of: query, options: options) { return found.lowerBound == thread.title.startIndex ? 0 : 1 }
+            if let found = item.name.range(of: query, options: options) { return found.lowerBound == item.name.startIndex ? 0 : 1 }
+            guard case .thread(let thread) = item else { return nil }
             return thread.projectName.range(of: query, options: options) == nil ? nil : 2
         }
-        let ranks = others.map(rank)
-        return (0...2).flatMap { wanted in zip(others, ranks).filter { $1 == wanted }.map(\.0) }
+        let all = places + others, ranks = all.map(rank)
+        return (0...2).flatMap { wanted in zip(all, ranks).filter { $1 == wanted }.map(\.0) }
     }
     func search(_ next: TagSearch?) {
         if next?.at != plainAt { plainAt = nil }
@@ -795,8 +800,8 @@ final class IslandModel {
         }
         return true
     }
-    func tag(_ thread: ThreadInfo) {
-        tagSearch?.take(thread)
+    func tag(_ item: Tagged) {
+        tagSearch?.take(item)
         closeMenu()
     }
 
@@ -1079,7 +1084,7 @@ final class IslandModel {
             forgetDictation()
             // Then they go to the model, and the last picture may still be with the screen: give them a moment.
             let deadline = ContinuousClock.now + .seconds(4)
-            let settled = { [self] in understood || desk == .composer && pickedProject != nil && pickedModel != nil }
+            let settled = { [self] in understood || desk == .composer && (pickedProject != nil || projectIsTagged) && pickedModel != nil }
             while !settled() || capturing > 0 || arriving > 0, ContinuousClock.now < deadline {
                 understandSoon()
                 try? await Task.sleep(for: .milliseconds(50))
@@ -1111,7 +1116,7 @@ final class IslandModel {
                 busy = false
                 return answerRequest(listening: spoken)
             }
-            if !confirmed, pickedProject == nil, !understood || routerProblem != nil {
+            if !confirmed, pickedProject == nil, !projectIsTagged, !understood || routerProblem != nil {
                 busy = false
                 fail("It is not clear which project you mean. Check it and press Enter.", in: here)
             } else if wantsProject, route?.newProject == nil {
@@ -1687,7 +1692,8 @@ final class IslandModel {
         renaming = nil
         if wide { focusRequest += 1 }
     }
-    func name(of id: String) -> String? { info(id)?.title ?? chat(of: id)?.title }
+    /// Of a thread or a project.
+    func name(of id: String) -> String? { info(id)?.title ?? chat(of: id)?.title ?? projects.first { $0.id == id }?.name }
     private func call(_ id: String, _ name: String) {
         if chat?.id == id { chat?.title = name } else { tiled[id]?.title = name }
         if let at = snapshot?.threads.firstIndex(where: { $0.id == id }) { snapshot?.threads[at].title = name }
