@@ -140,11 +140,11 @@ test("what other threads write and what becomes of them has a sender, and bb's o
 test("what goes on in the background is named after what it is for, the oldest first", () => {
   const task = (itemId, startedAt, rest) => ({ itemId, startedAt, stoppable: true, description: "wait\nfor it", workflowName: null, taskType: "local_bash", ...rest });
   const watcher = task("b", 20, { presentation: { label: { pending: "Running background command", completed: "Background command finished" }, icon: { glyph: "Terminal" }, title: "Keep waiting" } });
-  const tasks = inBackground({ rows: [], activeWorkflows: [task("w", 30, { workflowName: "audit", stoppable: false })], activeBackgroundCommands: [watcher, task("a", 10)] });
+  const tasks = inBackground({ rows: [], activeWorkflows: [task("w", 30, { workflowName: "refactor", stoppable: false })], activeBackgroundCommands: [watcher, task("a", 10)] });
   assert.deepEqual(tasks, [
     { id: "a", title: "wait for it", startedAt: 10, stoppable: true },
     { id: "b", title: "Keep waiting", startedAt: 20, stoppable: true },
-    { id: "w", title: "audit", startedAt: 30, stoppable: false },
+    { id: "w", title: "refactor", startedAt: 30, stoppable: false },
   ]);
   assert.deepEqual(inBackground({ notModified: true }), []);
 });

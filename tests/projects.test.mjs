@@ -25,9 +25,9 @@ async function setup(t, { projects = [], fail = false } = {}) {
 
 test("a project gets its own folder in ~/projects", async (t) => {
   const { home, bb, created } = await setup(t);
-  assert.deepEqual(await createProject(bb, "karamelka", home), { projectId: "proj_new" });
-  assert.deepEqual(created, [{ name: "karamelka", source: { type: "local_path", hostId: "host_1", path: join(home, "projects", "karamelka") } }]);
-  assert.deepEqual(await readdir(join(home, "projects")), ["karamelka"]);
+  assert.deepEqual(await createProject(bb, "romashka", home), { projectId: "proj_new" });
+  assert.deepEqual(created, [{ name: "romashka", source: { type: "local_path", hostId: "host_1", path: join(home, "projects", "romashka") } }]);
+  assert.deepEqual(await readdir(join(home, "projects")), ["romashka"]);
 });
 
 test("a name bb already knows is refused before anything is made", async (t) => {
@@ -38,7 +38,7 @@ test("a name bb already knows is refused before anything is made", async (t) => 
 
 test("a refusal by bb leaves no empty folder, and never touches one that was there", async (t) => {
   const { home, bb } = await setup(t, { fail: true });
-  await assert.rejects(createProject(bb, "karamelka", home), /refused/);
+  await assert.rejects(createProject(bb, "romashka", home), /refused/);
   assert.deepEqual(await readdir(join(home, "projects")), []);
   await mkdir(join(home, "projects", "old"));
   await assert.rejects(createProject(bb, "old", home), /refused/);
@@ -49,5 +49,5 @@ test("a refusal by bb leaves no empty folder, and never touches one that was the
 
 test("a name cannot lead out of the folder", () => {
   for (const name of ["..", "../x", "a/b", "a\\b", ".hidden", "a:b", "a\nb", "  "]) assert.equal(projectName.safeParse(name).success, false, name);
-  for (const name of ["karamelka", "Мой проект", "v2.0"]) assert.equal(projectName.parse(` ${name} `), name);
+  for (const name of ["romashka", "Мой проект", "v2.0"]) assert.equal(projectName.parse(` ${name} `), name);
 });
