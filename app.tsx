@@ -1,5 +1,5 @@
 import { definePluginApp, useRealtime, useRealtimeConnectionState, useRpc } from "@get-bb/plugin-sdk/app";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { NATIVE, nativeAgain, nativeState, type NativeState, nativeStatus } from "./lib/native-status.ts";
 import { nextThread } from "./lib/next.ts";
@@ -22,24 +22,25 @@ function useNative() {
 /** Building takes minutes, and until it is done nothing on the Mac says that Psst is on its way. */
 function News() {
   const { now, again } = useNative();
-  const [awaited, setAwaited] = useState(false);
+  /** What the toast says now. */
+  const told = useRef<"building" | "failed" | null>(null);
   const { state, first = false, problem } = now ?? {};
   useEffect(() => {
-    const id = "psst-native";
+    const id = "psst-native", before = told.current;
     if (state === "building") {
-      setAwaited(true);
+      told.current = "building";
       toast.loading(first ? "Psst is being built for your Mac" : "Psst is being updated", { id, description: "It takes one to three minutes. You can go on working.", duration: Infinity });
     } else if (state === "failed" && problem) {
-      setAwaited(false);
+      told.current = "failed";
       toast.error("Psst is not running", { id, description: problem, duration: Infinity, action: { label: "Try again", onClick: again } });
-    } else if (state === "running" && awaited) {
-      setAwaited(false);
-      toast.success(first ? "Psst is in the notch of your Mac" : "Psst is up to date", { id, description: first ? "Press Option twice." : undefined, duration: 6000 });
-    } else if (state === "off" || state === "running") {
-      // Whatever went wrong before is over.
-      if (state === "off" || !awaited) toast.dismiss(id);
+    } else if (state === "running" || state === "off") {
+      told.current = null;
+      // Only a build that somebody saw begin is worth a word when it is done.
+      if (state === "running" && before === "building") {
+        toast.success(first ? "Psst is in the notch of your Mac" : "Psst is up to date", { id, description: first ? "Press Option twice." : undefined, duration: 6000 });
+      } else if (before) toast.dismiss(id);
     }
-  }, [state, first, problem, awaited, again]);
+  }, [state, first, problem, again]);
   return null;
 }
 
