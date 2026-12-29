@@ -25,7 +25,7 @@
       "icon": "./assets/icon.svg"
     },
     "server": "./server.ts",
-    "app": "./app.ts",
+    "app": "./app.tsx",
     "skills": [
       "skills"
     ]

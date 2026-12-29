@@ -3,6 +3,7 @@ import { standsAlone } from "bb-plugin-quiet-sidebar/core";
 import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
 import { NativeService } from "./lib/native-service.ts";
+import { NATIVE, nativeAgain, nativeStatus } from "./lib/native-status.ts";
 import { nextThread } from "./lib/next.ts";
 import { type HelperCommand, Revisions } from "./lib/revisions.ts";
 import { Router } from "./lib/router.ts";
@@ -35,7 +36,7 @@ export default async function psst(bb: BbPluginApi) {
   let lastSeen: number | null = null;
   const revisions = new Revisions();
   const state = new State(bb, () => revisions.bump(), () => settings.allAlerts);
-  const native = new NativeService(bb);
+  const native = new NativeService(bb, () => bb.realtime.publish(NATIVE, native.state));
   const speech = new Speech(bb);
   const usage = new Usage(bb, () => revisions.bump());
   const tour = new Tour();
@@ -65,8 +66,14 @@ export default async function psst(bb: BbPluginApi) {
     seen: () => (lastSeen = Date.now()),
   });
 
-  bb.rpc.register(defineRpcContract({ next: nextThread }), {
+  bb.rpc.register(defineRpcContract({ next: nextThread, status: nativeStatus, again: nativeAgain }), {
     next: ({ from, by }) => ({ threadId: tour.step(state.threads.filter(standsAlone), from, by) }),
+    status: () => native.state,
+    again: async () => {
+      if (!settings.enabled) await handle.experimental_set({ enabled: true });
+      void native.control("restart").catch(() => {});
+      return {};
+    },
   });
 
   const refresh = (catalog = false) => speech.refresh().then(() => state.refresh(catalog));
@@ -168,7 +175,7 @@ export default async function psst(bb: BbPluginApi) {
       }
       const now = status();
       if (json) return { exitCode: 0, stdout: JSON.stringify(now) };
-      const helper = now.building ? "building (if macOS asks for the keychain password, choose Always Allow)" : now.pid ? `running (PID ${now.pid})` : "stopped";
+      const helper = now.building ? "building, one to three minutes" : now.pid ? `running (PID ${now.pid})` : "stopped";
       return {
         exitCode: 0,
         stdout:
