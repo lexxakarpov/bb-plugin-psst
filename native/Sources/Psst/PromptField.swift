@@ -286,7 +286,7 @@ final class PromptTextView: NSTextView {
 extension NSTextView {
     /// An accessory app has no Edit menu, so the usual shortcuts are wired up here.
     func edits(_ event: NSEvent) -> Bool {
-        switch (Keys.latin(event), event.modifierFlags.intersection([.command, .shift, .option, .control])) {
+        switch (Keys.name(event), event.modifierFlags.intersection([.command, .shift, .option, .control])) {
         case ("a", .command): selectAll(nil)
         case ("c", .command): copy(nil)
         case ("x", .command): cut(nil)

@@ -1,4 +1,5 @@
 import AppKit
+import PsstCore
 
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -6,7 +7,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model: IslandModel
     private let client: Client
     private var panel: PanelController?
-    private var option: OptionWatcher?
+    private var taps: TapWatcher?
     private var settingsTimer: Timer?
     private var terminate: DispatchSourceSignal?
     private var awake: NSObjectProtocol?
@@ -20,24 +21,26 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         try? String(getpid()).write(toFile: config.pidFile, atomically: true, encoding: .utf8)
-        panel = PanelController(model: model, arrows: Arrows { [weak self] by in
-            self?.option?.spoil()
-            self?.model.step(by)
+        panel = PanelController(model: model, keys: HotKeys { [weak self] action in
+            // Whatever modifier is down for it, it is no tap.
+            self?.taps?.spoil()
+            self?.model.press(action)
         })
-        option = OptionWatcher { [weak model] gesture in
-            guard let model, model.settings?.doubleTap != false else { return }
+        taps = TapWatcher({ [weak model] in model.flatMap { $0.recording == nil ? $0.shortcuts.taps : [] } ?? [] }) { [weak model] one, gesture in
+            guard let model else { return }
+            let opens = model.shortcuts[.open].contains(.twice(one)), talks = model.shortcuts[.talk].contains(.twice(one))
             switch gesture {
             case .first: model.approach()
-            case .press: model.press()
-            case .tap: model.release()
-            case .hold: model.listen()
-            case .nothing: model.unpress()
+            case .press: if opens { model.press() }
+            case .hold where talks: model.listen()
+            case .tap, .hold: if opens { model.release() }
+            case .nothing: if opens { model.unpress() }
             }
         }
         FileCopy.clear()
         client.start()
-        // A helper that mostly waits would be slowed down by the system, and ⌥⌥ with it.
-        awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Waits for a double tap of Option")
+        // A helper that mostly waits would be slowed down by the system, and the double tap with it.
+        awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Waits for a double tap")
         endOnSignal()
     }
     /// bb ends it with a signal, and it still tidies up.
@@ -49,7 +52,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        option?.stop()
+        taps?.stop()
         model.stop()
     }
 }

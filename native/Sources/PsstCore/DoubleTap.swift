@@ -1,18 +1,18 @@
 import Foundation
 
-/// Recognises two quick taps of Option on its own, from polled keyboard state. The second one may be held.
+/// Recognises two quick taps of a modifier on its own, from polled keyboard state. The second one may be held.
 public struct DoubleTap: Sendable {
     /// `first`: one tap is done, and the second may follow. `press`: it does, and will end as a `tap`, a `hold`
     /// or, when it was meant for a shortcut, as `nothing`.
     public enum Gesture: Sendable { case first, press, tap, hold, nothing }
     public struct Sample: Sendable {
         public let time: TimeInterval
-        public let option: Bool
+        public let down: Bool
         public let otherModifiers: Bool
-        /// Total key presses and clicks so far. Any change means Option was part of a shortcut.
+        /// Total key presses and clicks so far. Any change means that it was part of a shortcut.
         public let otherInput: UInt32
-        public init(time: TimeInterval, option: Bool, otherModifiers: Bool, otherInput: UInt32) {
-            self.time = time; self.option = option; self.otherModifiers = otherModifiers; self.otherInput = otherInput
+        public init(time: TimeInterval, down: Bool, otherModifiers: Bool, otherInput: UInt32) {
+            self.time = time; self.down = down; self.otherModifiers = otherModifiers; self.otherInput = otherInput
         }
     }
 
@@ -28,7 +28,7 @@ public struct DoubleTap: Sendable {
 
     public init() {}
 
-    /// Whatever Option is held for now, it is no tap.
+    /// Whatever it is held for now, it is no tap.
     public mutating func spoil() { phase = .spoiled }
 
     /// A tap is told on the release that completes it, a hold while the key is still down.
@@ -40,14 +40,14 @@ public struct DoubleTap: Sendable {
         }
         switch phase {
         case .spoiled:
-            if !sample.option { phase = .idle }
+            if !sample.down { phase = .idle }
         case .idle:
-            if sample.option { phase = .down(since: sample.time, input: sample.otherInput, second: false) }
+            if sample.down { phase = .down(since: sample.time, input: sample.otherInput, second: false) }
         case .down(let since, let input, let second):
             if input != sample.otherInput || !second && sample.time - since > Self.longestTap {
-                phase = sample.option ? .spoiled : .idle
+                phase = sample.down ? .spoiled : .idle
                 if second { return .nothing }
-            } else if !sample.option {
+            } else if !sample.down {
                 phase = second ? .idle : .tapped(at: sample.time, input: input)
                 return second ? .tap : .first
             } else if second, sample.time - since > Self.hold {
@@ -56,8 +56,8 @@ public struct DoubleTap: Sendable {
             }
         case .tapped(let at, let input):
             if input != sample.otherInput || sample.time - at > Self.longestGap {
-                phase = sample.option ? .down(since: sample.time, input: sample.otherInput, second: false) : .idle
-            } else if sample.option {
+                phase = sample.down ? .down(since: sample.time, input: sample.otherInput, second: false) : .idle
+            } else if sample.down {
                 phase = .down(since: sample.time, input: input, second: true)
                 return .press
             }

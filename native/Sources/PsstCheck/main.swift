@@ -113,7 +113,7 @@ func taps(_ script: [(TimeInterval, Bool, Bool, UInt32)]) -> [DoubleTap.Gesture]
     while time < (script.last?.0 ?? 0) + 0.6 {
         while index + 1 < script.count, script[index + 1].0 <= time { index += 1 }
         let state = script[index].0 <= time ? script[index] : (0, false, false, 0)
-        if let gesture = detector.feed(.init(time: time, option: state.1, otherModifiers: state.2, otherInput: state.3)) { fired.append(gesture) }
+        if let gesture = detector.feed(.init(time: time, down: state.1, otherModifiers: state.2, otherInput: state.3)) { fired.append(gesture) }
         time += 0.03
     }
     return fired
@@ -131,7 +131,7 @@ expect(taps([(0.1, true, false, 0), (0.8, false, false, 0), (0.9, true, false, 0
 var arrow = DoubleTap(), told: [DoubleTap.Gesture] = []
 for (moment, option) in [true, true, false, false, true, true, true, true, false, false].enumerated() {
     if moment == 6 { arrow.spoil() }
-    if let gesture = arrow.feed(.init(time: Double(moment) * 0.06, option: option, otherModifiers: false, otherInput: 0)) { told.append(gesture) }
+    if let gesture = arrow.feed(.init(time: Double(moment) * 0.06, down: option, otherModifiers: false, otherInput: 0)) { told.append(gesture) }
 }
 expect(told, [.first, .press], "the second press with an arrow")
 // Only the second of the two taps is a clean one.
@@ -257,6 +257,46 @@ recent.keep("large", for: 20, cost: 100)
 expect(recent.find(20), "large", "even what is larger than the limit is there at first")
 recent.keep("new", for: 20, cost: 1)
 expect(recent.find(20), "new", "the last one counts")
+
+// Shortcuts.
+for text in ["command+e", "option+right", "control+option+shift+command+comma", "option option", "command+equals", "command+\\", "f5"] { expect(Chord(text)?.text, text, "a chord is written as it was read") }
+expect(["option+right", "option option", "command+return", "control+shift+space", "command+comma"].map { Chord($0)!.shown }, ["⌥→", "⌥⌥", "⌘↩", "⌃⇧Space", "⌘,"], "and shown as on the keys")
+expect(["", "command", "command command command", "option command", "hyper+e", "command+ü", "a a"].compactMap(Chord.init), [], "what is no chord is none")
+expect(Chord.names[124], "right", "keys by their number")
+
+let usual = Shortcuts()
+expect(usual.changes, "", "nothing differs at first")
+expect(Shortcuts.Action.allCases.flatMap { action in action.usual.filter { usual.verdict(on: $0, for: action) != (action == .wide || action == .sidebar ? $0.movesCaret ? .onlyWithoutText : .free : .free) } }, [], "the usual keys are all allowed, and nobody else's")
+expect([usual.action(for: Chord("command+e")!), usual.action(for: Chord("option+right")!), usual.action(for: Chord("option option")!), usual.action(for: Chord("command+k")!)], [.wide, .wide, nil, nil], "keys in the window")
+expect(usual.taps, [.option], "one modifier is watched for taps")
+
+expect(usual.verdict(on: Chord("command+s")!, for: .wide), .taken(.sideChat), "somebody has them")
+expect(usual.verdict(on: Chord("option option")!, for: .open), .free, "a tap and a hold get along")
+expect(usual.verdict(on: Chord("option+left")!, for: .model), .taken(.sidebar), "taken goes before the caret")
+expect(usual.verdict(on: Chord("command+left")!, for: .model), .onlyWithoutText, "these move the caret")
+expect(usual.verdict(on: Chord("command+up")!, for: .next), .free, "a step is always one")
+func refused(_ text: String, _ action: Shortcuts.Action, _ system: Set<Chord> = []) -> Bool { if case .refused = usual.verdict(on: Chord(text)!, for: action, system: system) { true } else { false } }
+expect(["command+v", "a", "shift+a", "option+a", "shift+return", "left", "option option"].map { refused($0, .wide) }, Array(repeating: true, count: 7), "keys for the text stay there")
+expect(["command+k", "control+a", "f5", "shift+command+left"].map { refused($0, .wide) }, Array(repeating: false, count: 4), "and others may be used")
+expect(["command+k", "option+a", "control+c", "option+right"].map { refused($0, .open) }, Array(repeating: true, count: 4), "no key is taken from all other apps that they need")
+expect(["option+space", "control+option+p", "f13", "command command"].map { refused($0, .open) }, Array(repeating: false, count: 4), "these they can do without")
+expect(refused("control+shift+up", .open, [Chord("control+shift+up")!]), true, "what macOS uses itself is not taken from it")
+expect(refused("control+up", .wide, [Chord("control+up")!]), false, "in the window, what arrives can be used")
+
+var mine = Shortcuts()
+mine.give(Chord("command+s")!, to: .wide, insteadOf: Chord("command+e")!)
+expect(mine[.wide].map(\.text) + mine[.sideChat].map(\.text), ["option+right", "command+s"], "given to one, gone from the other")
+expect(mine.changes, "sideChat = \nwide = option+right, command+s", "both are written down")
+expect(Shortcuts(mine.changes), mine, "and read again")
+mine.give(Chord("command+k")!, to: .sideChat)
+mine.take(Chord("option+right")!, from: .wide)
+expect(mine[.sideChat].map(\.text) + mine[.wide].map(\.text), ["command+k", "command+s"], "one more, and one less")
+mine.give(Chord("command command")!, to: .open, insteadOf: Chord("option option")!)
+expect(mine.taps, [.option, .command], "taps of two modifiers")
+mine.give(Chord("command+k")!, to: .sideChat, insteadOf: Chord("command+k")!)
+expect(mine[.sideChat].map(\.text), ["command+k"], "the same once more changes nothing")
+let written = Shortcuts("Wide = command+n\nmodel=command+n, command+v, command+j, command+l, command+p\nnonsense\nstop =\nwide = command+b")
+expect([written[.wide], written[.new], written[.model], written[.stop]].map { $0.map(\.text) }, [["command+n"], [], ["command+j", "command+l"], []], "written by hand: the first one gets the keys, before the usual ones, and what is not allowed is left out")
 
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

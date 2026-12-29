@@ -3,11 +3,12 @@ import { z } from "zod";
 
 const readAfter = z.number().min(0).max(3600);
 const darkness = z.number().int().min(0).max(10);
+/** Read by the window (PsstCore/Shortcuts.swift). */
+const shortcuts = z.string().max(4000);
 
 export function defineSettings(bb: BbPluginApi) {
   return bb.settings.define({
     enabled: { type: "boolean", label: "Show Psst", default: true },
-    doubleTap: { type: "boolean", label: "Open with a double tap of Option; hold the second tap to dictate at once", default: true },
     autoSend: { type: "boolean", label: "Send a dictation after a pause, without saying “send it”", default: false },
     autoSendSeconds: {
       type: "number",
@@ -45,6 +46,13 @@ export function defineSettings(bb: BbPluginApi) {
     },
     liveEyes: { type: "boolean", label: "Lively eyes in the notch: they blink, and look around while threads work", default: true },
     sounds: { type: "boolean", label: "Sounds", default: true },
+    shortcuts: {
+      type: "string",
+      label: "Your own shortcuts, one per line (wide = option+right, command+e; nothing behind the sign: none). Easier in Psst itself: Settings, Shortcuts",
+      experimental_multiline: true,
+      experimental_schema: shortcuts,
+      default: "",
+    },
     aliases: {
       type: "string",
       label: "Other names you use for projects, one per line in any language (my shop = webshop)",
@@ -70,6 +78,7 @@ export const settingsPatch = z
     darkness,
     liveEyes: z.boolean(),
     sounds: z.boolean(),
+    shortcuts,
   })
   .partial();
 

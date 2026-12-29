@@ -47,7 +47,7 @@ come back together when you open one of them.
 **Another model.** Click the model beside the name of a thread, or press **⌘M**, and the thread goes on with another one, or
 with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread.
 
-**Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌘E**, make the window 1.6 times as wide, and narrow again. It stays as you
+**Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌥→**, make the window 1.6 times as wide, and narrow again. It stays as you
 left it. A narrow window also widens by itself for as long as chats, files or pages stand side by side, and already when you
 hold a thread over a place beside the open chat, before you let go. Take it away again, or close the second column, and the
 window goes back. One you have made wide yourself stays wide. “Widen for two columns” in the window's settings turns this off.
@@ -99,7 +99,7 @@ in Claude Code threads Psst takes it from the session log on this Mac (`~/.claud
 
 **Sidebar.** Turn on “Sidebar” in the window's settings, and the list of threads moves from below the field to the left of the
 window, where it stays beside an open chat, too. It is the same list: the same dots, a click opens a thread, holding the
-button down on a name renames it and on a dot marks it unread. **⌘\\** or the button beside the logo slides it out and back.
+button down on a name renames it and on a dot marks it unread. **⌥←** or the button beside the logo slides it out and back.
 The window keeps its size, and the lines of the chat are broken anew while the sidebar moves. As long as the window is open
 the threads keep their places, whatever happens in them; a new one comes in at the top of its project, or below the thread it belongs to. When you ask for a
 thread by voice, a hidden sidebar comes out with the numbers to choose from and goes back after that. It is off by default.
@@ -160,14 +160,27 @@ with a message: “switch to Sonnet and fix the header, send it”. The provider
 | ⌘S | side chat of the open thread |
 | ⌘1 … ⌘4 | write to the first, second … of several open chats |
 | ⌘W | close the file you are reading, or the open chat |
-| ⌘E | wide or narrow window |
+| ⌥→ | wide or narrow window; with text in the field ⌘E |
 | ⌘M | choose the model, of a new thread or of the open one |
 | ⌘R | rename the open thread |
-| ⌘\ | show or hide the sidebar, if it is turned on |
+| ⌥← | show or hide the sidebar, if it is turned on; with text in the field ⌘\ |
+| ⌘, | the settings of the window |
 | ⌘U | mark the open thread unread and go back to the list |
 | ⌘. | stop the agent of the open thread; with nothing to send, the send button does it, too |
 | ⌘V | paste text, files or a picture |
 | Esc | one step back |
+
+**Your own shortcuts.** The gear at the top right → Shortcuts lists them all, ⌥⌥ and ⌥⌥ with the second press held, too. Click one
+and press the keys you want. For opening Psst and for dictating these can also be two taps of ⌥, ⌘, ⌃ or ⇧. ⌫ removes the
+shortcut, Esc keeps it, and “+” adds a second one for the same. “Restore defaults” brings all of them back.
+
+The same keys never do two things. If those you press are in use, Psst says for what, and “Use here” or Enter moves them; the
+other one is left without. It does not take keys that every text needs, such as ⌘C, nor, for the shortcuts that work in any app,
+those that macOS uses itself or that others would miss. If nothing appears when you press the keys, they belong to macOS or to
+another app, which gets them first. macOS does not say which app that is. And if it does not give Psst a shortcut, the list says so.
+
+⌥→ and ⌥← move the caret by a word, as everywhere on a Mac. So they turn to the window only while the field is empty, and that
+goes for any other arrows you choose.
 
 ## Languages
 

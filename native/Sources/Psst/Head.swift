@@ -25,6 +25,12 @@ final class GlyphButton: NSView {
         }
     }
 
+    /// What it does, and what else there is to say.
+    func hint(_ help: String) {
+        guard help != toolTip else { return }
+        toolTip = help
+        setAccessibilityLabel(help)
+    }
     init(_ symbol: String, _ help: String, action: @escaping () -> Void) {
         (self.symbol, self.action) = (symbol, action)
         super.init(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
@@ -99,7 +105,7 @@ final class RunsButton: NSView {
         ground.backgroundColor = Paint.hover
         ground.opacity = 0
         for next in [ground, name, effort] { layer?.addSublayer(next) }
-        toolTip = "Change the model (⌘M)"
+        hint("")
         setAccessibilityElement(true)
         setAccessibilityRole(.popUpButton)
     }
@@ -108,6 +114,7 @@ final class RunsButton: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    func hint(_ keys: String) { toolTip = "Change the model" + keys }
     private var words = ("", "")
     func show(_ model: String, _ level: String) {
         guard words != (model, level) else { return }
@@ -172,6 +179,8 @@ final class HeadView: NSView {
         var typed: String?
         /// It is the one that is written to; there are others; it is the first of them; there is another place for it.
         var front = true, several = false, first = true, movable = false
+        /// What its buttons say of their keys.
+        var keys = Shortcuts()
         /// The list of models is open for it.
         var choosing = false
         /// `back`: it was opened from another file. `page`: it is a page out of a message.
@@ -188,14 +197,14 @@ final class HeadView: NSView {
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         let isFile = Tiles.owner(of: id) != nil
-        back = GlyphButton("chevron.left", isFile ? "Back to the file before (Esc)" : "Back (Esc). ⌥↓ and ⌥↑ go through the active threads") { [weak self] in
+        back = GlyphButton("chevron.left", isFile ? "Back to the file before (Esc)" : "Back (Esc)") { [weak self] in
             guard let self else { return }
             if isFile { self.model.leaveFile(of: face.thread) } else { self.model.openComposer() }
         }
-        fork = GlyphButton("plus.bubble", "Side chat (⌘S). It knows this thread and says nothing in it") { [weak self] in if let self { self.model.sideChat(of: face.thread) } }
+        fork = GlyphButton("plus.bubble", "Side chat") { [weak self] in if let self { self.model.sideChat(of: face.thread) } }
         archive = GlyphButton("archivebox", "Archive") { [weak self] in if let self { self.model.archive(face.thread) } }
         outside = GlyphButton("arrow.up.right", "Open in \(isFile ? Link.browserName : "the browser")") { [weak self] in if let self, let page = face.file?.page { self.model.browse(page, in: face.thread) } }
-        close = GlyphButton("xmark", "Close (⌘W)") { [weak self] in if let self { self.model.close(tile) } }
+        close = GlyphButton("xmark", "Close") { [weak self] in if let self { self.model.close(tile) } }
         runs = RunsButton { [weak self] in
             guard let self else { return }
             self.model.focus(face.thread, keyboard: false)
@@ -242,9 +251,18 @@ final class HeadView: NSView {
             (fork.spins, fork.enabled) = (next.forking, next.canFork)
             place()
         }
-        if next.file == nil, first || old.thread != next.thread || old.status != next.status || old.background != next.background || old.unread != next.unread {
+        if first || old.keys != next.keys {
+            if next.file == nil {
+                let steps = [Shortcuts.Action.next, .previous].compactMap { next.keys[$0].first?.shown }
+                back.hint("Back (Esc)" + (steps.count == 2 ? ". \(steps[0]) and \(steps[1]) go through the active threads" : ""))
+            }
+            fork.hint("Side chat" + model.hint(.sideChat) + ". It knows this thread and says nothing in it")
+            close.hint("Close" + model.hint(.close))
+            runs.hint(model.hint(.model))
+        }
+        if next.file == nil, first || old.keys != next.keys || old.thread != next.thread || old.status != next.status || old.background != next.background || old.unread != next.unread {
             let thread = next.thread
-            let hold = HoldDot(status: next.status, background: next.background, next: next.unread ? .done : nil, help: "Hold to mark unread (⌘U)") { [weak self] in self?.model.setAside(thread) }
+            let hold = HoldDot(status: next.status, background: next.background, next: next.unread ? .done : nil, help: "Hold to mark unread" + model.hint(.unread)) { [weak self] in self?.model.setAside(thread) }
             dot.rootView = AnyView(Sleeper { hold }.frame(width: 33, height: 33).environment(model).environment(geometry).environment(\.colorScheme, .dark))
         }
         if next.typed != nil, field == nil {

@@ -109,7 +109,7 @@ private struct ModelChip: View {
     var body: some View {
         Chip(symbol: "cpu", title: model.model?.name ?? "Model", detail: model.effort.map(Effort.name), tint: Ink.model,
              heard: model.modelIsHeard || model.effortIsHeard, pending: model.routing && !model.modelIsHeard,
-             open: model.menu == .model, help: "Model (⌘M)") { model.toggleMenu(.model) }
+             open: model.menu == .model, help: "Model" + model.hint(.model)) { model.toggleMenu(.model) }
             .opensMenu(.model)
     }
 }
@@ -124,10 +124,11 @@ enum Effort {
 struct SendCluster: View {
     @Environment(IslandModel.self) private var model
     private var stops: Bool { model.working && !model.canSend && !model.busy && !model.dictating }
+    private var anywhere: String { model.shortcuts[.talk].first.map { ". From any app: \(ShortcutRow.shown($0, .talk))" } ?? "" }
     private var title: String { stops ? "Stop" : model.desk == .chat ? "Send" : model.opening ? "Open the thread" : "Create a thread" }
     var body: some View {
         HStack(spacing: 6) {
-            IconButton(symbol: model.dictating ? "waveform" : "mic", help: model.dictating ? "Stop dictating (⌘D)" : "Dictate (⌘D). From any app: ⌥⌥, holding the second press",
+            IconButton(symbol: model.dictating ? "waveform" : "mic", help: model.dictating ? "Stop dictating" + model.hint(.dictate) : "Dictate" + model.hint(.dictate) + anywhere,
                        active: model.dictating, action: model.toggleDictation)
             Button { if stops { model.stopAgent() } else { model.submit() } } label: {
                 ZStack {
@@ -148,7 +149,7 @@ struct SendCluster: View {
             }
             .buttonStyle(.plain).disabled(!model.canSend && !stops)
             .animation(Motion.small, value: stops)
-            .help(stops ? "Stop (⌘.)" : model.desk == .composer && !model.opening ? "Create a thread (Enter), or create it and open it in bb (⌘Enter)" : title + " (Enter)")
+            .help(stops ? "Stop" + model.hint(.stop) : model.desk == .composer && !model.opening ? "Create a thread (Enter), or create it and open it in bb" + model.hint(.sendAndOpen) : title + " (Enter)")
             .accessibilityLabel(title)
         }
     }

@@ -16,7 +16,7 @@ enum ThreadStatus: String, Decodable {
 
 struct Snapshot: Decodable {
     struct Settings: Decodable, Equatable {
-        var doubleTap: Bool, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, widen: Bool, groupByProject: Bool, darkness: Int, liveEyes: Bool, sounds: Bool
+        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, widen: Bool, groupByProject: Bool, darkness: Int, liveEyes: Bool, sounds: Bool
     }
     let revision: Int
     let settings: Settings

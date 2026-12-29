@@ -67,7 +67,9 @@ private final class IslandPanel: NSPanel {
     }
     var acceptsKey = false
     var onEscape: (() -> Void)?
-    var onShortcut: ((String) -> Bool)?
+    var onShortcut: ((NSEvent) -> Bool)?
+    /// Gets every key while new ones are being chosen.
+    var onRecord: ((NSEvent) -> Bool)?
     var onKey: (() -> Void)?
     override var canBecomeKey: Bool { acceptsKey }
     override var canBecomeMain: Bool { false }
@@ -93,24 +95,18 @@ private final class IslandPanel: NSPanel {
         }
         return done
     }
+    /// Keys with ⌘ come through `performKeyEquivalent`, all others only here.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown || event.type == .flagsChanged, onRecord?(event) == true { return }
+        if event.type == .keyDown, onShortcut?(event) == true { return }
+        super.sendEvent(event)
+    }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           let key = Keys.latin(event), onShortcut?(key) == true { return true }
+        if onRecord?(event) == true || onShortcut?(event) == true { return true }
         if super.performKeyEquivalent(with: event) { return true }
         // One-line fields are typed in through an editor that belongs to the window.
         guard let editor = firstResponder as? NSTextView, editor.isFieldEditor else { return false }
         return editor.edits(event)
-    }
-}
-
-/// Names of the keys in shortcuts. In a layout without Latin letters the place of the key decides.
-enum Keys {
-    private static let codes: [UInt16: String] = [
-        0: "a", 6: "z", 7: "x", 8: "c", 9: "v", 2: "d", 31: "o", 45: "n", 46: "m", 15: "r", 32: "u", 14: "e", 1: "s", 13: "w", 18: "1", 19: "2", 20: "3", 21: "4", 47: ".", 42: "\\", 36: "return", 76: "return",
-    ]
-    static func latin(_ event: NSEvent) -> String? {
-        if let typed = event.charactersIgnoringModifiers?.lowercased(), typed.count == 1, typed >= "a", typed <= "z" { return typed }
-        return codes[event.keyCode]
     }
 }
 
@@ -124,7 +120,8 @@ final class PanelController {
 
     private let panel: IslandPanel
     private let model: IslandModel
-    private let arrows: Arrows
+    private let keys: HotKeys
+    private let recorder = KeyRecorder()
     private let geometry = Geometry()
     private let stage: StageView
     private let keeper = KeyKeeper()
@@ -140,9 +137,9 @@ final class PanelController {
     private var shown = Layer.collapsed
     private var observers: [NSObjectProtocol] = []
 
-    init(model: IslandModel, arrows: Arrows) {
+    init(model: IslandModel, keys: HotKeys) {
         self.model = model
-        self.arrows = arrows
+        self.keys = keys
         panel = IslandPanel()
         panel.acceptsMouseMovedEvents = true
         stage = StageView(model: model, geometry: geometry)
@@ -150,28 +147,8 @@ final class PanelController {
         panel.onEscape = { [weak model] in model?.escape() }
         panel.onKey = { [weak model] in model?.tookKeyboard() }
         panel.onStray = { [weak model] in model?.focus() }
-        panel.onShortcut = { [weak self, weak model] key in
-            guard let model else { return false }
-            switch key {
-            case "o": model.showInBB(model.layer == .chat ? model.pinnedId : nil)
-            case "d": model.toggleDictation()
-            case "n": model.openComposer()
-            case "r": if model.layer == .chat, let id = model.pinnedId { model.rename(id) }
-            case "u": model.setAside()
-            case "s": if model.layer == .chat, let id = model.pinnedId { model.sideChat(of: id) }
-            case "w": if model.layer == .chat, let id = model.reading.map(Tiles.file(of:)) ?? model.pinnedId { model.close(id) }
-            case "e": self?.broaden()
-            case "m": model.toggleModels()
-            case "1", "2", "3", "4": return model.focus(at: (Int(key) ?? 1) - 1)
-            case ".": model.stopAgent()
-            case "\\": guard model.hasSidebar else { return false }; model.toggleSidebar()
-            // Something is selected in a chat. The field keeps the keyboard, so it does not know.
-            case "c": return self?.copy() == true
-            case "return": model.submit(openInBB: true)
-            default: return false
-            }
-            return true
-        }
+        panel.onRecord = { [weak self] in self?.record($0) == true }
+        panel.onShortcut = { [weak self] in self?.shortcut($0) == true }
         model.onLayout = { [weak self] in self?.layout() }
         model.onPreview = { [weak self] in self?.preview($0) }
         stage.onMove = { [weak self] moves in
@@ -231,6 +208,50 @@ final class PanelController {
         }
         picker.makeKeyAndOrderFront(nil)
     }
+    /// Returns whether the keys are done with.
+    private func shortcut(_ event: NSEvent) -> Bool {
+        guard model.wide, let chord = Keys.chord(event) else { return false }
+        // Something is selected in a chat. The field keeps the keyboard, so it does not know.
+        if chord == .keys(.command, "c") { return copy() }
+        guard let action = model.shortcuts.action(for: chord) else { return false }
+        // In a text these keys move the caret, as everywhere on a Mac.
+        if model.shortcuts.verdict(on: chord, for: action) == .onlyWithoutText, let text = panel.firstResponder as? NSText, !text.string.isEmpty { return false }
+        if event.isARepeat, !action.repeats { return true }
+        switch action {
+        case .wide: broaden()
+        case .openInBB: model.showInBB(model.layer == .chat ? model.pinnedId : nil)
+        case .dictate: model.toggleDictation()
+        case .new: model.openComposer()
+        case .rename: if model.layer == .chat, let id = model.pinnedId { model.rename(id) }
+        case .unread: model.setAside()
+        case .sideChat: if model.layer == .chat, let id = model.pinnedId { model.sideChat(of: id) }
+        case .close: if model.layer == .chat, let id = model.reading.map(Tiles.file(of:)) ?? model.pinnedId { model.close(id) }
+        case .model: model.toggleModels()
+        case .settings: model.toggleMenu(.settings)
+        case .stop: model.stopAgent()
+        case .sidebar: guard model.hasSidebar else { return false }; model.toggleSidebar()
+        case .sendAndOpen: model.submit(openInBB: true)
+        case .chat1: return model.focus(at: 0)
+        case .chat2: return model.focus(at: 1)
+        case .chat3: return model.focus(at: 2)
+        case .chat4: return model.focus(at: 3)
+        // Usually these come as hot keys.
+        case .next, .previous, .open, .talk: model.press(action)
+        }
+        return true
+    }
+    private func record(_ event: NSEvent) -> Bool {
+        guard model.recording != nil else { return false }
+        if let heard = recorder.hear(event) { model.hear(heard) }
+        return true
+    }
+    /// Those that open the window work everywhere and always. While new keys are being chosen, none does anything.
+    private func holdKeys() {
+        let actions: [Shortcuts.Action] = model.recording != nil ? [] : model.takesArrows ? [.open, .talk, .next, .previous] : [.open, .talk]
+        keys.held = actions.flatMap { action in model.shortcuts[action].compactMap { if case .keys = $0 { HotKeys.Key(action: action, chord: $0) } else { nil } } }
+        if model.refusedKeys != keys.refused { model.refusedKeys = keys.refused }
+    }
+
     private func copy() -> Bool {
         guard let words = stage.board.copied else { return false }
         NSPasteboard.general.clearContents()
@@ -243,7 +264,7 @@ final class PanelController {
     }
 
     private func layout() {
-        arrows.on = model.takesArrows
+        holdKeys()
         if model.wide {
             // Open where the user is looking; stay there until it closes.
             expandedScreen = expandedScreen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }

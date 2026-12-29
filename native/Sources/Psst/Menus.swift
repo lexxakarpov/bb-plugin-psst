@@ -1,3 +1,4 @@
+import PsstCore
 import SwiftUI
 
 // The island's own pickers. They hang from the button that opened them and may reach past the island's edge.
@@ -367,8 +368,9 @@ struct MenuTitle: View {
 
 private struct SettingsMenu: View {
     @Environment(IslandModel.self) private var model
+    @State private var keys = false
     var body: some View {
-        if let settings = model.settings {
+        if keys { ShortcutsPage { withAnimation(Motion.small) { keys = false } }.transition(.opacity) } else if let settings = model.settings {
             VStack(spacing: 0) {
                 MenuTitle("Appearance", first: true)
                 Darkness()
@@ -386,7 +388,10 @@ private struct SettingsMenu: View {
                 Text(model.snapshot?.voice.map { "Dictation is read by \($0), as in bb" } ?? "No dictation: voice is off in bb")
                     .font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
+                MenuTitle("Keyboard")
+                MoreRow(title: "Shortcuts", symbol: "command", note: model.shortcuts == Shortcuts() ? "" : "Changed") { withAnimation(Motion.small) { keys = true } }
             }
+            .transition(.opacity)
         }
     }
     private func row(_ title: String, _ symbol: String, _ on: Bool, _ key: String) -> some View { Row(title: title, symbol: symbol, on: on) { model.set(key, !on) } }
@@ -411,6 +416,29 @@ private struct SettingsMenu: View {
             .onHover { hovering = $0 }
             .accessibilityValue(on ? "on" : "off")
         }
+    }
+}
+
+/// Leads to a page of its own.
+private struct MoreRow: View {
+    let title: String, symbol: String, note: String
+    let action: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
+                Text(title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
+                Spacer(minLength: 6)
+                Text(note).font(.system(size: 12)).foregroundStyle(Ink.faint)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.faint)
+            }
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 

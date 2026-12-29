@@ -29,9 +29,9 @@ struct CaptionView: View {
         HStack(spacing: 0) {
             if open {
                 HStack(spacing: 2) {
-                    if model.hasSidebar { IconButton(symbol: "sidebar.left", help: "Sidebar (⌘\\)", action: model.toggleSidebar) }
+                    if model.hasSidebar { IconButton(symbol: "sidebar.left", help: "Sidebar" + model.hint(.sidebar), action: model.toggleSidebar) }
                     IconButton(symbol: geometry.isWide ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.line.vertical.and.arrow.right",
-                               help: geometry.isWide ? "Narrow window (⌘E)" : "Wide window (⌘E)") { geometry.onBroad?() }
+                               help: (geometry.isWide ? "Narrow window" : "Wide window") + model.hint(.wide)) { geometry.onBroad?() }
                 }
                 .padding(.trailing, 8)
             }
@@ -154,10 +154,10 @@ struct BandButtons: View {
     var body: some View {
         HStack(spacing: 2) {
             if model.desk == .chat {
-                IconButton(symbol: "square.and.pencil", help: "New thread (⌘N)", action: model.openComposer)
+                IconButton(symbol: "square.and.pencil", help: "New thread" + model.hint(.new), action: model.openComposer)
             }
-            IconButton(symbol: "gearshape", help: "Settings", held: model.menu == .settings) { model.toggleMenu(.settings) }.opensMenu(.settings)
-            IconButton(symbol: "arrow.up.forward.app", help: "Open in bb (⌘O)") {
+            IconButton(symbol: "gearshape", help: "Settings" + model.hint(.settings), held: model.menu == .settings) { model.toggleMenu(.settings) }.opensMenu(.settings)
+            IconButton(symbol: "arrow.up.forward.app", help: "Open in bb" + model.hint(.openInBB)) {
                 model.showInBB(model.desk == .chat ? model.pinnedId : nil)
             }
         }

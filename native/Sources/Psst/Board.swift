@@ -54,13 +54,13 @@ final class BoardView: FlatView {
         guard let shares = model.tiles else { return }
         syncing = true
         defer { syncing = false; if let seen = tasked { tasked = nil; unfolded(seen) } }
-        let front = model.front, several = shares.chats.count > 1, movable = model.several, first = shares.chats.first
+        let front = model.front, keys = model.shortcuts, several = shares.chats.count > 1, movable = model.several, first = shares.chats.first
         let pull: Pull? = shown && geometry.still ? .small : nil
         for (id, tile) in tiles {
             if let owner = Tiles.owner(of: id) {
                 guard let sheet = model.sheets[owner] else { continue }
                 tile.head.show(.init(
-                    thread: owner, title: sheet.name, project: sheet.place, front: owner == front, several: several, first: false, movable: movable,
+                    thread: owner, title: sheet.name, project: sheet.place, front: owner == front, several: several, first: false, movable: movable, keys: keys,
                     file: .init(path: sheet.path, name: sheet.name, icon: sheet.isPicture ? "photo" : sheet.page != nil ? "doc.richtext" : "doc.text", here: sheet.here, attached: sheet.attached, back: !sheet.trail.isEmpty, page: sheet.page)))
                 tile.stand(front: !several || owner == front, waits: owner == front && model.pinnedId != front, taken: model.carriedId == id, shown)
                 tile.page.show(sheet, pull)
@@ -73,7 +73,7 @@ final class BoardView: FlatView {
                 thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", project: project == "Personal" ? "" : project,
                 model: runs?.model ?? "", effort: runs?.effort.map(Effort.name) ?? "", status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
                 forking: model.forking == thread, canFork: model.canFork, typed: model.renaming.flatMap { $0.id == thread ? $0.name : nil },
-                front: id == front, several: several, first: id == first, movable: movable, choosing: model.menu == .runs && thread == model.pinnedId))
+                front: id == front, several: several, first: id == first, movable: movable, keys: keys, choosing: model.menu == .runs && thread == model.pinnedId))
             tile.stand(front: !several || id == front, waits: thread != id, taken: model.carriedId == thread, shown)
             tile.tasks.show(model.chat(of: id)?.background)
             tile.page.show(model.chat(of: id), pull)

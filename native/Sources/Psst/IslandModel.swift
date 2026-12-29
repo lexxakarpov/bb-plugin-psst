@@ -53,7 +53,18 @@ final class IslandModel {
     private(set) var layer = Layer.collapsed
     private(set) var desk = Desk.composer
     private(set) var toast: Alert?
-    var menu: MenuKind?
+    var menu: MenuKind? { didSet { if menu != .settings, recording != nil { stopRecording() } } }
+    /// The keys for everything. While new ones are on their way to bb, the window is ahead of it.
+    private(set) var shortcuts = Shortcuts()
+    /// As bb has them, and whether it is just being told of others.
+    @ObservationIgnored private var keptKeys = ""
+    @ObservationIgnored private var tellingKeys = 0
+    /// The keys that are being chosen. `heard`: something else has them, and the user has not said yet whether it may lose them.
+    struct Recording: Equatable { let action: Shortcuts.Action, old: Chord?; var heard: Chord?, verdict: Shortcuts.Verdict? }
+    private(set) var recording: Recording? { didSet { if (recording == nil) != (oldValue == nil) { onLayout?() } } }
+    @ObservationIgnored private var systemKeys: Set<Chord> = []
+    /// Another app was there first, or macOS itself.
+    var refusedKeys: [Chord] = []
     /// The “@” in the text that something is looked for, and the row that Enter takes.
     private(set) var tagSearch: TagSearch?
     var tagRow: String?
@@ -394,6 +405,7 @@ final class IslandModel {
         now.threads = now.list.ids.compactMap { info[$0] }
         (snapshot, unseen) = (now, now.list.sections == next.fresh.sections ? nil : next)
         if dimming == next.settings.darkness { dimming = nil }
+        if tellingKeys == 0, next.settings.shortcuts != keptKeys { keptKeys = next.settings.shortcuts; shortcuts = Shortcuts(keptKeys) }
         if !leaving.isEmpty { leaving.formIntersection(next.threads.map(\.id)) }
         // Switched on or off, it comes and goes before the user's eyes.
         if had != hasSidebar { settleSidebar() }
@@ -1770,6 +1782,73 @@ final class IslandModel {
 
     func set(_ setting: String, _ value: Any) {
         perform { [self] in try await client.post("settings", [setting: value]) }
+    }
+
+    // MARK: Shortcuts
+
+    /// Behind the name of what a button does.
+    func hint(_ action: Shortcuts.Action) -> String { shortcuts[action].first.map { " (\($0.shown))" } ?? "" }
+    /// Keys that worked although another app is in front.
+    func press(_ action: Shortcuts.Action) {
+        switch action {
+        case .open: toggle()
+        // Without a key to let go of, the same keys end it.
+        case .talk: if wide, dictating { toggleDictation() } else { listen() }
+        case .next: step(1)
+        case .previous: step(-1)
+        default: break
+        }
+    }
+
+    /// `old`: the new keys come in its place.
+    func record(_ action: Shortcuts.Action, insteadOf old: Chord?) {
+        systemKeys = Keys.system
+        recording = Recording(action: action, old: old)
+    }
+    func stopRecording() { recording = nil }
+    func hear(_ heard: KeyRecorder.Heard) {
+        guard let now = recording else { return }
+        switch heard {
+        case .escape: stopRecording()
+        case .enter: if now.heard != nil { takeKeys() } else { recording?.verdict = shortcuts.verdict(on: .keys([], "return"), for: now.action) }
+        case .delete:
+            var next = shortcuts
+            if let old = now.old { next.take(old, from: now.action) }
+            keep(next)
+        case .chord(let chord):
+            let verdict = shortcuts.verdict(on: chord, for: now.action, system: systemKeys)
+            switch verdict {
+            case .free, .onlyWithoutText:
+                var next = shortcuts
+                next.give(chord, to: now.action, insteadOf: now.old)
+                keep(next)
+            case .taken: recording = Recording(action: now.action, old: now.old, heard: chord, verdict: verdict)
+            case .refused: recording = Recording(action: now.action, old: now.old, verdict: verdict)
+            }
+        }
+    }
+    /// The other one may lose them.
+    func takeKeys() {
+        guard let now = recording, let chord = now.heard else { return }
+        var next = shortcuts
+        next.give(chord, to: now.action, insteadOf: now.old)
+        keep(next)
+    }
+    func restoreShortcuts() { keep(Shortcuts()) }
+    private func keep(_ next: Shortcuts) {
+        recording = nil
+        guard next != shortcuts else { return }
+        let text = next.changes
+        (shortcuts, keptKeys) = (next, text)
+        onLayout?()
+        tellingKeys += 1
+        perform { [self] in
+            defer { tellingKeys -= 1 }
+            do { try await client.post("settings", ["shortcuts": text]) } catch {
+                if keptKeys == text { keptKeys = settings?.shortcuts ?? ""; shortcuts = Shortcuts(keptKeys); onLayout?() }
+                throw error
+            }
+        }
     }
 
     /// `kept`: this is the one it stays at.
