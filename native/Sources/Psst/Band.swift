@@ -189,10 +189,14 @@ struct ToastView: View {
 /// Under the notch while the window is away: the latest words and what was understood from them.
 struct LiveView: View {
     @Environment(IslandModel.self) private var model
+    @Environment(Geometry.self) private var geometry
+    /// It was there a moment ago and is still fading.
+    @State private var lingers = false
+    private var seen: Bool { model.layer == .live || lingers }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Subtitles(text: words, faint: model.words.isEmpty)
+            Subtitles(text: words, faint: model.words.isEmpty, seen: seen)
             HStack(spacing: 12) {
                 ForEach(tags, id: \.text) { tag in
                     Label(tag.text, systemImage: tag.symbol).foregroundStyle(tag.color).transition(.blurReplace)
@@ -212,6 +216,8 @@ struct LiveView: View {
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 14)
         .overlay(alignment: .bottom) { Comet(on: model.activity != nil).frame(height: 2).padding(.horizontal, 22) }
+        .onChange(of: model.layer) { if model.layer == .live { lingers = true } }
+        .onChange(of: geometry.still) { if geometry.still, model.layer != .live { lingers = false } }
     }
 
     private var words: String {
@@ -230,9 +236,10 @@ struct LiveView: View {
         return [project, (title, chosen ? "sparkles" : "cpu", chosen ? Ink.model : Ink.faint)]
     }
 
-    /// The last two lines. Earlier ones slide up and out as more is said.
+    /// The last two lines. Earlier ones slide up and out as more is said. Unseen, the words are measured and not drawn:
+    /// all of them would be drawn anew, frame by frame, for every letter typed in the window.
     private struct Subtitles: View {
-        let text: String, faint: Bool
+        let text: String, faint: Bool, seen: Bool
         @State private var full: CGFloat = 17
         private static let visible: CGFloat = 36
         var body: some View {
@@ -241,8 +248,9 @@ struct LiveView: View {
                     Text(text).font(.system(size: 14)).foregroundStyle(faint ? Ink.faint : Ink.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity)
-                        .animation(.easeOut(duration: 0.18), value: text)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in withAnimation(Motion.small) { full = height } }
+                        .animation(seen ? .easeOut(duration: 0.18) : nil, value: text)
+                        .opacity(seen ? 1 : 0)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in withAnimation(seen ? Motion.small : nil) { full = height } }
                 }
                 .mask(LinearGradient(stops: [.init(color: .black.opacity(full > Self.visible ? 0 : 1), location: 0), .init(color: .black, location: 0.35)],
                                      startPoint: .top, endPoint: .bottom))
