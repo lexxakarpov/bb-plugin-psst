@@ -279,7 +279,7 @@ final class IslandModel {
     var meter: VoiceMeter { voice.meter }
     var settings: Snapshot.Settings? { snapshot?.settings }
     /// How dark the glass is, in steps up to `darkest`. While it is being chosen, the window is ahead of bb.
-    var darkness: Int { dimming ?? settings?.darkness ?? 3 }
+    var darkness: Int { dimming ?? settings?.darkness ?? 5 }
     static let darkest = 10
     private var dimming: Int?
     var projects: [Project] { snapshot?.projects ?? [] }

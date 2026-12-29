@@ -42,7 +42,7 @@ export function defineSettings(bb: BbPluginApi) {
       type: "number",
       label: "How dark the open window is, from 0 (clear glass) to 10 (almost black)",
       experimental_schema: darkness,
-      default: 3,
+      default: 5,
     },
     liveEyes: { type: "boolean", label: "Lively eyes in the notch: they blink, and look around while threads work", default: true },
     sounds: { type: "boolean", label: "Sounds", default: true },

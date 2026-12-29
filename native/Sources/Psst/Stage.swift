@@ -10,7 +10,7 @@ import SwiftUI
 @MainActor
 final class StageView: NSView {
     static let ear: CGFloat = 36, shoulder: CGFloat = 8, swell = CGSize(width: 26, height: 8)
-    private static let dissolve: CGFloat = 30, depth: Float = 0.24
+    private static let dissolve: CGFloat = 30
     /// The gap between the sidebar and the edge while it is away.
     private static let away: CGFloat = 8
 
@@ -148,7 +148,7 @@ final class StageView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private var roomy = false
     /// How much black lies on the glass. More than 0.8, and it would not be glass any more.
-    private var dark: Float = 0.24
+    private var dark: Float = 0.4
     /// The shoulders have the same shade beside the glass, together with the one under the buttons.
     private var shoulder: Float { layerNow == .collapsed ? 1 : 1 - (1 - dark) * 0.66 }
     private func dim(to next: Float) {
@@ -181,9 +181,9 @@ final class StageView: NSView {
             let side = pinned.map { max(ear + PinnedName.width($0.title), PinnedStatus.width($0)) } ?? ear
             return CGSize(width: geometry.notchWidth + 2 * (side + shoulder), height: geometry.bandHeight)
         }
-        // On a screen without a notch it shows up only when there is something to show.
+        // On a screen without a notch it takes the place of one, and with nothing to tell there are only the eyes.
         if let pinned { return CGSize(width: ear + PinnedName.width(pinned.title) + PinnedStatus.width(pinned) + 2 * shoulder, height: geometry.bandHeight) }
-        return model.attention == 0 && model.runningCount == 0 ? .zero : CGSize(width: 92, height: geometry.bandHeight)
+        return CGSize(width: (model.attention == 0 && model.runningCount == 0 ? ear : 2 * ear + 4) + 2 * shoulder, height: geometry.bandHeight)
     }
     /// With a sidebar the list is as wide as a chat, so that nothing has to widen when it comes and goes.
     private func width(_ layer: Layer) -> CGFloat {
@@ -671,7 +671,7 @@ private final class GroundView: FlatView {
         notch.isHidden = false
         notch.shadowPath = CGPath(roundedRect: CGRect(x: -(size.width + 6) / 2, y: -20, width: size.width + 6, height: size.height + 23), cornerWidth: 14, cornerHeight: 14, transform: nil)
     }
-    private var dark: Float = 0.24, open = false
+    private var dark: Float = 0.4, open = false
     func dim(to next: Float) {
         dark = next
         if open { black.fade(to: next, 0.16) }
