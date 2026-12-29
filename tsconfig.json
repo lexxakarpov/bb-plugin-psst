@@ -4,5 +4,5 @@
     "lib": ["ES2024", "DOM"], "types": ["node"], "noEmit": true, "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["lib", "server.ts", "app.tsx"]
+  "include": ["lib", "server.ts", "host.ts", "app.tsx"]
 }

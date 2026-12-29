@@ -296,7 +296,7 @@ private struct ModelMenu: View {
     @State private var query = ""
     @State private var tab: String?
 
-    private var models: [Model] { model.models.filter { !$0.isAlias } }
+    private var models: [Model] { model.models.filter { !$0.isAlias && $0.works(in: model.project) } }
     private var providers: [(id: String, name: String)] {
         var seen = Set<String>()
         return models.filter { seen.insert($0.providerId).inserted }.map { ($0.providerId, $0.providerName) }

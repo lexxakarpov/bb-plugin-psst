@@ -182,7 +182,12 @@ extension IslandModel {
                 throw error
             }
             guard visit == visits else { return }
-            if file.outside { return Link.openOutside(file) }
+            if file.outside {
+                let place = if file.here { file.attached ? Link.copy(file.path, named: file.name) : URL(filePath: file.path) } else {
+                    try Link.keep(try await client.bytes(file.path, in: thread), of: file.path, named: file.name)
+                }
+                return Link.openOutside(place)
+            }
             // Another place in the same file is no step.
             let now = sheets[thread], trail = now?.path == file.path ? now!.trail : trail
             guard let next = Sheet(file, visit: visit, trail: trail, back: back) else { return }

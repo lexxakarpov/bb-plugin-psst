@@ -5,7 +5,7 @@ import { createThread } from "../lib/http.ts";
 test("a new thread works in the folder of its project, or where it was asked to in a copy of its own", async () => {
   const asked = [];
   const bb = { sdk: { threads: { spawn: async (request) => (asked.push(request.environment), { id: "thr" }) } } };
-  const state = { projects: [{ id: "repo", personal: false, hostId: "mac", repo: true }, { id: "plain", personal: false, hostId: "mac", repo: false }, { id: "mine", personal: true, repo: false }], tags: () => [], schedule() {} };
+  const state = { projects: [{ id: "repo", personal: false, hostId: "mac", repo: true }, { id: "plain", personal: false, hostId: "mac", repo: false }, { id: "mine", personal: true, repo: false }], tags: () => [], models: [{ providerId: "claude-code", id: "opus", hosts: ["laptop"] }], schedule() {} };
   for (const workspace of [undefined, "folder", "worktree"]) for (const projectId of ["repo", "plain", "mine"]) await createThread(bb, state, { projectId, text: "hello", attachments: [], workspace });
   const kinds = asked.map(({ hostId, workspace }) => [hostId, workspace.type].join(" "));
   const usual = ["mac unmanaged", "mac unmanaged", " personal"];
@@ -16,9 +16,16 @@ test("a new thread works in the folder of its project, or where it was asked to 
 test("files go along with the words as bb has named them, and alone if there are no words", async () => {
   const asked = [];
   const bb = { sdk: { threads: { spawn: async (request) => (asked.push(request.input), { id: "thr" }) } } };
-  const state = { projects: [{ id: "repo", personal: false, hostId: "mac" }], tags: () => [], schedule() {} };
+  const state = { projects: [{ id: "repo", personal: false, hostId: "mac" }], tags: () => [], models: [{ providerId: "claude-code", id: "opus", hosts: ["laptop"] }], schedule() {} };
   const plan = { type: "localFile", path: "plan-1.pdf", name: "übersicht.pdf", mimeType: "application/pdf", sizeBytes: 5 };
   await createThread(bb, state, { projectId: "repo", text: "have a look", attachments: [plan] });
   await createThread(bb, state, { projectId: "repo", text: "", attachments: [plan] });
   assert.deepEqual(asked, [[{ type: "text", text: "have a look", mentions: [] }, plan], [plan]]);
+});
+
+test("a task without a project goes to a machine that has its model", async () => {
+  const spawned = [], bb = { sdk: { threads: { spawn: async (request) => (spawned.push(request), { id: "t" }) } } };
+  const state = { projects: [{ id: "mine", personal: true }], tags: () => [], models: [{ providerId: "claude-code", id: "opus", hosts: ["laptop"] }], schedule() {} };
+  for (const model of ["opus", undefined]) await createThread(bb, state, { projectId: "mine", text: "hello", attachments: [], providerId: "claude-code", model });
+  assert.deepEqual(spawned.map(({ environment }) => environment.hostId), ["laptop", undefined]);
 });

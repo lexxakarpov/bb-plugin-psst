@@ -7,6 +7,7 @@ import { shortTitle, State } from "../lib/state.ts";
 
 const quiet = { activeBackgroundAgentCount: 0, activeBackgroundCommandCount: 0, activePlanModeCount: 0, activeWorkflowCount: 0 };
 const system = { config: async () => ({ primaryHostId: "mac" }) };
+const alone = { list: async () => [{ id: "mac", status: "connected" }] };
 const model = (name) => ({ model: name, displayName: name, isDefault: true, supportedReasoningEfforts: [], defaultReasoningEffort: null });
 
 test("providers that are not up yet are asked again, and one that falls silent keeps its models", async () => {
@@ -15,6 +16,7 @@ test("providers that are not up yet are asked again, and one that falls silent k
   const sdk = {
     projects: { list: async () => [] },
     providers: { list: async () => providers.map((id) => ({ id, displayName: id, available: true, capabilities: { permissionModes: ["accept-edits"] } })) },
+    hosts: alone,
     system: { ...system, executionOptions: async ({ providerId }) => { if (!up[providerId]) throw new Error("not connected"); return { models: up[providerId] }; } },
     threads: { list: async () => [] },
   };
@@ -31,12 +33,31 @@ test("providers that are not up yet are asked again, and one that falls silent k
   assert.deepEqual([state.complete, state.models.map(({ id }) => id).join(" ")], [false, "opus sol"]);
 });
 
+test("the agents may be on another machine than bb", async () => {
+  const on = { mac: { codex: ["sol"] }, laptop: { claude: ["opus"], codex: ["sol", "luna"] }, slow: {}, asleep: { claude: ["old"] } };
+  const sdk = {
+    projects: { list: async () => [] },
+    providers: { list: async ({ hostId = "mac" }) => { if (hostId === "slow") throw new Error("timeout"); return Object.keys(on[hostId]).map((id) => ({ id, displayName: id, available: true, capabilities: { permissionModes: [] } })); } },
+    hosts: { list: async () => Object.keys(on).map((id) => ({ id, status: id === "asleep" ? "disconnected" : "connected" })) },
+    system: { ...system, executionOptions: async ({ hostId = "mac", providerId }) => ({ models: on[hostId][providerId].map(model) }) },
+    threads: { list: async () => [] },
+  };
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+  const models = () => state.models.map(({ id, hosts }) => `${id}: ${hosts}`);
+  await state.refresh();
+  assert.deepEqual([state.complete, models()], [true, ["sol: mac,laptop", "opus: laptop", "luna: laptop"]]);
+  // None on the machine of bb.
+  on.mac = {};
+  await state.reload();
+  assert.deepEqual([state.complete, models()], [true, ["opus: laptop", "sol: laptop", "luna: laptop"]]);
+});
+
 test("a tagged thread goes to bb with its title and its project", async () => {
   const row = (id, title, more) => ({ id, title, projectId: "p", visibility: "visible", archivedAt: null, parentThreadId: null, status: "idle", lastReadAt: 1, latestAttentionAt: 0, updatedAt: 1, activity: quiet, ...more });
   const sdk = {
     projects: { list: async () => [] },
     providers: { list: async () => [] },
-    system,
+    system, hosts: alone,
     threads: { list: async () => [row("thr_a", "weekly  stats"), row("thr_c", "child", { parentThreadId: "thr_a" })] },
   };
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
@@ -49,7 +70,7 @@ test("a tagged thread goes to bb with its title and its project", async () => {
 
 const old = 1_000_000;
 const bbWith = (rows, more = {}) => {
-  const sdk = { projects: { list: async () => [] }, providers: { list: async () => [] }, system, threads: { list: async ({ includeHidden }) => rows.filter((row) => includeHidden || row.visibility === "visible"), ...more } };
+  const sdk = { projects: { list: async () => [] }, providers: { list: async () => [] }, system, hosts: alone, threads: { list: async ({ includeHidden }) => rows.filter((row) => includeHidden || row.visibility === "visible"), ...more } };
   return new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
 };
 const thread = (id, more) => ({ id, title: id, projectId: "p", visibility: "visible", archivedAt: null, parentThreadId: null, sourceThreadId: null, originKind: null, originPluginId: null, status: "idle", lastReadAt: 1, latestAttentionAt: 0, createdAt: 0, updatedAt: old, activity: quiet, ...more });
@@ -131,7 +152,7 @@ test("a watcher that ends without waking its agent is noticed, and a busy thread
   const rows = [thread("a", { activity: { ...quiet, activeBackgroundCommandCount: 1 } })], heard = {}, asked = [];
   let tasks = [{ itemId: "x" }], reads = 0;
   const sdk = {
-    projects: { list: async () => [] }, providers: { list: async () => [] }, system,
+    projects: { list: async () => [] }, providers: { list: async () => [] }, system, hosts: alone,
     threads: { list: async () => (reads++, rows), experimental_backgroundTasks: { list: async ({ threadId }) => (asked.push(threadId), { backgroundTasks: tasks }) } },
   };
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} }, events: { on: (name, handler) => (heard[name] = handler) } }, () => {});
@@ -146,16 +167,23 @@ test("a watcher that ends without waking its agent is noticed, and a busy thread
   assert.equal(state.threads[0].background, false);
 });
 
-test("a project Git keeps on this Mac offers a copy of its own, and a thread in one names its branch", async (t) => {
+test("a project that Git keeps offers a copy of its own, on whatever machine it is, and a thread in one names its branch", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "psst-state-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   await mkdir(join(home, "repo", ".git"), { recursive: true });
   const project = (id, hostId, path) => ({ id, name: id, kind: "standard", sources: [{ isDefault: true, hostId, path }] });
-  const projects = { list: async () => [project("repo", "mac", join(home, "repo")), project("plain", "mac", home), project("far", "other", join(home, "repo"))], newThreadExecution: async () => null, defaultExecutionOptions: async () => null };
+  const projects = { list: async () => [project("repo", "mac", join(home, "repo")), project("plain", "mac", home), project("far", "other", "/w/repo"), project("bare", "other", "/w/bare"), project("asleep", "third", "/w/repo")], newThreadExecution: async () => null, defaultExecutionOptions: async () => null };
+  const hosts = {
+    ...alone,
+    pathsExist: async ({ hostId, paths }) => {
+      if (hostId === "third") throw new Error("Host is not connected");
+      return { existence: Object.fromEntries(paths.map((path) => [path, path === "/w/repo/.git"])) };
+    },
+  };
   const threads = { list: async () => [thread("a", { projectId: "repo", environmentIsWorktree: true, environmentBranchName: "bb/tidy" }), thread("b", { projectId: "repo", environmentBranchName: "main" })] };
-  const state = new State({ pluginId: "psst", sdk: { projects, threads, providers: { list: async () => [] }, system }, log: { warn() {} } }, () => {});
+  const state = new State({ pluginId: "psst", sdk: { projects, threads, providers: { list: async () => [] }, system, hosts }, log: { warn() {} } }, () => {});
   await state.refresh();
-  assert.deepEqual(state.projects.map(({ id, repo }) => [id, repo]), [["repo", true], ["plain", false], ["far", false]]);
+  assert.deepEqual(state.projects.map(({ id, repo }) => [id, repo]), [["repo", true], ["plain", false], ["far", true], ["bare", false], ["asleep", false]]);
   assert.deepEqual(state.threads.map(({ id, worktree }) => [id, worktree]).sort(), [["a", "bb/tidy"], ["b", null]]);
 });
 

@@ -1,7 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Nodes } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { posix } from "node:path";
 import { z } from "zod";
@@ -24,6 +23,8 @@ export const fileQuery = z.strictObject({
   attached: z.string().min(1).max(1000).optional(),
 });
 type FileQuery = z.infer<typeof fileQuery>;
+/** A file by its full path, as `readFile` has found it. */
+export const placeQuery = z.strictObject({ threadId: fileQuery.shape.threadId, path: z.string().startsWith("/").max(4000) });
 
 /** A file that a message or another file links to. */
 export interface LinkedFile {
@@ -62,9 +63,9 @@ export function readLink(link: string) {
 }
 
 /** Where a path may lead. In a document it counts from there, or, as many write it, from the folder of the project. */
-export function placesOf(path: string, folder: string | null, from?: string): string[] {
+export function placesOf(path: string, folder: string | null, from?: string, home = homedir()): string[] {
   if (!path) return from ? [from] : [];
-  if (path.startsWith("~/")) return [posix.join(homedir(), path.slice(2))];
+  if (path.startsWith("~/")) return [posix.join(home, path.slice(2))];
   const places = path.startsWith("/") ? [path] : from ? [posix.resolve(posix.dirname(from), path)] : [];
   if (folder) places.push(posix.join(folder, path));
   return [...new Set(places)];
@@ -140,36 +141,42 @@ export function documentParts(text: string, path: string): ChatPart[] {
 function placeOf(path: string, folder: string | null): string {
   const place = posix.dirname(path);
   if (folder && (place === folder || place.startsWith(folder + "/"))) return posix.join(posix.basename(folder), posix.relative(folder, place));
-  return place === homedir() || place.startsWith(homedir() + "/") ? "~" + place.slice(homedir().length) : place;
+  // It may be on another machine, with another home.
+  return place.replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, "~");
 }
 
 const status = (error: unknown) => (error as { status?: number } | null)?.status;
 
-export async function readFile(bb: BbPluginApi, { threadId, link, from, known, attached }: FileQuery): Promise<LinkedFile> {
-  const target = readLink(link);
+/** The folder of a thread, and the machine a file is on: attachments are with bb itself, wherever the thread works. */
+async function machine(bb: BbPluginApi, threadId: string) {
   const [folder, { primaryHostId }] = await Promise.all([root(bb, threadId, "workspace").catch(() => null), bb.sdk.system.config()]);
+  return { folder, primaryHostId, hostOf: (path: string) => (isAttachment(bb, path) ? null : folder?.hostId) ?? primaryHostId ?? undefined };
+}
+
+/** `mac`: where the app is, if not on the machine of bb. */
+export async function readFile(bb: BbPluginApi, { threadId, link, from, known, attached }: FileQuery, mac?: string): Promise<LinkedFile> {
+  const target = readLink(link);
+  const { folder, primaryHostId, hostOf } = await machine(bb, threadId);
   const folderPath = folder?.rootPath ?? null;
+  const away = folder && folder.hostId !== primaryHostId && target.path.startsWith("~/");
+  const home = away ? (await bb.sdk.hosts.directory({ hostId: folder.hostId })).directory : undefined;
   const paths =
     attached === undefined
       ? // A name may also look like a place in a file.
-        [...placesOf(target.path, folderPath, from), ...(from && !target.path ? [] : placesOf(decoded(link), folderPath, from))]
+        [...placesOf(target.path, folderPath, from, home), ...(from && !target.path ? [] : placesOf(decoded(link), folderPath, from, home))]
       : [link.startsWith("/") ? link : placeOfAttachment(bb, (await bb.sdk.threads.get({ threadId })).projectId, link)];
   for (const path of new Set(paths)) {
-    // The attachments are with bb itself, wherever the thread works.
-    const kept = isAttachment(bb, path);
-    const hostId = (kept ? null : folder?.hostId) ?? primaryHostId ?? undefined;
-    const here = hostId === primaryHostId;
+    const kept = isAttachment(bb, path), hostId = hostOf(path), here = hostId === (mac ?? primaryHostId);
     const about = { path, name: attached ?? (kept ? givenName(path) : posix.basename(path)), place: kept ? "attached" : placeOf(path, folderPath), here, attached: kept };
-    const elsewhere = (): LinkedFile => {
-      if (!here) throw new Error(`“${about.name}” is on another machine. Only text and pictures can be shown from there.`);
-      return { ...about, mark: "", parts: null, outside: true, at: null };
-    };
+    const elsewhere = (): LinkedFile => ({ ...about, mark: "", parts: null, outside: true, at: null });
+    const isFolder = () => (hostId ? bb.sdk.hosts.directory({ hostId, path }).then(() => true, () => false) : false);
     const file = await bb.sdk.files.read({ path, hostId }).catch(async (error) => {
       // Also if something on the way there is no folder.
       if (status(error) === 404 || /\bENOTDIR\b/.test(String(error))) return null;
-      // A folder, or more than bb reads.
-      if (status(error) === 413 || (here && (await stat(path).catch(() => null))?.isDirectory())) return elsewhere();
-      throw error;
+      const large = status(error) === 413, folder = !large && (await isFolder());
+      if (!large && !folder) throw error;
+      if (here) return elsewhere();
+      throw new Error(`“${about.name}” is on another machine, and ${large ? "too large to be brought here" : "a folder"}.`);
     });
     if (!file) continue;
     if ("outside" in file) return file;
@@ -198,4 +205,10 @@ export async function readFile(bb: BbPluginApi, { threadId, link, from, known, a
     return shown(() => (text.trim() ? [{ kind: "text", text: fenced(text.slice(skipped).trimEnd()) }, ...rest] : []), target.line === null ? null : { line: Math.max(1, target.line - skipped) });
   }
   throw new Error(`There is no file ${(attached ?? target.path) || decoded(link)}`);
+}
+
+export async function readBytes(bb: BbPluginApi, { threadId, path }: z.infer<typeof placeQuery>) {
+  const { hostOf } = await machine(bb, threadId);
+  const file = await bb.sdk.files.read({ path, hostId: hostOf(path) });
+  return Buffer.from(file.content, file.contentEncoding);
 }

@@ -1,62 +1,96 @@
 import { definePluginApp, useRealtime, useRealtimeConnectionState, useRpc } from "@get-bb/plugin-sdk/app";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { NATIVE, nativeAgain, nativeState, type NativeState, nativeStatus } from "./lib/native-status.ts";
+import { type Macs, macs, type MacState, NATIVE, nativeAgain, nativeStatus, nativeTurn } from "./lib/native-status.ts";
 import { nextThread } from "./lib/next.ts";
 
-const contract = { status: nativeStatus, again: nativeAgain };
+const contract = { status: nativeStatus, again: nativeAgain, turn: nativeTurn };
 
-/** How Psst.app is doing, for as long as somebody looks. */
+/** How Psst.app is doing on the Macs, for as long as somebody looks. */
 function useNative() {
   const rpc = useRpc<typeof contract>(), connection = useRealtimeConnectionState();
-  const [now, setNow] = useState<NativeState | null>(null);
-  useRealtime(NATIVE, (news) => setNow(nativeState.parse(news)));
+  const [now, setNow] = useState<Macs | null>(null);
+  useRealtime(NATIVE, (news) => setNow(macs.parse(news)));
   // News told while the connection was away is lost.
   useEffect(() => {
     if (connection === "connected") void rpc.call("status", {}).then(setNow, () => {});
   }, [connection, rpc]);
-  const again = useCallback(() => void rpc.call("again", {}).catch(() => {}), [rpc]);
-  return { now, again };
+  const again = useCallback((id: string) => void rpc.call("again", { id }).catch(() => {}), [rpc]);
+  const turn = useCallback((id: string, on: boolean) => void rpc.call("turn", { id, on }).catch(() => {}), [rpc]);
+  return { now, again, turn };
+}
+type Native = ReturnType<typeof useNative>;
+
+function News() {
+  const { now, again, turn } = useNative();
+  return now?.macs.map((mac) => <NewsOf key={mac.id} {...{ mac, again, turn }} several={now.macs.length > 1} />);
 }
 
 /** Building takes minutes, and until it is done nothing on the Mac says that Psst is on its way. */
-function News() {
-  const { now, again } = useNative();
+function NewsOf({ mac, several, again, turn }: { mac: MacState; several: boolean } & Pick<Native, "again" | "turn">) {
   /** What the toast says now. */
   const told = useRef<"building" | "failed" | null>(null);
-  const { state, first = false, problem } = now ?? {};
+  const { id: macId, name, state, first, problem } = mac;
   useEffect(() => {
-    const id = "psst-native", before = told.current;
+    const id = `psst-native-${macId}`, before = told.current;
+    const on = several ? ` on ${name}` : "", your = several ? name : "your Mac";
     if (state === "building") {
       told.current = "building";
-      toast.loading(first ? "Psst is being built for your Mac" : "Psst is being updated", { id, description: "It takes one to three minutes. You can go on working.", duration: Infinity });
+      toast.loading(first ? `Psst is being built for ${your}` : `Psst is being updated${on}`, { id, description: "It takes one to three minutes. You can go on working.", duration: Infinity });
     } else if (state === "failed" && problem) {
       told.current = "failed";
-      toast.error("Psst is not running", { id, description: problem, duration: Infinity, action: { label: "Try again", onClick: again } });
-    } else if (state === "running" || state === "off") {
+      toast.error(`Psst is not running${on}`, {
+        id,
+        description: problem,
+        duration: Infinity,
+        action: { label: "Try again", onClick: () => again(macId) },
+        // Not every Mac has to have it.
+        ...(several ? { cancel: { label: "Not there", onClick: () => turn(macId, false) } } : {}),
+      });
+    } else {
       told.current = null;
       // Only a build that somebody saw begin is worth a word when it is done.
       if (state === "running" && before === "building") {
-        toast.success(first ? "Psst is in the notch of your Mac" : "Psst is up to date", { id, description: first ? "Press Option twice." : undefined, duration: 6000 });
+        toast.success(first ? `Psst is in the notch of ${your}` : `Psst is up to date${on}`, { id, description: first ? "Press Option twice." : undefined, duration: 6000 });
       } else if (before) toast.dismiss(id);
     }
-  }, [state, first, problem, again]);
+  }, [macId, name, several, state, first, problem, again, turn]);
+  // The Mac is gone, and nobody would say how it went on.
+  useEffect(() => () => void (told.current && toast.dismiss(`psst-native-${macId}`)), [macId]);
   return null;
 }
 
 /** Below the settings: the same, for whoever comes to look. */
 function Status() {
-  const { now, again } = useNative();
+  const { now, again, turn } = useNative();
   if (!now) return null;
-  const words = { off: "Switched off", building: "Being built. It takes one to three minutes", running: "Running. Press Option twice", failed: now.problem ?? "Not running" }[now.state];
+  if (now.problem) return <p className="text-sm text-muted-foreground">{now.problem}</p>;
+  const button = "shrink-0 rounded-md border border-border px-3 py-1 hover:bg-accent";
   return (
-    <div className="flex items-center justify-between gap-4 text-sm">
-      <span className={now.state === "failed" ? "text-destructive-text" : "text-muted-foreground"}>{words}</span>
-      {now.state === "failed" && (
-        <button type="button" onClick={again} className="shrink-0 rounded-md border border-border px-3 py-1 hover:bg-accent">
-          Try again
-        </button>
-      )}
+    <div className="flex flex-col gap-3 text-sm">
+      {now.macs.map(({ id, name, state, problem, on }) => {
+        const words = { off: "Switched off", building: "Being built. It takes one to three minutes", running: "Running. Press Option twice", waiting: problem, failed: problem ?? "Not running" }[state];
+        return (
+          <div key={id} className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              {now.macs.length > 1 && <div className="truncate">{name}</div>}
+              <div className={state === "failed" ? "text-destructive-text" : "text-muted-foreground"}>{words}</div>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              {state === "failed" && (
+                <button type="button" onClick={() => again(id)} className={button}>
+                  Try again
+                </button>
+              )}
+              {(now.macs.length > 1 || !on) && (
+                <button type="button" onClick={() => turn(id, !on)} className={button}>
+                  {on ? "Turn off" : "Turn on"}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

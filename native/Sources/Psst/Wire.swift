@@ -61,7 +61,7 @@ struct Limits: Decodable, Identifiable, Equatable {
 }
 
 struct Project: Decodable, Identifiable, Equatable {
-    let id: String, name: String, personal: Bool, repo: Bool, providerId: String?, model: String?, effort: String?
+    let id: String, name: String, personal: Bool, repo: Bool, hostId: String?, providerId: String?, model: String?, effort: String?
     var label: String { personal ? "No project" : name }
 }
 
@@ -71,6 +71,10 @@ struct Model: Decodable, Equatable {
     /// "Opus alias" only repeats a real version.
     var isAlias: Bool { name.lowercased().hasSuffix(" alias") }
     let providerId: String, providerName: String, id: String, name: String, isDefault: Bool, efforts: [String], defaultEffort: String?
+    /// The machines that have it.
+    let hosts: [String]
+    /// A project works where its folder is.
+    func works(in project: Project?) -> Bool { project.map { $0.personal || $0.hostId.map(hosts.contains) != false } ?? true }
     /// What a thread goes on with. It keeps its effort if this model has one like that.
     func runs(like old: Chat.Runs, effort: String?) -> Chat.Runs {
         Chat.Runs(providerId: providerId, model: id, effort: [effort, old.effort, defaultEffort].compactMap { $0 }.first(where: efforts.contains))

@@ -2,8 +2,8 @@ import { type BbPluginApi, defineRpcContract } from "@get-bb/plugin-sdk";
 import { standsAlone } from "bb-plugin-quiet-sidebar/core";
 import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
-import { NativeService } from "./lib/native-service.ts";
-import { NATIVE, nativeAgain, nativeStatus } from "./lib/native-status.ts";
+import { Macs } from "./lib/macs.ts";
+import { type MacState, NATIVE, nativeAgain, nativeStatus, nativeTurn } from "./lib/native-status.ts";
 import { nextThread } from "./lib/next.ts";
 import { type HelperCommand, Revisions } from "./lib/revisions.ts";
 import { Router } from "./lib/router.ts";
@@ -13,11 +13,11 @@ import { Tour } from "./lib/tour.ts";
 import { Speech } from "./lib/voice.ts";
 
 const COMMANDS = {
-  status: "Show the helper, connection and last error",
-  start: "Turn the island on",
-  stop: "Turn the island off",
-  restart: "Relaunch the helper",
-  rebuild: "Recompile the helper and relaunch it",
+  status: "Show on which Macs Psst runs, and if not, why",
+  start: "Turn Psst on",
+  stop: "Turn Psst off",
+  restart: "Relaunch the app",
+  rebuild: "Compile the app anew and relaunch it",
   open: "Open the window",
   close: "Fold the window into the notch",
   toggle: "Open or fold the window",
@@ -28,7 +28,7 @@ const COMMANDS = {
 /** bb has no news for the models, the voice service and the limits, so they are looked up; sooner while something is missing. */
 const LOOK_EVERY = 60_000;
 const RETRY_FIRST = 1_000;
-const USAGE = "Usage: bb psst " + Object.keys(COMMANDS).join("|") + " [--json]";
+const USAGE = "Usage: bb psst " + Object.keys(COMMANDS).join("|") + " [--mac <name>] [--json]";
 
 export default async function psst(bb: BbPluginApi) {
   const handle = defineSettings(bb);
@@ -36,7 +36,7 @@ export default async function psst(bb: BbPluginApi) {
   let lastSeen: number | null = null;
   const revisions = new Revisions();
   const state = new State(bb, () => revisions.bump(), () => settings.allAlerts);
-  const native = new NativeService(bb, () => bb.realtime.publish(NATIVE, native.state));
+  const macs = new Macs(bb, { enabled: () => settings.enabled, revisions, changed: () => bb.realtime.publish(NATIVE, macs.told), moved: () => void state.reload() });
   const speech = new Speech(bb);
   const usage = new Usage(bb, () => revisions.bump());
   const tour = new Tour();
@@ -53,7 +53,7 @@ export default async function psst(bb: BbPluginApi) {
   handle.onChange((next, previous) => {
     settings = next;
     revisions.bump();
-    if (next.enabled !== previous.enabled) void native.control(next.enabled ? "start" : "stop").catch(() => {});
+    if (next.enabled !== previous.enabled) void macs.switched();
   });
   registerHttp(bb, {
     state,
@@ -61,17 +61,23 @@ export default async function psst(bb: BbPluginApi) {
     router,
     speech,
     usage,
+    seenElsewhere: (...picture) => macs.seen(...picture),
     settings: () => settings,
     save: (change) => handle.experimental_set(change),
     seen: () => (lastSeen = Date.now()),
   });
 
-  bb.rpc.register(defineRpcContract({ next: nextThread, status: nativeStatus, again: nativeAgain }), {
+  bb.rpc.register(defineRpcContract({ next: nextThread, status: nativeStatus, again: nativeAgain, turn: nativeTurn }), {
     next: ({ from, by }) => ({ threadId: tour.step(state.threads.filter(standsAlone), from, by) }),
-    status: () => native.state,
-    again: async () => {
+    status: () => macs.told,
+    again: async ({ id }) => {
       if (!settings.enabled) await handle.experimental_set({ enabled: true });
-      void native.control("restart").catch(() => {});
+      void macs.restart(id).catch(() => {});
+      return {};
+    },
+    turn: async ({ id, on }) => {
+      if (on && !settings.enabled) await handle.experimental_set({ enabled: true });
+      void macs.turn(id, on).catch(() => {});
       return {};
     },
   });
@@ -90,8 +96,7 @@ export default async function psst(bb: BbPluginApi) {
       };
       try {
         const ready = look(true).then(() => router.start());
-        await Promise.all([ready, native.run(signal, () => settings.enabled)]);
-        if (!signal.aborted) await new Promise((done) => signal.addEventListener("abort", done, { once: true }));
+        await Promise.all([ready, macs.run(signal)]);
       } finally {
         clearTimeout(next);
         state.stop();
@@ -107,16 +112,14 @@ export default async function psst(bb: BbPluginApi) {
 
   const status = () => ({
     enabled: settings.enabled,
-    pid: native.pid,
-    building: native.building,
-    connected: revisions.connected > 0,
+    ...macs.told,
     lastSeen,
     projects: state.projects.length,
     models: state.models.length,
     threads: state.threads.length,
     /** Who turns a dictation into text; null: bb has none. */
     voice: speech.service,
-    lastError: native.lastError ?? state.lastError ?? speech.lastError,
+    lastError: state.lastError ?? speech.lastError,
   });
 
   bb.cli.register({
@@ -127,14 +130,22 @@ export default async function psst(bb: BbPluginApi) {
       summary,
       usage: `bb psst ${name}${name === "say" ? " <text> [--send]" : name === "route" ? " <text>" : ""}`,
     })),
-    async run(argv) {
+    async run(argv, { threadId }) {
       const [name = "status", ...rest] = argv;
+      // “--mac <name>” may stand anywhere, but not in what is said.
+      const at = name === "say" || name === "route" ? -1 : rest.indexOf("--mac");
+      const mac = at < 0 ? null : (rest.splice(at, 2)[1] ?? "");
       const json = rest.includes("--json");
       const args = rest.filter((arg) => arg !== "--json");
       const fail = (message: string) => ({ exitCode: 1, stderr: message });
       if (!Object.hasOwn(COMMANDS, name)) return fail(USAGE);
-      const send = (command: HelperCommand) =>
-        revisions.command(command)
+      /** Whoever asks in a thread most likely sits at the machine it works on. */
+      const here = async () => {
+        const environmentId = threadId && (await bb.sdk.threads.get({ threadId }).catch(() => null))?.environmentId;
+        return environmentId ? (await bb.sdk.environments.get({ environmentId }).catch(() => null))?.hostId ?? null : null;
+      };
+      const send = async (command: HelperCommand) =>
+        (await macs.command(command, mac, await here()))
           ? { exitCode: 0, stdout: json ? '{"ok":true}' : "ok" }
           : fail("Psst is not connected. Run: bb psst status");
       try {
@@ -143,11 +154,11 @@ export default async function psst(bb: BbPluginApi) {
           case "close":
           case "toggle":
           case "listen":
-            return send({ action: name });
+            return await send({ action: name });
           case "say": {
             const text = args.filter((arg) => arg !== "--send").join(" ").trim();
             if (!text || text.length > 8000) return fail("Usage: bb psst say <text> [--send]");
-            return send({ action: "say", text, send: args.includes("--send") });
+            return await send({ action: "say", text, send: args.includes("--send") });
           }
           case "route": {
             const text = args.join(" ").trim();
@@ -162,24 +173,26 @@ export default async function psst(bb: BbPluginApi) {
           }
           case "start":
           case "stop":
-            await handle.experimental_set({ enabled: name === "start" });
-            await native.control(name);
+            if (mac !== null) await macs.turn(macs.idOf(mac), name === "start");
+            if (mac === null || name === "start") await handle.experimental_set({ enabled: name === "start" });
+            if (mac === null) await macs.switched();
             break;
           case "restart":
           case "rebuild":
             if (!settings.enabled) await handle.experimental_set({ enabled: true });
-            await native.control(name);
+            await macs.control(name, mac);
         }
       } catch (error) {
         return fail(error instanceof Error ? error.message : String(error));
       }
       const now = status();
       if (json) return { exitCode: 0, stdout: JSON.stringify(now) };
-      const helper = now.building ? "building, one to three minutes" : now.pid ? `running (PID ${now.pid})` : "stopped";
+      const how = ({ state, pid, problem }: MacState) =>
+        ({ building: "building, one to three minutes", running: `running (PID ${pid})`, off: "off", waiting: problem, failed: problem })[state];
       return {
         exitCode: 0,
         stdout:
-          `Psst: ${helper}, ${now.connected ? "connected" : "not connected"}\n` +
+          (now.macs.map((mac) => `${mac.name}: ${how(mac)}\n`).join("") || `${now.problem ?? "bb is still looking for its machines"}\n`) +
           `${now.projects} projects, ${now.models} models, ${now.threads} threads\n` +
           `Dictation: ${now.voice ? `${now.voice}, as in bb` : "off, bb has no voice service"}` +
           (now.lastError ? `\nLast error: ${now.lastError}` : ""),

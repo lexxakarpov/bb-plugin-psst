@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { test } from "node:test";
-import { documentParts, placesOf, readFile, readLink } from "../lib/files.ts";
+import { documentParts, placesOf, readBytes, readFile, readLink } from "../lib/files.ts";
 
 const folder = "/w/robot";
 /** A bb that has these files, by their full paths. */
@@ -13,6 +13,12 @@ function files(contents, { path = folder, hostId = "mac" } = {}) {
     sdk: {
       system: { config: async () => ({ primaryHostId: "mac" }) },
       threads: { get: async () => ({ projectId: "p1", environment: path && { id: "e", path, hostId } }) },
+      hosts: {
+        directory: async ({ hostId, path }) => {
+          if (path && contents[path] !== 400) throw new Error("HTTP 400");
+          return { directory: path ?? `/home/of ${hostId}`, entries: [], parent: null, roots: [] };
+        },
+      },
       files: {
         read: async (args) => {
           asked.push(args);
@@ -25,7 +31,7 @@ function files(contents, { path = folder, hostId = "mac" } = {}) {
     },
   };
 }
-const open = (bb, link, more) => readFile(bb, { threadId: "t1", link, ...more });
+const open = (bb, link, more, mac) => readFile(bb, { threadId: "t1", link, ...more }, mac);
 
 test("a link says which file it is, and where in it", () => {
   const read = (link) => Object.values(readLink(link));
@@ -112,12 +118,30 @@ test("pictures are shown; pages, documents of other apps and what is too large g
   assert.equal(outside, true);
 });
 
-test("on another machine only what can be shown is opened", async () => {
-  const bb = files({ "/w/robot/a.md": "x", "/w/robot/a.html": "<p>x", "/w/robot/a.zip": { content: "AA", contentEncoding: "base64", mimeType: null } }, { hostId: "server" });
+test("what is on another machine is shown, or comes as a copy for another app", async () => {
+  const contents = { "/w/robot/a.md": "x", "/w/robot/a.html": "<p>x", "/w/robot/a.zip": { content: "AAAA", contentEncoding: "base64", mimeType: null }, "/w/robot/film.mov": 413, "/w/robot/src": 400, "/home/of server/b.md": "y" };
+  const bb = files(contents, { hostId: "server" });
   assert.equal((await open(bb, "a.md")).outside, false);
   assert.equal((await open(bb, "a.html")).parts[0].text, "```\n<p>x\n```");
   assert.deepEqual(bb.asked[0], { path: "/w/robot/a.md", hostId: "server" });
-  await assert.rejects(open(bb, "a.zip"), /“a.zip” is on another machine/);
+  const { outside, here, path } = await open(bb, "a.zip");
+  assert.deepEqual([outside, here, path], [true, false, "/w/robot/a.zip"]);
+  assert.deepEqual([...(await readBytes(bb, { threadId: "t1", path }))], [0, 0, 0]);
+  assert.equal(bb.asked.at(-1).hostId, "server");
+  await assert.rejects(open(bb, "film.mov"), /“film.mov” is on another machine, and too large/);
+  await assert.rejects(open(bb, "src"), /“src” is on another machine, and a folder/);
+  // Its home folder is not the one here.
+  assert.equal((await open(bb, "~/b.md")).path, "/home/of server/b.md");
+});
+
+test("for an app on another Mac, “here” is that Mac", async () => {
+  const contents = { "/w/robot/a.html": "<p>x", "/w/robot/src": 400, "/data/attachments/p1/x.pdf": { content: "AAAA", contentEncoding: "base64", mimeType: "application/pdf" } };
+  const there = files(contents, { hostId: "laptop" });
+  for (const link of ["a.html", "src"]) assert.deepEqual(await open(there, link, {}, "laptop").then(({ outside, here }) => [outside, here]), [true, true]);
+  assert.equal((await open(files(contents), "a.html", {}, "laptop")).here, false);
+  // What was sent with a message is with bb.
+  const { outside, here } = await open(there, "x.pdf", { attached: "Plan.pdf" }, "laptop");
+  assert.deepEqual([outside, here], [true, false]);
 });
 
 test("what is written like a place in a file may be its name", async () => {

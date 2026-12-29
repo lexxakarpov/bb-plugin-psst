@@ -85,6 +85,14 @@ enum Link {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return (try? FileManager.default.copyItem(at: file, to: copy)) == nil ? file : copy
     }
+    /// The same for what is on another machine: its bytes come from there, and anew each time.
+    static func keep(_ bytes: Data, of path: String, named name: String) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Psst/opened/\(String(UInt(bitPattern: path.hashValue), radix: 36))", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appending(path: (name as NSString).lastPathComponent)
+        try bytes.write(to: copy)
+        return copy
+    }
     /// The browser links open in. Another app may be there for HTML files, often an editor.
     @MainActor static var browser: URL? { NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!) }
     @MainActor static var browserName: String { browser?.deletingPathExtension().lastPathComponent ?? "the browser" }
@@ -94,8 +102,8 @@ enum Link {
     }
     /// Opens what the island does not show: pages in the browser, documents in their app. Everything else could also be
     /// a program, so it is only shown in its folder.
-    @MainActor static func openOutside(_ found: LinkedFile) {
-        let file = found.attached ? copy(found.path, named: found.name) : URL(filePath: found.path), workspace = NSWorkspace.shared
+    @MainActor static func openOutside(_ file: URL) {
+        let workspace = NSWorkspace.shared
         let kind = (try? file.resourceValues(forKeys: [.contentTypeKey]))?.contentType
         func isAny(of kinds: [UTType]) -> Bool { kinds.contains { kind?.conforms(to: $0) == true } }
         if isAny(of: [.html, .init("public.xhtml")].compactMap(\.self)), let browser { browse(file, in: browser) } else if isAny(of: [.pdf, .image, .audiovisualContent, .compositeContent, .presentation, .spreadsheet]) { workspace.open(file) } else { workspace.activateFileViewerSelecting([file]) }

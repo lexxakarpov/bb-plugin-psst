@@ -11,7 +11,8 @@ next task. Press it twice again, and you are back where you were.
 
 ## Install
 
-You need a Mac with macOS 26 and bb 0.52 or later.
+You need a Mac with macOS 26 and bb 0.52 or later. bb itself may run on that Mac, on another one or on a Linux server, as long as
+your Mac is among its machines (in bb: Settings → Machines).
 
 1. In bb, open Plugins, look for **Psst** and install it. Or in the Terminal: `bb plugin install psst`
 2. Psst is built on your Mac, which takes one to three minutes. bb tells you when it is ready.
@@ -114,7 +115,9 @@ more.
 | --- | --- |
 | **⌥⌥ opens another app, too** | Some assistants use the same keys. Change them there, or in Psst: the gear → Shortcuts. |
 | **There is no notch on my Mac** | Psst hangs in its place at the middle of the top edge and works the same. With several screens it lives on the one with the notch, and opens on the one your pointer is on. |
-| **Nothing is in the notch** | `bb psst status` says why. Psst runs on the Mac where the bb server runs, which is your Mac if you use the desktop app of bb. If your server is on another machine, Psst does not appear on this one yet. |
+| **Nothing is in the notch** | `bb psst status` says why, and so does bb: Plugins → Psst → Status. |
+| **bb runs on another machine** | Add your Mac to bb under Settings → Machines, and Psst builds itself there. It appears on every Mac you have added; the ones that can do without it are turned off in the same place, under Status. |
+| **“No connection to bb”** | bb does not reach this Mac, or its server is off. Psst goes on by itself when it is back. |
 | **There is no microphone, or it is crossed out** | bb turns speech into text, so voice has to be on in the settings of bb. If it is, macOS does not let Psst use the microphone; click it to change that. |
 | **The words come in larger pieces** | bb cloud counts how often it is asked, so with it Psst asks less often. Other services answer two or three times a second. |
 | **It takes the wrong project** | Add a line under “Other names of projects”: `my shop = webshop` |
@@ -123,13 +126,15 @@ more.
 
 ## Where your data goes
 
-- **Threads and messages** stay between Psst and bb on your Mac. Pictures and pages in a chat load what they link to, as in bb.
+- **Threads and messages** stay between Psst and your bb. If bb runs on another machine, they take the connection that bb has to
+  your Mac anyway. Pictures and pages in a chat load what they link to, as in bb.
 - **Your voice** goes to the voice service you chose in bb, and only while you dictate; macOS shows its orange dot then. Psst keeps the
   recording in memory until it is read. For sending, it is packed into a temporary file that is deleted at once.
 - **What you dictate and what you type for a new task** is read by a fast model through your own accounts in bb, in a hidden thread,
   to find the project, the model and commands. This uses a little of your limits.
 - **The screen** is captured only when you ask for it, and goes along with your message.
-- **Pictures an agent looked at** come from the log of Claude Code on this Mac (`~/.claude/projects`), which Psst only reads.
+- **Pictures an agent looked at** come from the log of Claude Code on the machine where the agent runs (`~/.claude/projects`), which
+  Psst only reads.
 - **The app** is signed with a certificate made on your Mac, in a keychain of its own. Your keychains are not touched, and nothing
   else trusts it.
 

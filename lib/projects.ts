@@ -28,7 +28,7 @@ export async function createProject(bb: Pick<BbPluginApi, "sdk">, name: string, 
   const [listed, { primaryHostId }] = await Promise.all([projects.list(), system.config()]);
   const same = listed.find((project) => project.name.toLowerCase() === name.toLowerCase());
   if (same) throw new Error(`bb already has a project called ${same.name}. Choose another name.`);
-  if (!primaryHostId) throw new Error("bb has not connected this Mac yet. Try again in a minute.");
+  if (!primaryHostId) throw new Error("bb has not connected its own machine yet. Try again in a minute.");
   const path = join(folder, name);
   const made = await mkdir(path, { recursive: true });
   try {

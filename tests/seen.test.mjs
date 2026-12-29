@@ -38,6 +38,12 @@ test("a picture is shown as the agent saw it, also when its file is gone", async
         files: { read: async () => { throw Object.assign(new Error("HTTP 404: Path does not exist"), { status: 404 }); } },
       },
     });
+    // The log is where the agent runs.
+    const elsewhere = bb("session-1"), asked = [];
+    elsewhere.sdk.system = { config: async () => ({ primaryHostId: "server" }) };
+    const far = await readImage(elsewhere, { threadId: "thr", source: "absolute", path: "/t/a.png", seq: 7 }, async (...picture) => (asked.push(picture), { bytes: Buffer.from("far"), mimeType: "image/png" }));
+    assert.deepEqual([far.bytes.toString(), asked], ["far", [["h", "session-1", "/t/a.png", Date.parse(at[7])]]]);
+
     const read = async (session, path, seq) => (await readImage(bb(session), { threadId: "thr", source: "absolute", path, seq })).bytes.toString();
     assert.equal(await read("session-1", "/t/a.png", 7), "first");
     assert.equal(await read("session-1", "/t/a.png", 9), "redrawn");

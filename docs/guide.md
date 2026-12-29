@@ -106,7 +106,7 @@ previous active thread”, and you can change them in bb under Settings → Keyb
 The steps of an agent look as they do in bb: “Ran 5 commands, explored 1 file”. Click a line and it unfolds into single
 steps, and a step into a command with its output, a file change, a picture or a thought. While you read what you unfolded,
 new messages do not move the chat. A picture is shown as the agent saw it, even if the file was deleted or redrawn later:
-in Claude Code threads Psst takes it from the session log on this Mac (`~/.claude/projects`), read-only.
+in Claude Code threads Psst takes it from the session log on the machine of the thread (`~/.claude/projects`), read-only.
 
 ## The window
 
@@ -140,10 +140,10 @@ If you choose by hand and then say something else, the last word wins.
 **Project folder or worktree.** For a project with Git the window also shows where the thread will work: in the project folder,
 right in your files, or in a new worktree, a copy of the project on a branch of its own. What you choose stays for the next
 task, too. In a thread that works in a worktree, the name of the branch stands beside the name of the project. A project
-without Git, or one on another machine, always uses its folder.
+without Git always uses its folder.
 
 **A new project.** “Create a new project called sunflower and build a landing page”, or “New project” in the project picker.
-It gets a folder with its name in `~/projects`; “Folder for new projects” in the settings of the plugin in bb takes another
+It gets a folder with its name in `~/projects`, on the machine where bb runs; “Folder for new projects” in the settings of the plugin in bb takes another
 place. A folder that is there already is used as it is. If there is no task, the window creates the project
 and asks what to do in it.
 
@@ -173,6 +173,22 @@ number, or click the right one. After that the microphone listens to the message
 **Commands in a thread.** Dictation understands them in an open chat, too. “Go to the mint thread” leads to another thread;
 “switch to Sonnet” or “set effort to high” changes the model of this one, from its next answer on. You can say it together
 with a message: “switch to Sonnet and fix the header, send it”. The provider and the project of a thread cannot be changed.
+
+## When bb runs on another machine
+
+Psst comes to every Mac that is among the machines of your bb, wherever its server runs: another Mac, a Linux box at home or in
+the cloud. It is built on each of these Macs and talks to the server through the connection bb itself has to them, so there is no
+address to enter and nothing to open to the outside. If the server is out of reach, the notch says “No connection to bb” until it
+is back.
+
+- In bb, Plugins → Psst → Status shows every Mac and turns Psst off where you do not want it. In the Terminal that is
+  `bb psst stop --mac "Mac mini"`. A Mac nobody is signed in on waits until somebody is.
+- Models and agents are those of the machine a project is on. A task without a project goes to a machine that has its model.
+- Files open from there, too: text and pictures in the window, others as a copy in their app. Folders and very large files can
+  be opened only on the machine they are on.
+- If you remove the plugin, the app goes from every Mac. What the compiler has kept stays on those the server is not on, about
+  330 MB in `~/.bb/plugins/psst`, and you can delete it.
+- The settings are the same on every Mac. The permissions and what you have written but not sent belong to each of them.
 
 ## Keys
 

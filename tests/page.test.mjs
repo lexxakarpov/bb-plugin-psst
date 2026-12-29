@@ -39,6 +39,12 @@ test("a page on another machine is not on this Mac", async () => {
   assert.equal((await read(bb({ "/w/robot/a.html": "" }, "server"), "workspace", "a.html")).here, false);
 });
 
+test("an app on another Mac finds the files of a page through its own door", async () => {
+  const caller = { mac: "laptop", pages: "http://127.0.0.1:5000/pages/key" };
+  const { base, here } = await readPage(bb({ "/w/robot/a.html": "" }, "laptop"), { threadId: "t1", source: "workspace", path: "a.html" }, caller);
+  assert.deepEqual([base, here], ["http://127.0.0.1:5000/pages/key/api/v1/environments/e%201/files/a.html", true]);
+});
+
 test("a page outside the folder of the thread is not read", async () => {
   await assert.rejects(read(bb({ "/w/b.html": "" }), "workspace", "../b.html"), /outside/);
 });

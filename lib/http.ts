@@ -5,13 +5,14 @@ import { attach, attachment, type Attachment } from "./attachments.ts";
 import { MAX_MESSAGE, pageBefore, readStep } from "./chat.ts";
 import { editMessage } from "./edit.ts";
 import { explain, stopAgent } from "./errors.ts";
-import { fileQuery, readFile } from "./files.ts";
+import { fileQuery, placeQuery, readBytes, readFile } from "./files.ts";
 import { respondToInteraction } from "./interactions.ts";
 import { createProject, folderOf, projectName } from "./projects.ts";
-import { mediaQuery, readImage, readPage } from "./media.ts";
+import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
 import type { Router } from "./router.ts";
 import type { Revisions } from "./revisions.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
+import type { SeenElsewhere } from "./seen.ts";
 import type { State } from "./state.ts";
 import type { Speech } from "./voice.ts";
 
@@ -56,6 +57,7 @@ interface Services {
   router: Router;
   speech: Speech;
   usage: Usage;
+  seenElsewhere: SeenElsewhere;
   settings: () => PsstSettings;
   save: (change: z.infer<typeof settingsPatch>) => Promise<unknown>;
   seen: () => void;
@@ -71,10 +73,11 @@ export async function createThread(bb: BbPluginApi, state: State, body: CreateRe
   if (!project) throw new Error("bb does not have this project.");
   if (!project.personal && !project.hostId) throw new Error("This project has no folder in bb.");
   const own = body.workspace === "worktree" && project.repo;
+  const model = state.models.find(({ providerId, id }) => providerId === body.providerId && id === body.model);
   const thread = await bb.sdk.threads.spawn({
     projectId: project.id,
     environment: project.personal
-      ? { type: "host", workspace: { type: "personal" } }
+      ? { type: "host", hostId: model?.hosts[0], workspace: { type: "personal" } }
       : { type: "host", hostId: project.hostId!, workspace: own ? { type: "managed-worktree", baseBranch: { kind: "default" } } : { type: "unmanaged", path: null } },
     input: input(state, body),
     ...(body.model && body.providerId ? { providerId: body.providerId, model: body.model } : {}),
@@ -88,7 +91,12 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   const { state, revisions } = services;
   const why = (error: unknown, fallback: string) => explain(error, fallback, (id) => state.threads.find((thread) => thread.id === id)?.title);
 
-  // The helper is the only client: loopback, no proxy headers, token in a header and never in the URL.
+  // The helper is the only client: loopback, no proxy headers, token in a header and never in the URL. For one on another
+  // Mac the plugin itself asks here, and says so (macs.ts).
+  const caller = (c: Parameters<Handler>[0]): Caller | null => {
+    const [mac, pages] = [c.req.header("x-psst-mac"), c.req.header("x-psst-pages")];
+    return mac && pages ? { mac, pages } : null;
+  };
   const route = (method: string, path: string, handler: Handler) =>
     bb.http.route(
       method,
@@ -162,17 +170,27 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
       }
     });
   media("/image", async (query) => {
-    const { bytes, mimeType } = await readImage(bb, query);
+    const { bytes, mimeType } = await readImage(bb, query, services.seenElsewhere);
     return new Response(new Uint8Array(bytes), { headers: { "content-type": mimeType } });
   });
-  media("/page", async (query, c) => c.json(await readPage(bb, query)));
+  media("/page", async (query, c) => c.json(await readPage(bb, query, caller(c))));
 
   // What a link leads to that is no web page.
   route("GET", "/file", async (c) => {
     const query = fileQuery.safeParse(c.req.query());
     if (!query.success) return c.json({ error: "Invalid request: file" }, 400);
     try {
-      return c.json(await readFile(bb, query.data));
+      return c.json(await readFile(bb, query.data, caller(c)?.mac));
+    } catch (error) {
+      return c.json({ error: why(error, "The file is unavailable") }, 404);
+    }
+  });
+  // One that another app has to open, and that is not on the Mac of the app.
+  route("GET", "/bytes", async (c) => {
+    const query = placeQuery.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid request: bytes" }, 400);
+    try {
+      return new Response(new Uint8Array(await readBytes(bb, query.data)), { headers: { "content-type": "application/octet-stream" } });
     } catch (error) {
       return c.json({ error: why(error, "The file is unavailable") }, 404);
     }

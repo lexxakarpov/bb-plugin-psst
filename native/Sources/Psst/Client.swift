@@ -88,6 +88,11 @@ final class Client {
             + [("from", from), ("known", known), ("attached", attached)].compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } })
     }
 
+    /// A file that is not on this Mac, by its full path there.
+    func bytes(_ path: String, in thread: String) async throws -> Data {
+        try await data("bytes", query: [URLQueryItem(name: "threadId", value: thread), URLQueryItem(name: "path", value: path)])
+    }
+
     /// What came out of a step; `more` is what the step itself carries.
     func step(_ more: String, in thread: String) async throws -> StepDetail {
         try await get("step", query: [URLQueryItem(name: "threadId", value: thread), URLQueryItem(name: "more", value: more)])

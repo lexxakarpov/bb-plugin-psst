@@ -5,7 +5,7 @@ import { projectName } from "./projects.ts";
 export interface Catalog {
   projects: { id: string; name: string; aliases: string[] }[];
   /** `guarded`: its provider asks before the model does more than edit files. */
-  models: { providerId: string; providerName: string; id: string; name: string; isDefault: boolean; efforts: string[]; guarded: boolean }[];
+  models: { providerId: string; providerName: string; id: string; name: string; isDefault: boolean; efforts: string[]; guarded: boolean; hosts?: string[] }[];
 }
 export interface Route {
   projectId: string | null;

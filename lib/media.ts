@@ -1,7 +1,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { posix } from "node:path";
 import { z } from "zod";
-import { seenImage } from "./seen.ts";
+import { seenImage, type SeenElsewhere } from "./seen.ts";
 
 const MAX_BYTES = 24 * 1024 * 1024;
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -56,8 +56,8 @@ async function read(bb: BbPluginApi, { threadId, source, path }: MediaQuery) {
   };
 }
 
-export async function readImage(bb: BbPluginApi, query: MediaQuery) {
-  const seen = query.seq ? await seenImage(bb, query.threadId, query.path, query.seq).catch(() => null) : null;
+export async function readImage(bb: BbPluginApi, query: MediaQuery, elsewhere?: SeenElsewhere) {
+  const seen = query.seq ? await seenImage(bb, query.threadId, query.path, query.seq, elsewhere).catch(() => null) : null;
   const { bytes, mimeType } =
     seen ??
     (await read(bb, query).catch((error) => {
@@ -68,13 +68,19 @@ export async function readImage(bb: BbPluginApi, query: MediaQuery) {
   return { bytes, mimeType };
 }
 
+/** The Mac of an app that is not on the machine of bb, and where it finds the files of its pages. */
+export interface Caller {
+  mac: string;
+  pages: string;
+}
+
 /** An inline-vis file: its text, where it is, and the address it has with bb, from which its relative assets load. */
-export async function readPage(bb: BbPluginApi, query: MediaQuery) {
+export async function readPage(bb: BbPluginApi, query: MediaQuery, caller: Caller | null = null) {
   if (query.source !== "workspace" && query.source !== "thread-storage") throw new Error("Invalid source");
   const [{ bytes, base, path, hostId }, { primaryHostId }] = await Promise.all([read(bb, query), bb.sdk.system.config()]);
   if (bytes.byteLength > MAX_PAGE_BYTES) throw new Error("The page is too large");
   const content = new TextDecoder().decode(bytes);
   const markdown = /\.(md|markdown)$/i.test(query.path);
   // `here`: it is on this Mac.
-  return { markdown, content, base: base && new URL(base, bb.server.loopbackBaseUrl).href, path, here: hostId === primaryHostId };
+  return { markdown, content, base: base && (caller ? caller.pages + base : new URL(base, bb.server.loopbackBaseUrl).href), path, here: hostId === (caller?.mac ?? primaryHostId) };
 }

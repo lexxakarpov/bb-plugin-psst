@@ -25,6 +25,8 @@ interface Candidate {
   name: string;
   /** Reading a sentence takes little thought. Undefined: the model has no such step. */
   effort: "low" | undefined;
+  /** The machine that has it. */
+  hostId: string | undefined;
 }
 interface Session {
   threadId: string;
@@ -113,6 +115,7 @@ export class Router {
       model: model.id,
       name: model.name,
       effort: model.efforts.includes("low") ? "low" : undefined,
+      hostId: model.hosts?.[0],
     }));
   }
   private rested(candidate: Candidate) {
@@ -207,7 +210,7 @@ export class Router {
     if (!projectId || this.closed) throw new Error("bb is still loading");
     const thread = await this.bb.sdk.threads.spawn({
       projectId,
-      environment: { type: "host", workspace: { type: "personal" } },
+      environment: { type: "host", hostId: candidate.hostId, workspace: { type: "personal" } },
       providerId: candidate.providerId,
       model: candidate.model,
       ...(candidate.effort ? { reasoningLevel: candidate.effort } : {}),

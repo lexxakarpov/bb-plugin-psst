@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   arrange,
@@ -49,6 +49,8 @@ export interface ModelInfo {
   efforts: string[];
   defaultEffort: string | null;
   guarded: boolean;
+  /** The machines that have it, the one of bb first. */
+  hosts: string[];
 }
 export interface ThreadInfo extends Thread {
   projectName: string;
@@ -317,12 +319,50 @@ export class State {
     this.schedule(0);
   }
 
+  /** Which of these folders have Git, on whatever machine they are. One that is away cannot say, and no thread starts there. */
+  private async withGit<Source extends { hostId: string; path: string }>(sources: Source[], here: string | null) {
+    const found = new Set(sources.filter(({ hostId, path }) => hostId === here && existsSync(join(path, ".git"))));
+    const away = Map.groupBy(sources.filter(({ hostId }) => hostId !== here), ({ hostId }) => hostId);
+    await Promise.all(
+      [...away].map(async ([hostId, there]) => {
+        const git = ({ path }: Source) => posix.join(path, ".git");
+        const { existence } = await this.bb.sdk.hosts.pathsExist({ hostId, paths: there.map(git), signal: AbortSignal.timeout(3000) });
+        for (const source of there) if (existence[git(source)]) found.add(source);
+      }).map((asked) => asked.catch(() => {})),
+    );
+    return found;
+  }
+
+  /** What there is on a machine, by provider. `models`: null if it does not say. */
+  private async offers(hostId: string | null, there: { hostId: string; signal: AbortSignal } | { hostId?: undefined } = {}) {
+    const { providers, system } = this.bb.sdk;
+    const available = (await providers.list(there)).filter((provider) => provider.available);
+    return Promise.all(
+      available.map(async ({ id: providerId, displayName: providerName, capabilities }) => {
+        const options = await system.executionOptions({ ...there, providerId, preferCached: true }).catch(() => null);
+        const models = options?.models.map((model) => ({
+          providerId,
+          providerName,
+          id: model.model,
+          name: model.displayName,
+          isDefault: model.isDefault,
+          efforts: model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
+          defaultEffort: model.defaultReasoningEffort ?? null,
+          guarded: capabilities.permissionModes.includes("accept-edits"),
+        }));
+        return { hostId, providerId, models: models?.length ? models : null };
+      }),
+    );
+  }
+
   private async loadCatalog() {
-    const { projects, providers, system } = this.bb.sdk;
-    const [listed, here] = await Promise.all([
+    const { projects, hosts, system } = this.bb.sdk;
+    const [listed, here, machines] = await Promise.all([
       projects.list({ includePersonal: true }),
       system.config().then(({ primaryHostId }) => primaryHostId, () => null),
+      hosts.list().catch(() => []),
     ]);
+    const repos = await this.withGit(listed.flatMap((project) => project.sources), here);
     this.projects = await Promise.all(
       listed.map(async (project) => {
         const [execution, last] = await Promise.all([
@@ -335,35 +375,28 @@ export class State {
           name: project.name,
           personal: project.kind === "personal",
           hostId: source?.hostId ?? null,
-          repo: source !== undefined && source.hostId === here && existsSync(join(source.path, ".git")),
+          repo: source !== undefined && repos.has(source),
           providerId: execution?.providerId ?? null,
           model: execution?.model ?? null,
           effort: last?.reasoningLevel ?? null,
         };
       }),
     );
-    const available = (await providers.list()).filter((provider) => provider.available);
-    const catalogs = await Promise.all(
-      available.map(async (provider) => {
-        const options = await this.bb.sdk.system
-          .executionOptions({ providerId: provider.id, preferCached: true })
-          .catch(() => null);
-        if (!options?.models.length) return null;
-        return options.models.map((model) => ({
-          providerId: provider.id,
-          providerName: provider.displayName,
-          id: model.model,
-          name: model.displayName,
-          isDefault: model.isDefault,
-          efforts: model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
-          defaultEffort: model.defaultReasoningEffort ?? null,
-          guarded: provider.capabilities.permissionModes.includes("accept-edits"),
-        }));
-      }),
-    );
-    this.complete = available.length > 0 && !catalogs.includes(null);
-    // A provider that is silent for a moment keeps the models it had.
-    this.models = available.flatMap(({ id }, i) => catalogs[i] ?? this.models.filter((model) => model.providerId === id));
+    // The agents may be on another machine than bb.
+    const others = machines.filter(({ id, status }) => id !== here && status === "connected");
+    const [near, ...far] = await Promise.all([this.offers(here), ...others.map(({ id }) => this.offers(id, { hostId: id, signal: AbortSignal.timeout(5000) }).catch(() => []))]);
+    const all = [...near, ...far.flat()];
+    this.complete = all.length > 0 && near.every(({ models }) => models);
+    const models = new Map<string, ModelInfo>();
+    for (const { hostId, providerId, models: told } of all) {
+      const on = hostId ? [hostId] : [];
+      // A provider that is silent for a moment keeps the models it had.
+      for (const model of told ?? this.models.filter((model) => model.providerId === providerId && on.every((id) => model.hosts.includes(id)))) {
+        const key = `${providerId}/${model.id}`, known = models.get(key);
+        models.set(key, known ? { ...known, hosts: [...known.hosts, ...on] } : { ...model, hosts: on });
+      }
+    }
+    this.models = [...models.values()];
     this.catalogAt = this.complete ? Date.now() : 0;
   }
 

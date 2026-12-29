@@ -387,7 +387,7 @@ final class HeadView: NSView {
     }
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let file = face.file, !file.path.isEmpty else { return nil }
-        let menu = NSMenu(), url = file.attached ? Link.copy(file.path, named: file.name) : URL(filePath: file.path)
+        let menu = NSMenu(), url = file.attached && file.here ? Link.copy(file.path, named: file.name) : URL(filePath: file.path)
         if file.here {
             if let app = NSWorkspace.shared.urlForApplication(toOpen: url) {
                 menu.addItem(withTitle: "Open in \(app.deletingPathExtension().lastPathComponent)", action: #selector(openFile), keyEquivalent: "")
