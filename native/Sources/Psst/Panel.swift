@@ -432,7 +432,7 @@ final class PanelController {
         } else if panel.acceptsKey {
             let hadKey = panel.isKeyWindow
             panel.acceptsKey = false
-            panel.makeFirstResponder(nil)
+            _ = panel.makeFirstResponder(nil)
             if hadKey { keeper.release() }
         }
     }

@@ -1,0 +1,406 @@
+import AppKit
+import PsstCore
+import SwiftUI
+
+/// Which layer is on screen, and how it comes and goes.
+extension IslandModel {
+    // MARK: The sidebar
+
+    var hasSidebar: Bool { settings?.sidebar == true }
+    /// There is one, or there was one until a moment ago and it has not left yet.
+    var makesRoom: Bool { hasSidebar || sidebarOut }
+    /// What the sidebar takes from the window.
+    var aside: CGFloat { sidebarOut ? Sidebar.width : 0 }
+
+    func toggleSidebar() {
+        sidebarKept = !sidebarOut
+        menu = nil
+        settleSidebar()
+    }
+    /// Out or not, as the user has left it. While a thread is looked for its rows have the numbers to choose from.
+    func settleSidebar() {
+        let out = hasSidebar && (sidebarKept || opening && desk == .composer)
+        guard out != sidebarOut else { return }
+        sidebarOut = out
+    }
+
+    func run(_ command: HelperCommand) {
+        switch command.action {
+        case "open": openComposer()
+        case "close": if dictating { endListening() }; collapse()
+        case "toggle": toggle()
+        case "listen": openComposer(); startDictation()
+        case "say":
+            openComposer()
+            edit(command.text ?? "")
+            if command.send == true { submit() }
+        default: break
+        }
+    }
+
+    /// What goes wrong is told where it was asked for.
+    func perform(_ work: @escaping () async throws -> Void) { perform(in: here, work) }
+    func perform(in place: String?, _ work: @escaping () async throws -> Void) {
+        failures[place] = nil
+        Task { do { try await work() } catch { fail(error.localizedDescription, in: place) } }
+    }
+    func fail(_ text: String, in place: String?) {
+        failures[place] = text
+        if let place { broken.remove(place) }
+        guard place == here else {
+            // Somewhere else by now: only where it is, and the rest once the user is there.
+            return say("Problem in " + (place.map { "“\(name(of: $0) ?? "a thread")”" } ?? "the new task"), for: 5)
+        }
+        surface()
+        onLayout?()
+    }
+    /// The user goes to another place, and has read what went wrong here. What went wrong there is read now.
+    func leaveFailure(for place: String?) {
+        guard place != here else { return }
+        failures[here] = nil
+        if failures[place] != nil, remark?.undo.isEmpty == true { remark = nil }
+    }
+
+    // MARK: Showing and hiding
+
+    /// ⌥⌥: folds the window, or brings back what was in it.
+    func toggle() {
+        onAsk?()
+        switch layer {
+        case .composer, .chat: collapse()
+        case .live: unfold()
+        case .collapsed, .toast: if let pinnedId { openChat(pinnedId) } else { openComposer() }
+        }
+    }
+
+    /// The second press of ⌥⌥ opens the window at once, although only later it turns out to be a tap or a hold.
+    func press() {
+        pressed = !wide
+        if pressed { toggle() }
+    }
+    /// It was a tap, which folds a window that had been open.
+    func release() {
+        if !pressed { toggle() }
+        pressed = false
+        triedKeys = true
+    }
+    /// It was meant for another app, unless it was for an arrow, which is a moment behind.
+    func unpress() {
+        guard pressed else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            if pressed { collapse() }
+            pressed = false
+        }
+    }
+    /// ⌥⌥ with the second press held: the window is open and listens, whatever it was doing.
+    func listen() {
+        pressed = false
+        if !wide, entering == nil { toggle() }
+        if !dictating { toggleDictation() }
+    }
+
+    /// The user has clicked into a window that had opened by itself.
+    func tookKeyboard() {
+        guard !takesKeyboard else { return }
+        takesKeyboard = true
+        onLayout?()
+    }
+
+    /// The rows of the list from the top, as they are drawn: without those that are folded away.
+    private func rows(active: Bool) -> Set<String> {
+        let info = Dictionary(uniqueKeysWithValues: threads.map { ($0.id, $0) })
+        return Set(sections.flatMap(\.rows).filter { row in
+            guard let thread = info[row.id], drawn(row, thread) else { return false }
+            return !active || thread.status != .idle && thread.standsAlone
+        }.map(\.id))
+    }
+    /// Folded away, a thread still shows up when it needs an answer.
+    func drawn(_ row: ThreadLines.Row, _ thread: ThreadInfo) -> Bool { foldedThreads.isDisjoint(with: row.under) || thread.status == .needs }
+    func neighbour(_ by: Int, active: Bool, of id: String?) -> String? {
+        Walk.step(by, in: sections.flatMap { $0.rows.map(\.id) }, stops: rows(active: active), from: id)
+    }
+    /// On to the next thread in the order of the list. `active`: to the next one that works, waits for an answer or has ended
+    /// unread.
+    func step(_ by: Int, active: Bool = false) {
+        pressed = false
+        menu = nil
+        // Words still on their way belong to the thread they were said in.
+        if dictating { endListening() }
+        let before = stepping
+        stepping = Task {
+            await before?.value
+            let patience = ContinuousClock.now + .milliseconds(1500)
+            // An answer sent just now goes first.
+            while busy || !voice.settled && !unread && ContinuousClock.now < patience { try? await Task.sleep(for: .milliseconds(20)) }
+            guard wide || entering != nil else { return }
+            if let id = neighbour(by, active: active, of: desk == .chat ? pinnedId : nil) { openChat(id) } else { say(active ? "No other active threads" : "No other threads") }
+        }
+    }
+    func say(_ text: String, undo: [String] = [], for seconds: Double = 2) {
+        remark = (text, undo)
+        remarking?.cancel()
+        remarking = Task {
+            // bb offers to undo it just as long.
+            do { try await Task.sleep(for: .seconds(undo.isEmpty ? seconds : 10)) } catch { return }
+            remark = nil
+        }
+    }
+
+    func openComposer() { openComposer(keyboard: true) }
+    func openComposer(keyboard: Bool) {
+        dismissToast()
+        stopChat()
+        leaveFailure(for: nil)
+        screenDenied = false
+        if desk == .chat, dictating { endListening() }
+        desk = .composer
+        shelve(tiles)
+        tiles = nil
+        pinnedId = nil
+        reading = nil
+        takesKeyboard = keyboard
+        go(.composer)
+        if keyboard { focusRequest += 1 }
+        Task { try? await client.post("warm", [:]) }
+    }
+
+    func openChat(_ id: String) { openChat(id, keyboard: true) }
+    func openChat(_ id: String, keyboard: Bool) {
+        if layer == .chat, id != pinnedId, tiles?.contains(id) == true { return focus(id, keyboard: keyboard) }
+        dismissToast()
+        reading = nil
+        if dictating { endListening() }
+        address(id)
+        leaveFailure(for: id)
+        desk = .chat
+        pinnedId = id
+        takesKeyboard = keyboard
+        entering?.cancel()
+        // From chat to chat, the layout changes together with what is in it.
+        if layer != .chat { seat(layout(for: id), front: id) }
+        entering = Task {
+            let laidOut = layer == .chat ? beside.first { $0.id == id } : nil
+            if let laidOut { seat(layout(for: id), front: id); show(laidOut) } else {
+                let glance = look(at: id)
+                // Usually it has been read while the pointer was coming. A slow answer does not hold the window up,
+                // but from chat to chat the last one stays until there is something to put in its place.
+                let patience = ContinuousClock.now + .milliseconds(chat?.id == id ? 90 : 180), last = patience + .seconds(2)
+                while !glance.over, ContinuousClock.now < (layer == .chat && glance.chat == nil ? last : patience) { try? await Task.sleep(for: .milliseconds(6)) }
+                guard !Task.isCancelled else { return }
+                seat(layout(for: id), front: id)
+                if let fresh = glance.chat { show(fresh) } else if chat?.id != id { keep(chat); chat = tiled.removeValue(forKey: id) }
+                self.glance = nil
+            }
+            // Opened by voice or from a notice, nobody could see it coming. It is laid out before anything moves, not
+            // while it does.
+            if layer != .chat, chat?.id != id || ready != chat {
+                onPreview?(.chat)
+                try? await Task.sleep(for: .milliseconds(30))
+                guard !Task.isCancelled else { return }
+            }
+            go(.chat)
+            if keyboard { focusRequest += 1 }
+            // It is hardly out of date, and nothing should come in between while it appears.
+            follow(after: laidOut == nil ? .zero : .milliseconds(350))
+            entering = nil
+        }
+    }
+
+    func show(_ next: Chat) {
+        let next = next.following(chat(of: next.id))
+        if chat?.id != next.id { keep(chat) }
+        tiled[next.id] = nil
+        if next != chat { chat = next }
+        missEdit(in: next)
+    }
+    /// What leaves the front stays in its own tile, or behind the others: so the way back is ready, too.
+    func keep(_ chat: Chat?) {
+        guard let chat else { return }
+        if tiles?.contains(chat.id) == true { tiled[chat.id] = chat } else if layer == .chat { beside = [chat] + beside.filter { $0.id != chat.id && $0.id != pinnedId } }
+    }
+
+    /// The first window takes the longest: fonts, symbols and shaders are not loaded yet. So it is laid out once
+    /// unseen, and the browser for the pages in chats is started, too.
+    func rehearse() {
+        preparing = Task {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            if !wide { onPreview?(.composer) }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            while wide { try? await Task.sleep(for: .seconds(1)) }
+            await media.wake()
+            // The light needs its program compiled before it is lit for the first time.
+            await Task.detached(priority: .utility) { _ = Wave.shared }.value
+        }
+    }
+    /// Half of ⌥⌥, or the pointer on the notch: the window will probably open.
+    func approach(after pause: Duration = .zero) {
+        guard !wide, layer != .live else { return }
+        onHint?()
+        catchUp()
+        if let pinnedId { return expect(pinnedId, after: pause) }
+        preparing?.cancel()
+        preparing = Task {
+            do { try await Task.sleep(for: pause) } catch { return }
+            if !wide { onPreview?(.composer) }
+        }
+    }
+    /// The pointer is on a thread, so its chat will probably be needed. Nil: it has moved on.
+    func expect(_ id: String?, after pause: Duration = .milliseconds(70)) {
+        preparing?.cancel()
+        guard let id else { glance?.cancel(); return }
+        let ahead = glance?.serves(id) == true ? glance! : Glance(id, after: pause, client: client, media: media)
+        glance = ahead
+        preparing = Task {
+            while !ahead.over || moving { do { try await Task.sleep(for: .milliseconds(10)) } catch { return } }
+            guard !Task.isCancelled, let fresh = ahead.chat else { return }
+            if layer == .chat {
+                // From the sidebar to another chat: it is laid out behind the open one, like those a step away.
+                guard id != chat?.id, tiles?.contains(id) != true else { return }
+                beside = Array(([fresh] + beside.filter { $0.id != id }).prefix(6))
+                return
+            }
+            show(fresh)
+            ready = chat
+            onPreview?(.chat)
+        }
+    }
+    func look(at id: String) -> Glance {
+        if let glance, glance.serves(id) { return glance }
+        let fresh = Glance(id, after: .zero, client: client, media: media)
+        glance = fresh
+        return fresh
+    }
+
+    /// Folds the window. Whatever is being said or sent goes on, and the notch shows it.
+    func collapse() {
+        dismissToast()
+        stopChat()
+        if !dictating, !busy { failures[here] = nil }
+        go(dictating || busy ? .live : .collapsed)
+    }
+
+    /// From the notch back to the window, with everything as it was.
+    func unfold() {
+        guard layer == .live else { return toggle() }
+        takesKeyboard = true
+        go(desk == .chat ? .chat : .composer)
+        focusRequest += 1
+        if desk == .chat { follow() }
+    }
+
+    /// Files are held over the notch. The keyboard stays where it is until they are let go.
+    func openForFiles() {
+        switch layer {
+        case .toast: if let toast { openChat(toast.threadId, keyboard: false) }
+        case .collapsed: if let pinnedId { openChat(pinnedId, keyboard: false) } else { openComposer(keyboard: false) }
+        case .live: surface()
+        case .composer, .chat: break
+        }
+    }
+
+    /// Something needs the user's eyes while the window is folded. It opens without taking the keyboard.
+    func surface() {
+        guard layer == .live else { return }
+        takesKeyboard = false
+        go(desk == .chat ? .chat : .composer)
+        if desk == .chat { follow() }
+    }
+
+    /// Esc: leave the name as it was, close the menu, then leave dictation, then the file, then the message that is being changed as it
+    /// was, then the chat, then the island.
+    func escape() {
+        if renaming != nil { endRenaming() } else if menu != nil { closeMenu() } else if dictating { stopDictation() } else if layer == .chat, let reading { leaveFile(of: reading) } else if layer == .chat, editing?.sent == false { leaveEdit() } else if layer == .chat { openComposer() } else { collapse() }
+    }
+
+    /// The empty part of the column was clicked.
+    func focus() { focusRequest += 1 }
+
+    func toggleMenu(_ kind: MenuKind) { if menu == kind { closeMenu() } else { menu = kind } }
+    /// Of the new thread or of the open one.
+    func toggleModels() { if layer != .chat { if !opening { toggleMenu(.model) } } else if ahead != nil { toggleMenu(.runs) } }
+    func closeMenu() {
+        guard menu != nil else { return }
+        if menu == .thread { plainAt = tagSearch?.at }
+        menu = nil
+        focusRequest += 1
+    }
+
+    func go(_ next: Layer) {
+        entering?.cancel()
+        preparing?.cancel()
+        entering = nil
+        ready = nil
+        catchUp()
+        if next != layer { (menu, plainAt) = (nil, nil); take(nil) }
+        layer = next
+        keepName()
+        onLayout?()
+    }
+
+    func dismissToast() { toastTask?.cancel() }
+
+    func show(_ alert: Alert) {
+        // The open chat already shows the news, and a dictation is not to be talked over.
+        guard layer == .collapsed || layer == .toast else { return }
+        toast = alert
+        go(.toast)
+        if settings?.sounds == true { Sounds.play(alert.kind == .done ? .done : .attention) }
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(alert.kind == .done ? 6 : 12)) } catch { return }
+            guard let self, self.layer == .toast else { return }
+            self.go(.collapsed)
+        }
+    }
+
+    // MARK: The first steps
+
+    /// Once by itself, and again after macOS has started Psst anew for the permission it was just given.
+    func welcome() {
+        let key = "welcome", shown = UserDefaults.standard.string(forKey: key) != nil
+        guard !shown || permissions.askedForScreen else { return }
+        UserDefaults.standard.set("shown", forKey: key)
+        Task {
+            // First the window is laid out unseen.
+            try? await Task.sleep(for: .seconds(1.8))
+            if layer == .collapsed { openComposer(keyboard: false) }
+        }
+    }
+    func start() {
+        UserDefaults.standard.set("done", forKey: "welcome")
+        welcoming = false
+        takesKeyboard = true
+        focusRequest += 1
+        onLayout?()
+    }
+    /// From the settings, whenever the user likes.
+    func showFirstSteps() {
+        menu = nil
+        welcoming = true
+        openComposer()
+    }
+    func showKeys() {
+        choosesKeys = true
+        menu = .settings
+    }
+
+    /// No microphone, or nobody who reads what it hears.
+    var speechless: Bool { permissions[.microphone] == .refused || snapshot != nil && snapshot?.voice == nil }
+    /// macOS asks in the middle of the screen, right where the window is. So it is out of the way until there is an answer.
+    func ask(for one: Permissions.One, then: (() -> Void)? = nil) {
+        guard permissions[one] == .unasked else { return Permissions.openSettings(one) }
+        let was = layer
+        collapse()
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            await permissions.ask(one)
+            // For the screen the user is in System Settings now.
+            guard one == .microphone else { return }
+            if was == .chat || was == .composer, layer == .collapsed { toggle() }
+            then?()
+        }
+    }
+}

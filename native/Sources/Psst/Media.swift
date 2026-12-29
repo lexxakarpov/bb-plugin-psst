@@ -325,12 +325,9 @@ private struct WebPage: NSViewRepresentable {
         kept.append(view)
         return view
     }
-    /// The pages have it in common, or each of them would look through all the fonts of the Mac.
-    private static let pool = WKProcessPool()
     private static func browser() -> PassiveWebView {
         let setup = WKWebViewConfiguration()
         setup.websiteDataStore = .nonPersistent()
-        setup.processPool = pool
         // Otherwise the whole app stands still until a page that comes back on screen has been painted.
         if setup.responds(to: Selector(("_setWaitsForPaintAfterViewDidMoveToWindow:"))) { setup.setValue(false, forKey: "waitsForPaintAfterViewDidMoveToWindow") }
         let view = PassiveWebView(frame: .zero, configuration: setup)
