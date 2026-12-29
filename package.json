@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-psst",
   "version": "0.1.0",
-  "description": "bb in your Mac's notch: threads, chat, new tasks and projects on top of any app.",
+  "description": "Puts bb in your Mac's notch: threads, chat, new tasks and projects over any app.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
   },
   "bb": {
     "name": "Psst",
-    "description": "bb in your Mac's notch. Read and answer threads, start tasks and projects, and attach files and screenshots on top of any app, by keyboard, mouse or voice: just double-tap Option.",
+    "description": "Puts bb in your Mac's notch: read and answer threads, start tasks and attach screenshots over any app, by keyboard, mouse or voice.",
     "branding": {
       "icon": "./assets/icon.svg"
     },
@@ -28,6 +28,17 @@
     "app": "./app.tsx",
     "skills": [
       "skills"
+    ]
+  },
+  "bbMarketplace": {
+    "category": "thread-management",
+    "secondaryCategories": ["utilities"],
+    "screenshots": [
+      "./screenshots/window.jpg",
+      "./screenshots/question.jpg",
+      "./screenshots/two-chats.jpg",
+      "./screenshots/page.jpg",
+      "./screenshots/first-steps.jpg"
     ]
   },
   "scripts": {

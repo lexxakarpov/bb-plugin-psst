@@ -1,295 +1,154 @@
 # Psst
 
-bb in your Mac's notch. Threads, chat, new tasks and projects on top of any app, by keyboard, mouse or voice.
+**[bb](https://getbb.app) in your Mac's notch.** Press Option twice, over any app: read your threads, answer an agent, start the
+next task. Press it twice again, and you are back where you were.
 
-- **⌥⌥** (double-tap Option) or a click on the notch opens the window.
-- ⌥⌥ again or a click elsewhere folds it. The notch remembers the open thread: it shows its name and state, and ⌥⌥ brings
-  you right back to it, to the place you had scrolled to. To let go of the thread, press Esc in the chat.
+[![Watch Psst in 40 seconds](docs/film.jpg)](../../releases/latest/download/psst.mp4)
 
-## What it does
+- **It is always there.** The notch shows the thread you are in and whether it works, is done or needs you.
+- **It is all of bb you need in between.** Chats with pictures, pages and files, questions to answer, up to four side by side.
+- **Type it or say it.** “In aurora, on Opus, build a landing page, send it.” In any language.
 
-**Threads.** Below the input field are all your threads, grouped by project if you like. Side chats and the threads an agent
-has started stand below the thread they belong to; the arrow behind its name folds them away. The chat shows pictures and
-inline-vis pages, and you can answer the agent there. Scroll up, and older messages come by themselves, back to the first
-one. **⌘O** opens the thread in bb itself.
+## Install
 
-**Questions.** When an agent asks something, the whole question stands at the end of the chat, with its options. Click one, or
-write an answer of your own in the field below them. Enter sends it, and “Dismiss” leaves the question without an answer. A
-request for permission has the same buttons as in bb, such as “Allow”, “Allow for session” and “Deny”.
+You need a Mac with macOS 26 and bb 0.52 or later.
 
-**Files.** Click a link to a file, and the file opens in the window below its thread, like a side chat: Markdown as a page, code
-and other text as it is, pictures as pictures. A link to a line or a heading leads to that place. The file follows the changes
-an agent makes in it, and your place in it stays. A link inside a file opens the next one in the same tile, and the arrow
-beside its name or Esc leads back. Esc or **⌘W** closes the file, and **⌘O** opens it in bb. Right-click its name to open it in
-its app, show it in Finder or copy its path. Of a very long file you see the first 300,000 characters.
+1. In bb, open Plugins, look for **Psst** and install it. Or in the Terminal: `bb plugin install psst`
+2. Psst is built on your Mac, which takes one to three minutes. bb tells you when it is ready.
+3. The window opens by itself and shows the first steps.
 
-Web links and HTML files open in your default browser, PDFs, films and office documents in their own apps, and folders and
-everything else in Finder.
+<img src="screenshots/first-steps.jpg" alt="The first steps: press Option twice, allow the microphone, allow the screen" width="720">
 
-**Pages.** An inline-vis page stands in the chat as in bb, up to 2,000 pixels tall. Of a longer one you see the beginning, and
-“Show the whole page” opens it in a tile of its own, like a file. So it is always clear what scrolls: over the chat it is the
-chat, in the tile it is the page. Point at a page, and a button at its corner opens it in your browser; the tile has the same
-button beside its name. Esc or **⌘W** closes the tile, and the page keeps its place for a while. What you type after a click in
-a page goes into the field, unless the page has a field of its own there.
+Building needs the Command Line Tools of Apple. If they are missing, bb says so: run `xcode-select --install`, and Psst goes on by
+itself.
 
-**Side chats.** The bubble with a plus beside the name of a thread, or **⌘S**, opens a side chat below it. It knows what was
-said in the thread so far, and nothing you say there goes back. It is named after your first message; one you never wrote in
-is gone when you close it. “Side chats and files” in the window's settings puts both beside the thread instead.
+**Two permissions, and both can wait.** Everything else works without any.
 
-**Several chats at once.** Up to four chats and files share the window: in a row, one above the other, two by two, or two on top
-and one below. Drag a thread from the sidebar into the window, or an open chat by its name. The place it will take lights up: at the
-edge of a chat it goes beside it, in the middle it takes its place, and along the edge of the window it takes the whole side.
-Two open chats change places when you drop one on the middle of the other. The field below belongs to the chat in front, the
-one at full brightness: click a chat, or press **⌘1** to **⌘4**, and the field is for that one, with whatever you had begun to
-write to it. The others are a little dimmer, and brighten when you point at them. **⌘W** or the cross closes a chat. A click in the sidebar opens a thread in place of the one in front. Chats that were open together
-come back together when you open one of them.
+| macOS asks for | What it is for | Without it |
+| --- | --- | --- |
+| Microphone | dictation | you type; a click on the microphone says what is missing |
+| Screen recording | the button that attaches a picture of your screen | files and copied pictures still go along |
 
-**Another model.** Click the model beside the name of a thread, or press **⌘M**, and the thread goes on with another one, or
-with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread.
+After you allow the screen, macOS starts Psst again. The gear → **First steps** brings the page back at any time.
 
-**Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌥]**, make the window 1.6 times as wide, and narrow again. It stays as you
-left it. A narrow window also widens by itself for as long as chats, files or pages stand side by side, and already when you
-hold a thread over a place beside the open chat, before you let go. Take it away again, or close the second column, and the
-window goes back. One you have made wide yourself stays wide. “Widen for two columns” in the window's settings turns this off.
+## The gestures
 
-**Long messages.** When what you write takes more than three lines, the arrow at the top right of the field folds it down to
-its last line and leaves the room to the chat. Scroll in it to read the other lines, and click it to unfold it.
-
-**Editing a message.** Hold the button down on a message of yours, or press **↑** in the empty field for the last one, or
-right-click it and choose “Edit Message”. It goes back into the field with its files, and what came after it grows dim. Change
-it and press Enter: the new message takes the place of the old one, everything after it is gone, and the agent starts over
-from there, also if it is still working. Its background tasks are stopped. Files it has changed stay changed. Esc or “Cancel”
-leaves everything as it was, and what you had begun to write is back in the field. As in bb, a message you sent while the
-agent was working cannot be edited, and only Claude Code, Codex and Pi can go back.
-
-**Messages from other threads.** When another thread writes into this one, its message stands on the left on a card with the
-name of that thread; a click on the name opens it. When a thread that an agent has started is done, has failed, was stopped or
-needs an answer, a card says so and shows its report. A long one is cut short until you click “Show more”.
-
-**Names and read marks.** Click the name of an open thread, or hold the button down on a name in the list: the name is
-selected, and you type a new one over it. Enter or a click elsewhere keeps it, Esc does not. Hold the button down on the dot
-of a thread until the ring round it closes, and the thread is unread, or read again. From an open thread this leads back to
-the list, where it waits with a green dot, and **⌥↓** leads to it, too. A thread you marked unread stays so until you open
-it; one that has merely finished is news for a day.
-
-A thread counts as read when you have stayed on it for 5 seconds; one you only pass by stays unread. “Mark as read after” in
-the window's settings takes any number of seconds, and 0 means at once. This is for reading in Psst: in its own windows bb
-marks a thread read as soon as you open it.
-
-**In the background.** When a thread has a watcher, a long command, a helper or a workflow running beside its agent, a light
-goes round its dot, in the list, above the chat and beside the folded notch. The dot keeps its colour, so you still see
-whether the thread is unread or its agent works. A line above the field says what is running and for how long; “Stop”
-ends only that, not the agent. With several tasks the line keeps the oldest one, and “2 more” unfolds the others below it.
-
-**Tagging threads and projects.** Type **@** in a message or a new task, and the projects and threads come up. Go on typing a
-part of the name, or the project of a thread, choose with ↓ and ↑, and take one with Enter, Tab or a click. The tag is one
-piece in the text, green for a thread and blue for a project, and the agent gets a link to it, as from bb's own field. Esc
-leaves the “@” as it is. A new thread goes into the first project you have tagged, unless you choose another one below the
-text.
-
-**Archiving.** The box beside the name of an open thread archives it at once, and with it the threads below it, as in bb. For
-ten seconds “Undo” beside the logo brings it back to its place. The window goes back to the list, or to the other chats. When the open thread is archived elsewhere, for example because you asked its agent
-to do it, the chat folds back into the list by itself. If you were just writing to it, it stays open, so that your words are
-not lost.
-
-**Switching threads.** **⌥↓** and **⌥↑** go through all threads in the order of the list, as it stands in the sidebar, and from
-its end back to its beginning. Hold **⌥A** down and press **↓** or **↑**, and the quiet ones are left out: you get to those that work,
-wait for your answer, failed, or finished and were not read yet, in the same order. Threads that are folded away in the list
-are passed over. Whatever you wrote and did not send stays with its thread. In any other app, tap ⌥, press it again, keep it
-down and press the same keys. Psst takes these keys from other apps only while its window is open.
-
-In bb itself ⌥↓ and ⌥↑ go through the active threads only. There they are the commands “Psst: next active thread” and “Psst:
-previous active thread”, and you can change them in bb under Settings → Keyboard.
-
-The steps of an agent look as they do in bb: “Ran 5 commands, explored 1 file”. Click a line and it unfolds into single
-steps, and a step into a command with its output, a file change, a picture or a thought. While you read what you unfolded,
-new messages do not move the chat. A picture is shown as the agent saw it, even if the file was deleted or redrawn later:
-in Claude Code threads Psst takes it from the session log on this Mac (`~/.claude/projects`), read-only.
-
-**Sidebar.** Turn on “Sidebar” in the window's settings, and the list of threads moves from below the field to the left of the
-window, where it stays beside an open chat, too. It is the same list: the same dots, a click opens a thread, holding the
-button down on a name renames it and on a dot marks it unread. **⌥[** or the button beside the logo slides it out and back.
-The window keeps its size, and the lines of the chat are broken anew while the sidebar moves. As long as the window is open
-the threads keep their places, whatever happens in them; a new one comes in at the top of its project, or below the thread it belongs to. When you ask for a
-thread by voice, a hidden sidebar comes out with the numbers to choose from and goes back after that. It is off by default.
-bb can have the same sidebar: that is the plugin [Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar).
-
-**Limits.** If you use bb's Account Pooler, the sidebar ends in a thin line of light: a stretch for the 5 hours and one for
-the 7 days of Claude, and one for the 7 days of ChatGPT, each lit as far as the account in use has spent it. It turns amber
-at 80 % and red at 95 %. Point at a stretch to read the number and when it starts over. Psst asks once a minute.
-
-**Eyes.** The bb logo lives in the notch: it blinks, looks around while agents work, and squints when a task is done. If
-that distracts you, turn off “Lively eyes” in the window's settings, and a still logo stays in the folded notch.
-
-**Darkness.** The slider in the window's settings makes the glass of the open window clearer or darker, in ten steps.
-
-**A new task.** Choose the project, model and effort next to the field, or just say them: “in moonlab, on Opus, build…”.
-If you choose by hand and then say something else, the last word wins.
-
-**A new project.** “Create a new project called sunflower and build a landing page”, or “New project” in the project picker.
-The folder is always made in `~/projects` under the name of the project. If there is no task, the window creates the project
-and asks what to do in it.
-
-**Files with a message.** Any file goes along, up to 35 MB each:
-
-- Drag it to the notch. The folded notch opens for it, and the chat it would go to lights up.
-- Copy it, in Finder for example, and paste it with **⌘V**. A copied picture works, too.
-- Hold the camera button down, and choose files.
-
-It is sent as it was when you attached it. In the chat it stands above your message with its name and size: click it, and text,
-Markdown and pictures open in the window, everything else in its own app.
-
-**Screenshots.** “Capture my screen” or a click on the camera button attaches a picture of the screen the pointer is on,
-without the Psst window. There can be several.
-
-**Dictation.** Press ⌥⌥ and hold the second press: the window opens and already listens. In an open window ⌘D or the
-microphone button does the same. To send, finish with “send it” or press Enter. Pauses send nothing, so take your time to
-think. After “send it” you have a second and a half to go on talking or to say “cancel”. After a minute of silence the
-microphone closes by itself. Sending after a pause can be turned on in the window's settings. While you talk you can fold the
-window with ⌥⌥ and go on working: the notch shows your last words and what was understood from them.
-
-**An existing thread by voice.** “Open the mint thread”. If there are several, the window asks for the project: say it, say a
-number, or click the right one. After that the microphone listens to the message for that thread.
-
-**Commands in a thread.** Dictation understands them in an open chat, too. “Go to the mint thread” leads to another thread;
-“switch to Sonnet” or “set effort to high” changes the model of this one, from its next answer on. You can say it together
-with a message: “switch to Sonnet and fix the header, send it”. The provider and the project of a thread cannot be changed.
-
-| Keys | What they do |
+| | |
 | --- | --- |
-| ⌥⌥ | open or fold the window |
-| ⌥⌥, holding the second press | open the window and dictate |
-| ⌥↓, ⌥↑ | next or previous thread in the list |
-| ⌥A with ↓ or ↑ | next or previous active thread |
-| ⌥⌥, holding the second press, with ↓ or ↑ | the same from any other app |
-| Enter | create a thread, or answer in a chat |
-| @ | tag a thread or a project |
-| ↑ | in the empty field of a chat: edit your last message |
-| ⌘Enter | create a thread and open it in bb |
-| ⌘D | start or stop dictating |
-| ⌘N | new thread |
-| ⌘S | side chat of the open thread |
-| ⌘1 … ⌘4 | write to the first, second … of several open chats |
-| ⌘W | close the file you are reading, or the open chat |
-| ⌥], ⌘E | wide or narrow window |
-| ⌘M | choose the model, of a new thread or of the open one |
-| ⌘R | rename the open thread |
-| ⌥[, ⌘\ | show or hide the sidebar, if it is turned on |
-| ⌘, | the settings of the window |
-| ⌘U | mark the open thread unread and go back to the list |
-| ⌘. | stop the agent of the open thread; with nothing to send, the send button does it, too |
-| ⌘V | paste text, files or a picture |
-| Esc | one step back |
+| **⌥⌥** | open the window, and fold it |
+| **⌥⌥**, holding the second press | open it and talk |
+| **⌥↓** and **⌥↑** | next and previous thread |
+| **⌘N** | a new task |
+| **Enter** | send |
+| **Esc** | one step back |
 
-**Your own shortcuts.** The gear at the top right → Shortcuts lists them all, ⌥⌥ and ⌥⌥ with the second press held, too. Click one
-and press the keys you want. For opening Psst and for dictating these can also be two taps of ⌥, ⌘, ⌃ or ⇧. ⌫ removes the
-shortcut, Esc keeps it, and “+” adds a second one for the same. “Restore defaults” brings all of them back.
+Every one of them can be changed: the gear → **Shortcuts**. [All keys](docs/guide.md#keys)
 
-The same keys never do two things. If those you press are in use, Psst says for what, and “Use here” or Enter moves them; the
-other one is left without. It does not take keys that every text needs, such as ⌘C, nor, for the shortcuts that work in any app,
-those that macOS uses itself or that others would miss. If nothing appears when you press the keys, they belong to macOS or to
-another app, which gets them first. macOS does not say which app that is. And if it does not give Psst a shortcut, the list says so.
+## What you can do
 
-A letter can be held down as well, as in ⌥A↓: press one after the other, and let go. Pressed alone, ⌥A still types its
-character, when you let go of it. Arrows with ⌘, ⌥ or ⇧ move the caret in a text, so if you choose some for the window, they turn
-to it only while the field is empty; the steps from thread to thread always work.
+### See what needs you
 
-## Languages
+<img src="screenshots/window.jpg" alt="The field for a new task, and below it the list of threads" width="720">
 
-The interface is in English. You can speak and type in any language, and mix them: a model reads the project, the model, the
-thread and the commands by their meaning, not from a list of words. “Send it”, «отправляй», “envíalo” and “发送” all send.
-Project names may sound like anything your language makes of them. If one keeps being misheard, add it under “Other names
-you use for projects” in the plugin's settings.
+An amber dot waits for your answer, blue works, green is done, red failed. A light going round a dot means that something runs in
+the background. Turn on **Sidebar**, and the list stays at the left, beside an open chat, too.
 
-The phrases in `tests/router-eval.mjs` are mostly Russian and English, with a few in Spanish, German, French, Ukrainian and
-Chinese. How well the speech itself is read in your language depends on the voice service chosen in bb.
+### Answer without leaving your app
 
-## Installation
+<img src="screenshots/question.jpg" alt="A question of an agent with its options in the chat" width="720">
 
-You need macOS 26, bb 0.52 and the Command Line Tools (`xcode-select --install`).
-[Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar) has to lie next to this folder and be called
-`quiet-sidebar`: Psst takes from it what a list of threads is. That plugin need not be installed in bb.
+Questions and requests for permission stand in the chat with all their options. You can go on with another model or effort, edit a
+message you have sent, stop the agent, or open a side chat that knows the thread and says nothing in it.
 
-```sh
-git clone git@github.com:lexxakarpov/bb-quiet-sidebar.git quiet-sidebar
-git clone git@github.com:lexxakarpov/psst.git
-cd psst
-npm install
-bb plugin install --yes .
-```
+### Keep things side by side
 
-On its first start the plugin builds the helper `Psst.app`, which takes about a minute. macOS then asks for two permissions:
+<img src="screenshots/two-chats.jpg" alt="Two chats beside each other, with the sidebar" width="860">
 
-- **Microphone**, with the first dictation.
-- **Screen recording**, with the first screenshot. After you agree, macOS asks to restart Psst.
+Drag a thread from the sidebar into the window: up to four chats and files share it. A link to a file opens the file right there,
+and it follows the changes an agent makes. Charts and pages of an agent stand in the chat as in bb.
 
-Without a signature of its own, every build is a new app to macOS, and it asks again. To be asked for the last time:
+### Start a task
 
-```sh
-native/certificate.sh     # the certificate “Psst Local Signing” in your keychain, only for this Mac
-bb psst rebuild
-```
+Choose the project, the model and the effort beside the field, or say them. For a project with Git you also see, and choose, where
+the thread works: in the **project folder**, right in your files, or in a **new worktree** on a branch of its own. A new project
+takes one sentence, or a name.
 
-With the first build macOS asks for the keychain password on behalf of `codesign`. Choose **Always Allow**: after a mere
-“Allow” it asks with every build, and the build waits for the answer.
+Drop files on the notch, paste them, or capture the screen. **@** tags threads and projects.
 
-You can delete the certificate in Keychain Access, and everything is as before.
+### Talk
 
-If the signature has changed, the build itself removes the old permission for screen recording: it looks switched on in the
-settings of macOS, but no longer works.
+Hold the second press of ⌥⌥ and speak. The words appear as you go, and a model finds the project, the model and commands in them.
+“Send it” sends, a pause does not. Fold the window meanwhile, and the notch shows your last words.
 
-## How your words are read
+**[Everything in detail](docs/guide.md)**
 
-Dictation becomes text through the same voice service as the microphone button in bb, for example Codex. It is chosen in one
-place, the settings of bb (`bb settings ai-services set voice …`), and a new choice works at once.
+## Settings
 
-Words appear while you speak. The service takes only whole recordings, so two or three times a second Psst hands it
-everything said since the start, and every answer replaces the one before. After 20 seconds of speech the text becomes final
-at the next pause, and a new piece begins. Ten seconds of speech take about 0.7 MB.
+The gear in the window has all you need day to day. The page of the plugin in bb has the same settings in the same order, and a few
+more.
 
-If the service does not answer, the recording stays in memory and is sent again; if that does not help, the window offers to
-try once more. A message that was not read to its end never sends itself.
+<img src="screenshots/settings.jpg" alt="The settings in the window" width="720">
 
-The project, the model, the name of a thread and the commands are found in that text by a fast model through your own bb
-accounts: Sonnet 5.6 by default, and GPT-6 Luna if it returns an error or does not answer within 7 seconds. A model that did
-not answer rests for a minute. If both are silent, no thread is created by itself: the window asks you to check the project
-and press Enter.
+| Setting | At first | |
+| --- | --- | --- |
+| Darkness | 5 | of the glass, from 0, clear, to 10, almost black |
+| Lively eyes | on | the logo in the notch blinks, and looks around while threads work |
+| Sidebar | off | the list of threads at the left |
+| Widen for two columns | on | for as long as chats or files stand side by side |
+| Side chats and files | below | the thread, or beside it |
+| Tell about all threads | off | a note drops out of the notch for every thread, not only for those started in Psst |
+| Group by project | off | in the list |
+| Mark as read after | 5 s | that a finished thread was open; bb itself marks it at once |
+| Send after a pause | off | sends a dictation without “send it” |
+| Sounds | on | |
+| Shortcuts | | all of them |
+| *In bb:* New threads work in | the project folder | the same choice as beside the field |
+| *In bb:* Length of that pause | 2 s | |
+| *In bb:* Folder for new projects | `~/projects` | |
+| *In bb:* Other names of projects | | what you call them when you speak |
+| *In bb:* Models that read your words | Sonnet 5.6, then GPT-6 Luna | without either, the default model of a provider you have |
 
-For this the plugin keeps one hidden thread per model and deletes it when it stops. This uses a little of the limits of those
-accounts. The order of the models is a setting: “Models that find the project, model and commands in your words”.
+## If something is not as you expect
 
-## What the microphone hears
+| | |
+| --- | --- |
+| **⌥⌥ opens another app, too** | Some assistants use the same keys. Change them there, or in Psst: the gear → Shortcuts. |
+| **There is no notch on my Mac** | Psst hangs in its place at the middle of the top edge and works the same. With several screens it lives on the one with the notch, and opens on the one your pointer is on. |
+| **Nothing is in the notch** | `bb psst status` says why. Psst runs on the Mac where the bb server runs, which is your Mac if you use the desktop app of bb. If your server is on another machine, Psst does not appear on this one yet. |
+| **There is no microphone, or it is crossed out** | bb turns speech into text, so voice has to be on in the settings of bb. If it is, macOS does not let Psst use the microphone; click it to change that. |
+| **The words come in larger pieces** | bb cloud counts how often it is asked, so with it Psst asks less often. Other services answer two or three times a second. |
+| **It takes the wrong project** | Add a line under “Other names of projects”: `my shop = webshop` |
+| **A picture says “the file is gone”** | The agent looked at a file that no longer exists. Only Claude Code keeps a copy, on the machine it ran on. |
+| **macOS asks for the permissions again** | The certificate that identifies Psst was deleted, with the data of the plugin. Allow them once more. |
 
-The microphone is open only during a dictation, and macOS shows its orange dot then. The recording goes to the voice service
-chosen in bb. Psst keeps it in memory; for sending it is packed into a temporary file, which is deleted at once.
+## Where your data goes
 
-## Commands
+- **Threads and messages** stay between Psst and bb on your Mac. Pictures and pages in a chat load what they link to, as in bb.
+- **Your voice** goes to the voice service you chose in bb, and only while you dictate; macOS shows its orange dot then. Psst keeps the
+  recording in memory until it is read. For sending, it is packed into a temporary file that is deleted at once.
+- **What you dictate and what you type for a new task** is read by a fast model through your own accounts in bb, in a hidden thread,
+  to find the project, the model and commands. This uses a little of your limits.
+- **The screen** is captured only when you ask for it, and goes along with your message.
+- **Pictures an agent looked at** come from the log of Claude Code on this Mac (`~/.claude/projects`), which Psst only reads.
+- **The app** is signed with a certificate made on your Mac, in a keychain of its own. Your keychains are not touched, and nothing
+  else trusts it.
+
+It takes about 330 MB, nearly all of it what the compiler keeps for the next update.
+
+## In the Terminal
 
 ```sh
-bb psst status            # is the helper running
+bb psst status                      # is it running, and if not, why
 bb psst open|close|toggle|listen
-bb psst say "text"        # as if the text had been dictated; --send sends it
-bb psst route "text"      # which project, model or thread it selects
+bb psst say "text"                  # as if it had been dictated; --send sends it
+bb psst route "text"                # which project, model or thread it selects
 bb psst restart|rebuild|stop|start
+bb plugin remove psst               # and it is gone
 ```
 
-## Development
+## Thanks
 
-Nothing that moves is laid out by SwiftUI. The chats are drawn with Core Text (`native/Sources/Psst/Words.swift`, `Blocks.swift`,
-`Page.swift`), and Core Animation moves the layers (`Stage.swift`, `Board.swift`, `Clock.swift`). Where text has to be broken
-anew while the window changes its width, that happens once a frame, for the lines in sight only. SwiftUI draws what stands
-still: the list, the field, the menus and the cards with questions.
+The list of threads is the one of [Quiet Sidebar](../../../bb-quiet-sidebar), a plugin that shows it in bb itself. How it is
+made: [docs/development.md](docs/development.md).
 
-The list of threads is only drawn here. Its order, the states of the threads, the limits, the sizes and the timing come from
-`core/` in [Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar). `npm run look` writes the sizes into `native/Sources/Psst/Look.swift`; run it
-after a change in `core/look.ts` there.
-
-```sh
-npm run typecheck
-npm test
-npm run check:native
-node tests/router-eval.mjs claude-code claude-sonnet-5-6 low   # 124 phrases on a real model, about a minute
-bb plugin build . && bb plugin reload psst                     # after a change in app.ts
-```
-
-The outline of the logo and the wording and grouping of steps come from bb itself, see [NOTICE](NOTICE).
+MIT
