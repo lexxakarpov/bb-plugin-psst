@@ -20,15 +20,21 @@ struct EyesView: View {
     }
 }
 
-/// What the island is doing, or has just done, and the switch for the sidebar.
+/// What the island is doing, or has just done, and the switches for the sidebar and the width of the window.
 struct CaptionView: View {
     @Environment(IslandModel.self) private var model
     let geometry: Geometry
     private var open: Bool { geometry.layer == .composer || geometry.layer == .chat }
-    private var switches: Bool { open && model.hasSidebar }
     var body: some View {
         HStack(spacing: 0) {
-            if switches { IconButton(symbol: "sidebar.left", help: "Sidebar (⌘\\)", action: model.toggleSidebar).frame(width: 32, alignment: .leading) }
+            if open {
+                HStack(spacing: 2) {
+                    if model.hasSidebar { IconButton(symbol: "sidebar.left", help: "Sidebar (⌘\\)", action: model.toggleSidebar) }
+                    IconButton(symbol: geometry.isWide ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.line.vertical.and.arrow.right",
+                               help: geometry.isWide ? "Narrow window (⌘E)" : "Wide window (⌘E)") { geometry.onBroad?() }
+                }
+                .padding(.trailing, 8)
+            }
             Text(caption).font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.soft).lineLimit(1).fixedSize()
                 .shimmer(model.activity != nil).contentTransition(.opacity)
             if remark?.undo.isEmpty == false { UndoButton(action: model.unarchive).allowsHitTesting(open).padding(.leading, 2) }
@@ -150,8 +156,6 @@ struct BandButtons: View {
             if model.desk == .chat {
                 IconButton(symbol: "square.and.pencil", help: "New thread (⌘N)", action: model.openComposer)
             }
-            IconButton(symbol: geometry.isWide ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.line.vertical.and.arrow.right",
-                       help: geometry.isWide ? "Narrow window (⌘E)" : "Wide window (⌘E)") { geometry.onBroad?() }
             IconButton(symbol: "gearshape", help: "Settings", held: model.menu == .settings) { model.toggleMenu(.settings) }.opensMenu(.settings)
             IconButton(symbol: "arrow.up.forward.app", help: "Open in bb (⌘O)") {
                 model.showInBB(model.desk == .chat ? model.pinnedId : nil)

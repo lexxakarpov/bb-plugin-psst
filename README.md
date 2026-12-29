@@ -47,7 +47,7 @@ come back together when you open one of them.
 **Another model.** Click the model beside the name of a thread, or press **⌘M**, and the thread goes on with another one, or
 with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread.
 
-**Wide window.** The arrows beside the gear, or **⌘E**, make the window 1.6 times as wide, and narrow again. It stays as you
+**Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌘E**, make the window 1.6 times as wide, and narrow again. It stays as you
 left it. A narrow window also widens by itself for as long as chats, files or pages stand side by side, and already when you
 hold a thread over a place beside the open chat, before you let go. Take it away again, or close the second column, and the
 window goes back. One you have made wide yourself stays wide. “Widen for two columns” in the window's settings turns this off.

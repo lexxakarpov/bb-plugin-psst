@@ -260,7 +260,7 @@ final class StageView: NSView {
         let edge: CGFloat = open ? 10 : layer == .collapsed && geometry.hovering ? Self.swell.width / 2 : 0, left = shape.minX + edge, right = shape.maxX - edge
         let side = geometry.hasNotch ? max(0, (shape.width - geometry.notchWidth) / 2 - edge - Self.ear) : max(0, shape.width - 2 * edge - Self.ear)
         move(eyes, CGRect(x: left, y: 0, width: Self.ear, height: band), pull)
-        move(caption, CGRect(x: left + Self.ear + (open && !model.hasSidebar ? 6 : 0), y: 0, width: max(side, open ? 260 : 0), height: band), pull)
+        move(caption, CGRect(x: left + Self.ear, y: 0, width: max(side, open ? 260 : 0), height: band), pull)
         move(pinned, CGRect(x: left + Self.ear, y: 0, width: 140, height: band), pull)
         move(status, CGRect(x: right - 160, y: 0, width: 160, height: band), pull)
         move(gauge, CGRect(x: right - Self.ear, y: 0, width: Self.ear, height: band), pull)
