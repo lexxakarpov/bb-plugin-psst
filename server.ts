@@ -56,7 +56,6 @@ export default async function psst(bb: BbPluginApi) {
   });
   registerHttp(bb, {
     state,
-    tour,
     revisions,
     router,
     speech,

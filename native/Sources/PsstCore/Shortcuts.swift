@@ -3,7 +3,7 @@ public struct Shortcuts: Equatable, Sendable {
     public enum Action: String, CaseIterable, Sendable {
         case open, talk
         case new, sendAndOpen, dictate, model, stop
-        case next, previous, sideChat, rename, unread, openInBB, close
+        case nextThread, previousThread, next, previous, sideChat, rename, unread, openInBB, close
         case wide, sidebar, settings, chat1, chat2, chat3, chat4
 
         public enum Group: String, CaseIterable, Sendable { case anywhere = "From any app", writing = "Writing", threads = "Threads", window = "Window" }
@@ -11,7 +11,7 @@ public struct Shortcuts: Equatable, Sendable {
             switch self {
             case .open, .talk: .anywhere
             case .new, .sendAndOpen, .dictate, .model, .stop: .writing
-            case .next, .previous, .sideChat, .rename, .unread, .openInBB, .close: .threads
+            case .nextThread, .previousThread, .next, .previous, .sideChat, .rename, .unread, .openInBB, .close: .threads
             case .wide, .sidebar, .settings, .chat1, .chat2, .chat3, .chat4: .window
             }
         }
@@ -24,6 +24,8 @@ public struct Shortcuts: Equatable, Sendable {
             case .dictate: "Dictate"
             case .model: "Choose the model"
             case .stop: "Stop the agent"
+            case .nextThread: "Next thread"
+            case .previousThread: "Previous thread"
             case .next: "Next active thread"
             case .previous: "Previous active thread"
             case .sideChat: "Side chat"
@@ -43,7 +45,7 @@ public struct Shortcuts: Equatable, Sendable {
         /// It works while another app is in front.
         public var anywhere: Bool { group == .anywhere }
         /// A step from thread to thread is always one, whatever stands in the field.
-        var beatsCaret: Bool { self == .next || self == .previous }
+        var beatsCaret: Bool { [.nextThread, .previousThread, .next, .previous].contains(self) }
         /// It is meant to be repeated by holding the keys down.
         public var repeats: Bool { beatsCaret }
 
@@ -56,15 +58,17 @@ public struct Shortcuts: Equatable, Sendable {
             case .dictate: [.keys(.command, "d")]
             case .model: [.keys(.command, "m")]
             case .stop: [.keys(.command, ".")]
-            case .next: [.keys(.option, "down")]
-            case .previous: [.keys(.option, "up")]
+            case .nextThread: [.keys(.option, "down")]
+            case .previousThread: [.keys(.option, "up")]
+            case .next: [.with(.option, "a", "down")]
+            case .previous: [.with(.option, "a", "up")]
             case .sideChat: [.keys(.command, "s")]
             case .rename: [.keys(.command, "r")]
             case .unread: [.keys(.command, "u")]
             case .openInBB: [.keys(.command, "o")]
             case .close: [.keys(.command, "w")]
-            case .wide: [.keys(.option, "right"), .keys(.command, "e")]
-            case .sidebar: [.keys(.option, "left"), .keys(.command, "\\")]
+            case .wide: [.keys(.option, "]"), .keys(.command, "e")]
+            case .sidebar: [.keys(.option, "["), .keys(.command, "\\")]
             case .settings: [.keys(.command, "comma")]
             case .chat1: [.keys(.command, "1")]
             case .chat2: [.keys(.command, "2")]
@@ -81,19 +85,20 @@ public struct Shortcuts: Equatable, Sendable {
     /// The modifiers whose taps mean something.
     public private(set) var taps: [Chord.Modifiers] = []
 
-    /// `changes`: what differs from the usual keys, a line for each thing: "wide = option+right, command+e". Nothing behind
+    /// `changes`: what differs from the usual keys, a line for each thing: "wide = option+], command+e". Nothing behind
     /// the sign: it has none. What cannot be read is left out, and of two that want the same keys the first line gets them.
     public init(_ changes: String = "") {
         for line in changes.split(whereSeparator: \.isNewline) {
             let halves = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map { $0.trimmingSpaces }
             guard halves.count == 2, let action = Action.allCases.first(where: { $0.rawValue.lowercased() == halves[0].lowercased() }), chords[action] == nil else { continue }
             let wanted = halves[1].split(separator: ",").compactMap { Chord($0.trimmingSpaces) }
-            chords[action] = Array(wanted.filter { $0.refusal(anywhere: action.anywhere, system: []) == nil && owner(of: $0, besides: action) == nil }.prefix(Self.most))
+            let free = wanted.filter { $0.refusal(anywhere: action.anywhere, system: []) == nil && owners(of: $0, besides: action).isEmpty }
+            chords[action] = Array(free.enumerated().filter { at, chord in !free.prefix(at).contains(where: chord.clashes) }.map(\.element).prefix(Self.most))
             settle()
         }
         // What the user has chosen goes before what is usual.
         for action in Action.allCases where chords[action] == nil {
-            chords[action] = action.usual.filter { owner(of: $0, besides: action) == nil }
+            chords[action] = action.usual.filter { owners(of: $0, besides: action).isEmpty }
             settle()
         }
     }
@@ -111,9 +116,9 @@ public struct Shortcuts: Equatable, Sendable {
     /// What these keys do in the window.
     public func action(for chord: Chord) -> Action? { owners[chord].flatMap { $0.anywhere ? nil : $0 } }
     /// Two taps, and two taps of which the second is held, are not the same.
-    private func owner(of chord: Chord, besides action: Action) -> Action? {
-        if case .twice = chord { return nil }
-        return owners[chord].flatMap { $0 == action ? nil : $0 }
+    private func owners(of chord: Chord, besides action: Action) -> [Action] {
+        if case .twice = chord { return [] }
+        return Action.allCases.filter { $0 != action && self[$0].contains(where: chord.clashes) }
     }
 
     /// What comes of it if these keys are chosen for something.
@@ -121,23 +126,24 @@ public struct Shortcuts: Equatable, Sendable {
         case free
         /// They move the caret, so in a text they do that.
         case onlyWithoutText
-        /// Something else has them, and would lose them.
-        case taken(Action)
+        /// Something else has them, or begins with them, and would lose them.
+        case taken([Action])
         case refused(String)
     }
     /// `system`: what macOS never hands on to an app.
     public func verdict(on chord: Chord, for action: Action, system: Set<Chord> = []) -> Verdict {
         if let reason = chord.refusal(anywhere: action.anywhere, system: system) { return .refused(reason) }
-        if let other = owner(of: chord, besides: action) { return .taken(other) }
+        let others = owners(of: chord, besides: action)
+        if !others.isEmpty { return .taken(others) }
         return chord.movesCaret && !action.beatsCaret && !action.anywhere ? .onlyWithoutText : .free
     }
     /// Whoever had these keys goes without them. `old`: they come in the place of these.
     public mutating func give(_ chord: Chord, to action: Action, insteadOf old: Chord? = nil) {
-        if let other = owner(of: chord, besides: action) { chords[other]?.removeAll { $0 == chord } }
+        for other in owners(of: chord, besides: action) { chords[other]?.removeAll(where: chord.clashes) }
         var mine = self[action]
         let at = old.flatMap(mine.firstIndex) ?? mine.count
         if at < mine.count { mine[at] = chord } else { mine.append(chord) }
-        chords[action] = Array(mine.enumerated().filter { $1 != chord || $0 == at }.map(\.element).suffix(Self.most))
+        chords[action] = Array(mine.enumerated().filter { !$1.clashes(with: chord) || $0 == at }.map(\.element).suffix(Self.most))
         settle()
     }
     public mutating func take(_ chord: Chord, from action: Action) {

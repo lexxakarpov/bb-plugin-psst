@@ -115,7 +115,8 @@ private struct Explanation: View {
     private var words: String {
         switch recording.verdict {
         case .refused(let reason): reason
-        case .taken(let other): "\(recording.heard?.shown ?? "It") is “\(other.title)”, which would lose it"
+        case .taken(let others):
+            "\(recording.heard?.shown ?? "It") is for \(others.map { "“" + $0.title + "”" }.joined(separator: " and ")), which would lose it"
         default:
             if silent { "Nothing yet. Keys that do something else now belong to macOS or another app" } else {
             switch recording.old {

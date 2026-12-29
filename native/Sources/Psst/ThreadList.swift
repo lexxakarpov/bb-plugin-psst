@@ -29,8 +29,7 @@ struct ThreadList: View {
         let info = Dictionary(uniqueKeysWithValues: model.threads.map { ($0.id, $0) })
         return sections.flatMap { section -> [Line] in
             let rows = section.rows.enumerated().compactMap { at, row -> Line? in
-                // Folded away, it still shows up when it needs an answer.
-                guard let thread = info[row.id], model.foldedThreads.isDisjoint(with: row.under) || thread.status == .needs else { return nil }
+                guard let thread = info[row.id], model.drawn(row, thread) else { return nil }
                 return .thread(thread, number: numbered ? at + 1 : nil, depth: min(row.depth, Look.deepest), below: row.below)
             }
             guard let id = section.id else { return rows }

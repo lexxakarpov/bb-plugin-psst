@@ -258,43 +258,56 @@ expect(recent.find(20), "large", "even what is larger than the limit is there at
 recent.keep("new", for: 20, cost: 1)
 expect(recent.find(20), "new", "the last one counts")
 
+// From thread to thread.
+let list = ["a", "b", "c", "d", "e"], some: Set = ["b", "d"]
+func walk(_ ways: [Int], from: String?, _ stops: Set<String>) -> [String?] { var at = from; return ways.map { at = Walk.step($0, in: list, stops: stops, from: at) ?? at; return at } }
+expect(walk([1, 1, -1, -1, -1], from: "d", Set(list)), ["e", "a", "e", "d", "c"], "all in their order, and round")
+expect(walk([1, 1, 1, -1], from: "a", some), ["b", "d", "b", "d"], "only the active ones, in the same order")
+expect([Walk.step(1, in: list, stops: some, from: nil), Walk.step(-1, in: list, stops: some, from: nil), Walk.step(-1, in: list, stops: Set(list), from: "new")], ["b", "d", "e"], "from no thread, or one that is not in the list, it starts at an end")
+expect([Walk.step(1, in: list, stops: some, from: "c"), Walk.step(-1, in: list, stops: some, from: "c")], ["d", "b"], "a quiet thread knows its neighbours")
+expect([Walk.step(1, in: list, stops: ["c"], from: "c"), Walk.step(1, in: list, stops: [], from: "a"), Walk.step(1, in: [], stops: [], from: nil)], [nil, nil, nil], "nowhere to go")
+
 // Shortcuts.
-for text in ["command+e", "option+right", "control+option+shift+command+comma", "option option", "command+equals", "command+\\", "f5"] { expect(Chord(text)?.text, text, "a chord is written as it was read") }
-expect(["option+right", "option option", "command+return", "control+shift+space", "command+comma"].map { Chord($0)!.shown }, ["⌥→", "⌥⌥", "⌘↩", "⌃⇧Space", "⌘,"], "and shown as on the keys")
-expect(["", "command", "command command command", "option command", "hyper+e", "command+ü", "a a"].compactMap(Chord.init), [], "what is no chord is none")
+for text in ["command+e", "option+right", "control+option+shift+command+comma", "option option", "command+equals", "command+\\", "f5", "option+a+down", "option+shift+k+left"] { expect(Chord(text)?.text, text, "a chord is written as it was read") }
+expect(["option+right", "option option", "command+return", "control+shift+space", "command+comma", "option+a+down"].map { Chord($0)!.shown }, ["⌥→", "⌥⌥", "⌘↩", "⌃⇧Space", "⌘,", "⌥A↓"], "and shown as on the keys")
+expect(["", "command", "command command command", "option command", "hyper+e", "command+ü", "a a", "option+a+a", "option+a+b+c", "a+option+b"].compactMap(Chord.init), [], "what is no chord is none")
 expect(Chord.names[124], "right", "keys by their number")
 
 let usual = Shortcuts()
 expect(usual.changes, "", "nothing differs at first")
-expect(Shortcuts.Action.allCases.flatMap { action in action.usual.filter { usual.verdict(on: $0, for: action) != (action == .wide || action == .sidebar ? $0.movesCaret ? .onlyWithoutText : .free : .free) } }, [], "the usual keys are all allowed, and nobody else's")
-expect([usual.action(for: Chord("command+e")!), usual.action(for: Chord("option+right")!), usual.action(for: Chord("option option")!), usual.action(for: Chord("command+k")!)], [.wide, .wide, nil, nil], "keys in the window")
+expect(Shortcuts.Action.allCases.flatMap { action in action.usual.filter { usual.verdict(on: $0, for: action) != .free } }, [], "the usual keys are all allowed, and nobody else's")
+expect([usual.action(for: Chord("command+e")!), usual.action(for: Chord("option+]")!), usual.action(for: Chord("option option")!), usual.action(for: Chord("option+right")!)], [.wide, .wide, nil, nil], "keys in the window")
 expect(usual.taps, [.option], "one modifier is watched for taps")
 
-expect(usual.verdict(on: Chord("command+s")!, for: .wide), .taken(.sideChat), "somebody has them")
+expect(usual.verdict(on: Chord("command+s")!, for: .wide), .taken([.sideChat]), "somebody has them")
 expect(usual.verdict(on: Chord("option option")!, for: .open), .free, "a tap and a hold get along")
-expect(usual.verdict(on: Chord("option+left")!, for: .model), .taken(.sidebar), "taken goes before the caret")
+expect(usual.verdict(on: Chord("option+down")!, for: .model), .taken([.nextThread]), "taken goes before the caret")
+expect(usual.verdict(on: Chord("option+a")!, for: .model), .taken([.next, .previous]), "what others begin with is taken, too")
+expect([usual.verdict(on: Chord("option+[+down")!, for: .next), usual.verdict(on: Chord("option+a+left")!, for: .model)], [.taken([.sidebar]), .free], "and one that is in use begins nothing")
 expect(usual.verdict(on: Chord("command+left")!, for: .model), .onlyWithoutText, "these move the caret")
 expect(usual.verdict(on: Chord("command+up")!, for: .next), .free, "a step is always one")
 func refused(_ text: String, _ action: Shortcuts.Action, _ system: Set<Chord> = []) -> Bool { if case .refused = usual.verdict(on: Chord(text)!, for: action, system: system) { true } else { false } }
-expect(["command+v", "a", "shift+a", "option+a", "shift+return", "left", "option option"].map { refused($0, .wide) }, Array(repeating: true, count: 7), "keys for the text stay there")
-expect(["command+k", "control+a", "f5", "shift+command+left"].map { refused($0, .wide) }, Array(repeating: false, count: 4), "and others may be used")
-expect(["command+k", "option+a", "control+c", "option+right"].map { refused($0, .open) }, Array(repeating: true, count: 4), "no key is taken from all other apps that they need")
+expect(["command+v", "a", "shift+a", "a+down", "command+a+down", "shift+return", "left", "option option"].map { refused($0, .wide) }, Array(repeating: true, count: 8), "keys for the text stay there")
+expect(["command+k", "control+a", "f5", "shift+command+left", "option+k", "option+shift+k"].map { refused($0, .wide) }, Array(repeating: false, count: 6), "and others may be used")
+expect(["command+k", "option+a", "option+shift+a", "control+c", "option+right", "control+option+a+down"].map { refused($0, .open) }, Array(repeating: true, count: 6), "no key is taken from all other apps that they need")
 expect(["option+space", "control+option+p", "f13", "command command"].map { refused($0, .open) }, Array(repeating: false, count: 4), "these they can do without")
 expect(refused("control+shift+up", .open, [Chord("control+shift+up")!]), true, "what macOS uses itself is not taken from it")
 expect(refused("control+up", .wide, [Chord("control+up")!]), false, "in the window, what arrives can be used")
 
 var mine = Shortcuts()
 mine.give(Chord("command+s")!, to: .wide, insteadOf: Chord("command+e")!)
-expect(mine[.wide].map(\.text) + mine[.sideChat].map(\.text), ["option+right", "command+s"], "given to one, gone from the other")
-expect(mine.changes, "sideChat = \nwide = option+right, command+s", "both are written down")
+expect(mine[.wide].map(\.text) + mine[.sideChat].map(\.text), ["option+]", "command+s"], "given to one, gone from the other")
+expect(mine.changes, "sideChat = \nwide = option+], command+s", "both are written down")
 expect(Shortcuts(mine.changes), mine, "and read again")
 mine.give(Chord("command+k")!, to: .sideChat)
-mine.take(Chord("option+right")!, from: .wide)
+mine.take(Chord("option+]")!, from: .wide)
 expect(mine[.sideChat].map(\.text) + mine[.wide].map(\.text), ["command+k", "command+s"], "one more, and one less")
 mine.give(Chord("command command")!, to: .open, insteadOf: Chord("option option")!)
 expect(mine.taps, [.option, .command], "taps of two modifiers")
 mine.give(Chord("command+k")!, to: .sideChat, insteadOf: Chord("command+k")!)
 expect(mine[.sideChat].map(\.text), ["command+k"], "the same once more changes nothing")
+mine.give(Chord("option+a")!, to: .sideChat)
+expect([mine[.next], mine[.previous], mine[.sideChat]].map { $0.map(\.text) }, [[], [], ["command+k", "option+a"]], "both that began with it lose their keys")
 let written = Shortcuts("Wide = command+n\nmodel=command+n, command+v, command+j, command+l, command+p\nnonsense\nstop =\nwide = command+b")
 expect([written[.wide], written[.new], written[.model], written[.stop]].map { $0.map(\.text) }, [["command+n"], [], ["command+j", "command+l"], []], "written by hand: the first one gets the keys, before the usual ones, and what is not allowed is left out")
 

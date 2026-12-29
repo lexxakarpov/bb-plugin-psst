@@ -253,8 +253,8 @@ final class HeadView: NSView {
         }
         if first || old.keys != next.keys {
             if next.file == nil {
-                let steps = [Shortcuts.Action.next, .previous].compactMap { next.keys[$0].first?.shown }
-                back.hint("Back (Esc)" + (steps.count == 2 ? ". \(steps[0]) and \(steps[1]) go through the active threads" : ""))
+                let steps = [Shortcuts.Action.nextThread, .previousThread].compactMap { next.keys[$0].first?.shown }
+                back.hint("Back (Esc)" + (steps.count == 2 ? ". \(steps[0]) and \(steps[1]) go through the threads" : ""))
             }
             fork.hint("Side chat" + model.hint(.sideChat) + ". It knows this thread and says nothing in it")
             close.hint("Close" + model.hint(.close))

@@ -46,7 +46,7 @@ final class IslandModel {
     @ObservationIgnored private var unseen: Snapshot?
     private(set) var connected = false
     private(set) var chat: Chat?
-    /// The chats a step or two away by ⌥↓ and ⌥↑, laid out behind the open one. A step only has to show them.
+    /// The chats a step away in the list, laid out behind the open one. A step only has to show them.
     private(set) var beside: [Chat] = []
 
     // What is on screen
@@ -226,11 +226,13 @@ final class IslandModel {
     /// The window will probably be wanted, and it is wanted.
     @ObservationIgnored var onHint: (() -> Void)?
     @ObservationIgnored var onAsk: (() -> Void)?
+    /// What only the window can do.
+    @ObservationIgnored var onPress: ((Shortcuts.Action) -> Void)?
     /// The chat that is laid out unseen, ready to be shown.
     @ObservationIgnored private var ready: Chat?
     /// A thread on its way in.
     @ObservationIgnored private var entering: Task<Void, Never>?
-    /// The way to the next active thread. Steps are taken one after another.
+    /// The way to the next thread. Steps are taken one after another.
     @ObservationIgnored private var stepping: Task<Void, Never>?
     @ObservationIgnored private var remarking: Task<Void, Never>?
     /// The list still shows a thread that is gone from bb, for as long as it takes to see it go.
@@ -297,7 +299,7 @@ final class IslandModel {
     var several: Bool { (tiles?.ids.count ?? 0) > 1 }
     var limits: [Limits] { snapshot?.limits ?? [] }
     var wide: Bool { layer == .composer || layer == .chat }
-    /// ⌥↓ and ⌥↑ are meant for the window: it has the keyboard, or is about to.
+    /// The steps from thread to thread are meant for the window: it has the keyboard, or is about to.
     var takesArrows: Bool { wide ? takesKeyboard : pressed || entering != nil }
     var project: Project? {
         let id = pickedProject?.value ?? taggedProject ?? route?.projectId
@@ -526,9 +528,22 @@ final class IslandModel {
         onLayout?()
     }
 
-    /// ⌥↓ and ⌥↑: on to the next thread that works, waits for an answer or has ended unread. The plugin knows the
-    /// way, so it is the same here and in bb.
-    func step(_ by: Int) {
+    /// The rows of the list from the top, as they are drawn: without those that are folded away.
+    private func rows(active: Bool) -> Set<String> {
+        let info = Dictionary(uniqueKeysWithValues: threads.map { ($0.id, $0) })
+        return Set(sections.flatMap(\.rows).filter { row in
+            guard let thread = info[row.id], drawn(row, thread) else { return false }
+            return !active || thread.status != .idle && thread.standsAlone
+        }.map(\.id))
+    }
+    /// Folded away, a thread still shows up when it needs an answer.
+    func drawn(_ row: ThreadLines.Row, _ thread: ThreadInfo) -> Bool { foldedThreads.isDisjoint(with: row.under) || thread.status == .needs }
+    private func neighbour(_ by: Int, active: Bool, of id: String?) -> String? {
+        Walk.step(by, in: sections.flatMap { $0.rows.map(\.id) }, stops: rows(active: active), from: id)
+    }
+    /// On to the next thread in the order of the list. `active`: to the next one that works, waits for an answer or has ended
+    /// unread.
+    func step(_ by: Int, active: Bool = false) {
         pressed = false
         menu = nil
         // Words still on their way belong to the thread they were said in.
@@ -540,12 +555,7 @@ final class IslandModel {
             // An answer sent just now goes first.
             while busy || !voice.settled && !unread && ContinuousClock.now < patience { try? await Task.sleep(for: .milliseconds(20)) }
             guard wide || entering != nil else { return }
-            struct Next: Decodable { let threadId: String? }
-            do {
-                let from: Any = desk == .chat ? pinnedId ?? NSNull() : NSNull()
-                let next = try JSONDecoder().decode(Next.self, from: try await client.post("next", ["from": from, "by": by]))
-                if let id = next.threadId { openChat(id) } else { say("No other active threads") }
-            } catch { fail(error.localizedDescription, in: here) }
+            if let id = neighbour(by, active: active, of: desk == .chat ? pinnedId : nil) { openChat(id) } else { say(active ? "No other active threads" : "No other threads") }
         }
     }
     private func say(_ text: String, undo: [String] = [], for seconds: Double = 2) {
@@ -1603,27 +1613,22 @@ final class IslandModel {
         // Beside other chats a step is rare, and there is enough to lay out.
         guard tiles?.chats.count == 1 else { return }
         lookout = Task {
-            struct Around: Decodable { let threadIds: [String] }
             var pause = Duration.milliseconds(600)
             while true {
                 do { try await quiet(for: pause) } catch { return }
-                let seen = active
-                if let data = try? await client.post("around", ["threadId": id]), let ids = try? JSONDecoder().decode(Around.self, from: data).threadIds {
-                    guard !Task.isCancelled else { return }
-                    // Those last visited stay, too: from the sidebar people go back and forth.
-                    let past = beside.filter { !ids.contains($0.id) }.dropFirst(3).map(\.id)
-                    if !past.isEmpty { beside.removeAll { past.contains($0.id) } }
-                    // Two steps away it is enough that there is something to show.
-                    for (far, near) in ids.enumerated() where far < 2 || !beside.contains(where: { $0.id == near }) {
-                        guard let fresh = try? await client.chat(near) else { continue }
-                        await media.prepare(fresh.items.suffix(10), in: near)
-                        // One at a time, with a breath between them: each takes a few frames.
-                        do { try await quiet(for: .milliseconds(120)) } catch { return }
-                        let at = beside.firstIndex { $0.id == near }
-                        if let at { if beside[at] != fresh { beside[at] = fresh } } else { beside.append(fresh) }
-                    }
+                let seen = around(id), ids = seen.map(\.id)
+                // Those last visited stay, too: from the sidebar people go back and forth.
+                let past = beside.filter { !ids.contains($0.id) }.dropFirst(3).map(\.id)
+                if !past.isEmpty { beside.removeAll { past.contains($0.id) } }
+                for near in ids {
+                    guard let fresh = try? await client.chat(near) else { continue }
+                    await media.prepare(fresh.items.suffix(10), in: near)
+                    // One at a time, with a breath between them: each takes a few frames.
+                    do { try await quiet(for: .milliseconds(120)) } catch { return }
+                    let at = beside.firstIndex { $0.id == near }
+                    if let at { if beside[at] != fresh { beside[at] = fresh } } else { beside.append(fresh) }
                 }
-                repeat { do { try await Task.sleep(for: .seconds(5)) } catch { return } } while active == seen
+                repeat { do { try await Task.sleep(for: .seconds(5)) } catch { return } } while around(id) == seen
                 pause = .zero
             }
         }
@@ -1633,7 +1638,11 @@ final class IslandModel {
         try await Task.sleep(for: pause)
         while moving || CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) < 0.4 { try await Task.sleep(for: .milliseconds(60)) }
     }
-    private var active: [ThreadInfo] { threads.filter { $0.status != .idle } }
+    /// The threads a step away in the list, and those a step away among the active ones.
+    private func around(_ id: String) -> [ThreadInfo] {
+        let ids = [1, -1].compactMap { neighbour($0, active: false, of: id) } + [1, -1].compactMap { neighbour($0, active: true, of: id) }
+        return ids.enumerated().filter { !ids.prefix($0).contains($1) }.compactMap { info($1) }
+    }
 
     private func reloadChat(_ id: String) async {
         do {
@@ -1794,11 +1803,15 @@ final class IslandModel {
         case .open: toggle()
         // Without a key to let go of, the same keys end it.
         case .talk: if wide, dictating { toggleDictation() } else { listen() }
-        case .next: step(1)
-        case .previous: step(-1)
-        default: break
+        case .nextThread: step(1)
+        case .previousThread: step(-1)
+        case .next: step(1, active: true)
+        case .previous: step(-1, active: true)
+        default: onPress?(action)
         }
     }
+    /// The first of two keys: the second press of ⌥⌥ was held for them, not for another app.
+    func keepOpen() { pressed = false }
 
     /// `old`: the new keys come in its place.
     func record(_ action: Shortcuts.Action, insteadOf old: Chord?) {

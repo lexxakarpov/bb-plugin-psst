@@ -1,4 +1,4 @@
-/// Keys pressed together, or one modifier pressed twice in a row.
+/// Keys pressed together, one of them after a letter that is held down as well, or one modifier pressed twice in a row.
 public enum Chord: Hashable, Sendable {
     public struct Modifiers: OptionSet, Hashable, Sendable {
         public let rawValue: Int
@@ -10,6 +10,8 @@ public enum Chord: Hashable, Sendable {
         public var signs: String { parts.map(\.sign).joined() }
     }
     case keys(Modifiers, String)
+    /// The modifiers and the first key are held down for the second one.
+    case with(Modifiers, String, String)
     case twice(Modifiers)
 
     /// The keys by their names, as they lie on an American keyboard.
@@ -34,30 +36,45 @@ public enum Chord: Hashable, Sendable {
         "pageup": "⇞", "pagedown": "⇟", "forwarddelete": "⌦", "left": "←", "right": "→", "down": "↓", "up": "↑",
     ]
 
-    /// "command+e", "option+right", or "option option" for two taps.
+    /// "command+e", "option+right", "option+a+down", or "option option" for two taps.
     public init?(_ text: String) {
         func modifier(_ name: Substring) -> Modifiers? { Modifiers.all.first { $0.name == name }?.one }
         let words = text.lowercased().split(whereSeparator: \.isWhitespace)
         if words.count == 2, words[0] == words[1], let one = modifier(words[0]) { self = .twice(one); return }
         guard words.count == 1 else { return nil }
-        let parts = words[0].split(separator: "+"), key = String(parts.last ?? ""), held = parts.dropLast().map(modifier)
-        guard Self.codes[key] != nil, !held.contains(nil) else { return nil }
-        self = .keys(Modifiers(held.compactMap { $0 }), key)
+        let parts = words[0].split(separator: "+"), held = parts.prefix { modifier($0) != nil }, keys = parts.dropFirst(held.count).map(String.init)
+        guard keys.allSatisfy({ Self.codes[$0] != nil }) else { return nil }
+        let modifiers = Modifiers(held.compactMap(modifier))
+        switch keys.count {
+        case 1: self = .keys(modifiers, keys[0])
+        case 2 where keys[0] != keys[1]: self = .with(modifiers, keys[0], keys[1])
+        default: return nil
+        }
     }
     /// As it stands in the settings.
     public var text: String {
         switch self {
         case .keys(let held, let key): (held.parts.map(\.name) + [key]).joined(separator: "+")
+        case .with(let held, let first, let key): (held.parts.map(\.name) + [first, key]).joined(separator: "+")
         case .twice(let one): one.parts.map { $0.name + " " + $0.name }.joined()
         }
     }
     /// As it stands on the keys.
     public var shown: String {
         switch self {
-        case .keys(let held, let key): held.signs + (Self.signs[key] ?? key.uppercased())
+        case .keys(let held, let key): held.signs + Self.sign(key)
+        case .with(let held, let first, let key): held.signs + Self.sign(first) + Self.sign(key)
         case .twice(let one): one.signs + one.signs
         }
     }
+
+    private static func sign(_ key: String) -> String { signs[key] ?? key.uppercased() }
+    /// What is held down for the second key.
+    public var beginning: Chord? { if case .with(let held, let first, _) = self { .keys(held, first) } else { nil } }
+    /// What it looks like without that.
+    public var ending: Chord? { if case .with(let held, _, let key) = self { .keys(held, key) } else { nil } }
+    /// While one of them is in use, the other cannot be told from it.
+    func clashes(with other: Chord) -> Bool { self == other || beginning == other || other.beginning == self }
 
     public static let arrows: Set = ["left", "right", "up", "down"]
     public var isFunction: Bool { if case .keys(_, let key) = self { key.count > 1 && key.hasPrefix("f") && Int(key.dropFirst()) != nil } else { false } }
@@ -71,6 +88,13 @@ public enum Chord: Hashable, Sendable {
 
     /// Why it cannot be used. `anywhere`: all other apps would have to go without it.
     func refusal(anywhere: Bool, system: Set<Chord>) -> String? {
+        if let beginning {
+            // The first key is taken from the text only for as long as it takes to see what follows.
+            if anywhere { return "\(shown) works only in the window" }
+            if let use = Self.editing[beginning] { return "\(beginning.shown) always \(use)" }
+            if case .with(let held, _, _) = self, held.isSubset(of: .shift) { return "\(shown) is for the text. Add ⌘, ⌥ or ⌃" }
+            return nil
+        }
         guard case .keys(let held, let key) = self else { return anywhere ? nil : "Two taps can only open the window" }
         if let use = Self.editing[self] { return "\(shown) always \(use)" }
         // In the window whatever arrives can be used: what macOS or another app takes never gets here.
@@ -79,7 +103,8 @@ public enum Chord: Hashable, Sendable {
         if held.isEmpty || held == .shift, !typesCharacter { return "\(shown) is for the text. Add ⌘, ⌥ or ⌃" }
         // An Option-Space is no loss.
         if anywhere, key == "space", !held.isDisjoint(with: [.command, .control, .option]) { return nil }
-        if typesCharacter { return "\(shown) types a character. Add ⌘ or ⌃" }
+        // With ⌥ it types one as well, but a rare one, and here that is for the user to say.
+        if typesCharacter, anywhere || !held.contains(.option) { return "\(shown) types a character. Add ⌘ or ⌃" }
         if anywhere, held.parts.count < 2 { return "Other apps need \(shown). Add ⌘, ⌥, ⌃ or ⇧" }
         return nil
     }

@@ -33,16 +33,6 @@ test("a thread that was read drops out of the round as soon as it is left", () =
 test("a quiet thread that was opened by hand is no stop, however often the round is walked", () => {
   const threads = list("a", "b", "old idle"), tour = new Tour();
   assert.deepEqual(walk(tour, threads, "old", [1, 1, 1, 1, -1, -1]), ["a", "b", "a", "b", "a", "b"]);
-  assert.deepEqual(tour.around(threads, "a"), ["b"]);
-});
-
-test("looking around names the neighbours, the nearest first, and takes no step", () => {
-  const threads = list("a needs", "b", "c done", "d", "e", "f idle"), tour = new Tour();
-  assert.deepEqual(tour.around(threads, "b"), ["a", "e", "c", "d"]);
-  assert.deepEqual(tour.around(threads, "b"), ["a", "e", "c", "d"]);
-  assert.equal(tour.step(threads, "b", 1), "a");
-  assert.deepEqual(tour.around(list("a", "b"), "a"), ["b"]);
-  assert.deepEqual(tour.around(list("a"), "a"), []);
 });
 
 test("an archived thread is gone at once, and a new one joins the round", () => {

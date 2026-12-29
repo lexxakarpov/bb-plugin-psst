@@ -15,6 +15,15 @@ enum Keys {
         if let typed = event.charactersIgnoringModifiers?.lowercased(), typed.count == 1, typed >= "a", typed <= "z" { return typed }
         return Chord.names[event.keyCode]
     }
+    /// The way back: these keys as the keyboard sends them, with what they type in the layout of the moment.
+    static func event(_ chord: Chord, in window: NSWindow) -> NSEvent? {
+        guard case .keys(let held, let name) = chord, let code = Chord.codes[name], let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else { return nil }
+        event.flags = CGEventFlags(rawValue: UInt64(kinds.reduce(NSEvent.ModifierFlags()) { held.contains($1.one) ? $0.union($1.flag) : $0 }.rawValue))
+        // A text takes only what is addressed to its window.
+        guard let typed = NSEvent(cgEvent: event) else { return nil }
+        return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: typed.modifierFlags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                characters: typed.characters ?? "", charactersIgnoringModifiers: typed.charactersIgnoringModifiers ?? "", isARepeat: false, keyCode: code)
+    }
     static func chord(_ event: NSEvent) -> Chord? { name(event).map { .keys(modifiers(event), $0) } }
 
     private static let globe = Int(kEventKeyModifierFnMask)
@@ -39,18 +48,27 @@ enum Keys {
 final class KeyRecorder {
     enum Heard { case chord(Chord), escape, delete, enter }
     private var last: (one: Chord.Modifiers, at: TimeInterval)?
+    /// The keys that are down. They count when the first of them is let go: until then another may follow.
+    private var down: Chord?
     private static let gap = 0.45
 
+    func forget() { (last, down) = (nil, nil) }
     func hear(_ event: NSEvent) -> Heard? {
         let held = Keys.modifiers(event)
+        // While ⌘ is down macOS does not tell when another key is let go.
+        if event.type != .keyDown, let down { self.down = nil; return .chord(down) }
         guard event.type == .flagsChanged else {
+            if event.type == .keyUp { return nil }
             last = nil
             if event.isARepeat { return nil }
             switch (held.isEmpty, Keys.name(event)) {
             case (true, "escape"): return .escape
             case (true, "delete"), (true, "forwarddelete"): return .delete
             case (true, "return"): return .enter
-            default: return Keys.chord(event).map(Heard.chord)
+            default:
+                guard let chord = Keys.chord(event), case .keys(_, let key) = chord else { return nil }
+                if case .keys(held, let first)? = down { down = .with(held, first, key) } else { down = chord }
+                return nil
             }
         }
         guard [.control, .option, .shift, .command].contains(held) else {

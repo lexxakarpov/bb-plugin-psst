@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { nextThread } from "./lib/next.ts";
 
 export default definePluginApp((app) => {
-  // ⌥↓ and ⌥↑ inside bb: the same round of active threads as in the island.
+  // ⌥↓ and ⌥↑ inside bb: a round of the active threads.
   /** Steps that are not on screen yet. Whoever presses twice at once means two threads further, not the same one. */
   let ahead: Promise<string | null> | null = null;
 

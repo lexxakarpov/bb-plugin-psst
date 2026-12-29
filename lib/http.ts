@@ -1,5 +1,4 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { standsAlone } from "bb-plugin-quiet-sidebar/core";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
 import { attach, attachment, type Attachment } from "./attachments.ts";
@@ -9,12 +8,10 @@ import { fileQuery, readFile } from "./files.ts";
 import { respondToInteraction } from "./interactions.ts";
 import { createProject, projectName } from "./projects.ts";
 import { mediaQuery, readImage, readPage } from "./media.ts";
-import { nextThread } from "./next.ts";
 import type { Router } from "./router.ts";
 import type { Revisions } from "./revisions.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { State } from "./state.ts";
-import type { Tour } from "./tour.ts";
 import type { Speech } from "./voice.ts";
 
 const id = z.string().trim().min(1).max(256);
@@ -52,7 +49,6 @@ function fromHere({ req }: Asked) {
 }
 interface Services {
   state: State;
-  tour: Tour;
   revisions: Revisions;
   router: Router;
   speech: Speech;
@@ -243,10 +239,6 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   post("switch", z.strictObject({ threadId: id, model: id, reasoningLevel: id.optional() }), async (change) => {
     await threads().update(change);
   });
-  // Null: no other thread is active.
-  post("next", nextThread.input, async ({ from, by }) => ({ threadId: services.tour.step(state.threads.filter(standsAlone), from, by) }));
-  // Read ahead by the island, so that a step only has to show them.
-  post("around", target, async ({ threadId }) => ({ threadIds: services.tour.around(state.threads.filter(standsAlone), threadId) }));
   post("open", z.strictObject({ threadId: id, path: z.string().startsWith("/").max(4000).optional() }), async ({ threadId, path }) => {
     await threads().open({ threadId, file: path === undefined ? null : { source: "host", path, lineNumber: null } });
   });

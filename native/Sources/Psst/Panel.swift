@@ -97,7 +97,7 @@ private final class IslandPanel: NSPanel {
     }
     /// Keys with ⌘ come through `performKeyEquivalent`, all others only here.
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown || event.type == .flagsChanged, onRecord?(event) == true { return }
+        if [.keyDown, .keyUp, .flagsChanged].contains(event.type), onRecord?(event) == true { return }
         if event.type == .keyDown, onShortcut?(event) == true { return }
         super.sendEvent(event)
     }
@@ -149,6 +149,9 @@ final class PanelController {
         panel.onStray = { [weak model] in model?.focus() }
         panel.onRecord = { [weak self] in self?.record($0) == true }
         panel.onShortcut = { [weak self] in self?.shortcut($0) == true }
+        model.onPress = { [weak self] in _ = self?.perform($0) }
+        keys.onBeginning = { [weak model] in model?.keepOpen() }
+        keys.onOthers = { [weak self] in self?.type($0) }
         model.onLayout = { [weak self] in self?.layout() }
         model.onPreview = { [weak self] in self?.preview($0) }
         stage.onMove = { [weak self] moves in
@@ -210,6 +213,7 @@ final class PanelController {
     }
     /// Returns whether the keys are done with.
     private func shortcut(_ event: NSEvent) -> Bool {
+        keys.giveBack()
         guard model.wide, let chord = Keys.chord(event) else { return false }
         // Something is selected in a chat. The field keeps the keyboard, so it does not know.
         if chord == .keys(.command, "c") { return copy() }
@@ -217,6 +221,9 @@ final class PanelController {
         // In a text these keys move the caret, as everywhere on a Mac.
         if model.shortcuts.verdict(on: chord, for: action) == .onlyWithoutText, let text = panel.firstResponder as? NSText, !text.string.isEmpty { return false }
         if event.isARepeat, !action.repeats { return true }
+        return perform(action)
+    }
+    private func perform(_ action: Shortcuts.Action) -> Bool {
         switch action {
         case .wide: broaden()
         case .openInBB: model.showInBB(model.layer == .chat ? model.pinnedId : nil)
@@ -236,20 +243,35 @@ final class PanelController {
         case .chat3: return model.focus(at: 2)
         case .chat4: return model.focus(at: 3)
         // Usually these come as hot keys.
-        case .next, .previous, .open, .talk: model.press(action)
+        case .nextThread, .previousThread, .next, .previous, .open, .talk: model.press(action)
         }
         return true
     }
     private func record(_ event: NSEvent) -> Bool {
-        guard model.recording != nil else { return false }
+        guard model.recording != nil else { recorder.forget(); return false }
         if let heard = recorder.hear(event) { model.hear(heard) }
         return true
     }
     /// Those that open the window work everywhere and always. While new keys are being chosen, none does anything.
     private func holdKeys() {
-        let actions: [Shortcuts.Action] = model.recording != nil ? [] : model.takesArrows ? [.open, .talk, .next, .previous] : [.open, .talk]
-        keys.held = actions.flatMap { action in model.shortcuts[action].compactMap { if case .keys = $0 { HotKeys.Key(action: action, chord: $0) } else { nil } } }
+        let steps: Set<Shortcuts.Action> = [.nextThread, .previousThread, .next, .previous]
+        keys.held = model.recording != nil ? [] : Shortcuts.Action.allCases.flatMap { action in
+            model.shortcuts[action].filter { chord in
+                switch chord {
+                case .twice: false
+                case .keys: action.anywhere || steps.contains(action) && model.takesArrows
+                // Only so the first key does not get into the text.
+                case .with: model.takesArrows
+                }
+            }.map { HotKeys.Key(action: action, chord: $0) }
+        }
         if model.refusedKeys != keys.refused { model.refusedKeys = keys.refused }
+    }
+
+    /// As if the window had got these keys itself.
+    private func type(_ chord: Chord) {
+        guard panel.isKeyWindow, let event = Keys.event(chord, in: panel) else { return }
+        panel.sendEvent(event)
     }
 
     private func copy() -> Bool {

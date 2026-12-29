@@ -48,7 +48,7 @@ export function defineSettings(bb: BbPluginApi) {
     sounds: { type: "boolean", label: "Sounds", default: true },
     shortcuts: {
       type: "string",
-      label: "Your own shortcuts, one per line (wide = option+right, command+e; nothing behind the sign: none). Easier in Psst itself: Settings, Shortcuts",
+      label: "Your own shortcuts, one per line (wide = option+], command+e; nothing behind the sign: none). Easier in Psst itself: Settings, Shortcuts",
       experimental_multiline: true,
       experimental_schema: shortcuts,
       default: "",

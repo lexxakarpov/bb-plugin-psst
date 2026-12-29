@@ -47,7 +47,7 @@ come back together when you open one of them.
 **Another model.** Click the model beside the name of a thread, or press **⌘M**, and the thread goes on with another one, or
 with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread.
 
-**Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌥→**, make the window 1.6 times as wide, and narrow again. It stays as you
+**Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌥]**, make the window 1.6 times as wide, and narrow again. It stays as you
 left it. A narrow window also widens by itself for as long as chats, files or pages stand side by side, and already when you
 hold a thread over a place beside the open chat, before you let go. Take it away again, or close the second column, and the
 window goes back. One you have made wide yourself stays wide. “Widen for two columns” in the window's settings turns this off.
@@ -85,12 +85,14 @@ ten seconds “Undo” beside the logo brings it back to its place. The window g
 to do it, the chat folds back into the list by itself. If you were just writing to it, it stays open, so that your words are
 not lost.
 
-**Switching threads.** **⌥↓** and **⌥↑** go through the active threads: those that work, wait for your answer, failed, or
-finished and were not read yet. Quiet threads are left out. The first step from the list leads to the most pressing one.
-Whatever you wrote and did not send stays with its thread. In any other app, tap ⌥, press it again, keep it down and press
-↓ or ↑. The same keys work in bb itself; there they are the commands “Psst: next active thread” and “Psst: previous active
-thread”, and you can change them in bb under Settings → Keyboard. Psst takes ⌥↓ and ⌥↑ from other apps only while its
-window is open.
+**Switching threads.** **⌥↓** and **⌥↑** go through all threads in the order of the list, as it stands in the sidebar, and from
+its end back to its beginning. Hold **⌥A** down and press **↓** or **↑**, and the quiet ones are left out: you get to those that work,
+wait for your answer, failed, or finished and were not read yet, in the same order. Threads that are folded away in the list
+are passed over. Whatever you wrote and did not send stays with its thread. In any other app, tap ⌥, press it again, keep it
+down and press the same keys. Psst takes these keys from other apps only while its window is open.
+
+In bb itself ⌥↓ and ⌥↑ go through the active threads only. There they are the commands “Psst: next active thread” and “Psst:
+previous active thread”, and you can change them in bb under Settings → Keyboard.
 
 The steps of an agent look as they do in bb: “Ran 5 commands, explored 1 file”. Click a line and it unfolds into single
 steps, and a step into a command with its output, a file change, a picture or a thought. While you read what you unfolded,
@@ -99,7 +101,7 @@ in Claude Code threads Psst takes it from the session log on this Mac (`~/.claud
 
 **Sidebar.** Turn on “Sidebar” in the window's settings, and the list of threads moves from below the field to the left of the
 window, where it stays beside an open chat, too. It is the same list: the same dots, a click opens a thread, holding the
-button down on a name renames it and on a dot marks it unread. **⌥←** or the button beside the logo slides it out and back.
+button down on a name renames it and on a dot marks it unread. **⌥[** or the button beside the logo slides it out and back.
 The window keeps its size, and the lines of the chat are broken anew while the sidebar moves. As long as the window is open
 the threads keep their places, whatever happens in them; a new one comes in at the top of its project, or below the thread it belongs to. When you ask for a
 thread by voice, a hidden sidebar comes out with the numbers to choose from and goes back after that. It is off by default.
@@ -150,7 +152,8 @@ with a message: “switch to Sonnet and fix the header, send it”. The provider
 | --- | --- |
 | ⌥⌥ | open or fold the window |
 | ⌥⌥, holding the second press | open the window and dictate |
-| ⌥↓, ⌥↑ | next or previous active thread, in Psst and in bb |
+| ⌥↓, ⌥↑ | next or previous thread in the list |
+| ⌥A with ↓ or ↑ | next or previous active thread |
 | ⌥⌥, holding the second press, with ↓ or ↑ | the same from any other app |
 | Enter | create a thread, or answer in a chat |
 | @ | tag a thread or a project |
@@ -160,10 +163,10 @@ with a message: “switch to Sonnet and fix the header, send it”. The provider
 | ⌘S | side chat of the open thread |
 | ⌘1 … ⌘4 | write to the first, second … of several open chats |
 | ⌘W | close the file you are reading, or the open chat |
-| ⌥→ | wide or narrow window; with text in the field ⌘E |
+| ⌥], ⌘E | wide or narrow window |
 | ⌘M | choose the model, of a new thread or of the open one |
 | ⌘R | rename the open thread |
-| ⌥← | show or hide the sidebar, if it is turned on; with text in the field ⌘\ |
+| ⌥[, ⌘\ | show or hide the sidebar, if it is turned on |
 | ⌘, | the settings of the window |
 | ⌘U | mark the open thread unread and go back to the list |
 | ⌘. | stop the agent of the open thread; with nothing to send, the send button does it, too |
@@ -179,8 +182,9 @@ other one is left without. It does not take keys that every text needs, such as 
 those that macOS uses itself or that others would miss. If nothing appears when you press the keys, they belong to macOS or to
 another app, which gets them first. macOS does not say which app that is. And if it does not give Psst a shortcut, the list says so.
 
-⌥→ and ⌥← move the caret by a word, as everywhere on a Mac. So they turn to the window only while the field is empty, and that
-goes for any other arrows you choose.
+A letter can be held down as well, as in ⌥A↓: press one after the other, and let go. Pressed alone, ⌥A still types its
+character, when you let go of it. Arrows with ⌘, ⌥ or ⇧ move the caret in a text, so if you choose some for the window, they turn
+to it only while the field is empty; the steps from thread to thread always work.
 
 ## Languages
 
