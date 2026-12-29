@@ -4,10 +4,6 @@ import ScreenCaptureKit
 /// Takes a picture of the screen the pointer is on, with every window except Psst's own.
 @MainActor
 enum Screen {
-    static var allowed: Bool { CGPreflightScreenCaptureAccess() }
-    /// macOS shows its own question the first time.
-    static func ask() { CGRequestScreenCaptureAccess() }
-
     static func capture() async throws -> Attachment {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         let id = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID

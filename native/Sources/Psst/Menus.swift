@@ -403,9 +403,8 @@ struct MenuTitle: View {
 
 private struct SettingsMenu: View {
     @Environment(IslandModel.self) private var model
-    @State private var keys = false
     var body: some View {
-        if keys { ShortcutsPage { withAnimation(Motion.small) { keys = false } }.transition(.opacity) } else if let settings = model.settings {
+        if model.choosesKeys { ShortcutsPage { withAnimation(Motion.small) { model.choosesKeys = false } }.transition(.opacity) } else if let settings = model.settings {
             VStack(spacing: 0) {
                 MenuTitle("Appearance", first: true)
                 Darkness()
@@ -425,7 +424,8 @@ private struct SettingsMenu: View {
                     .font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
                 MenuTitle("Keyboard")
-                MoreRow(title: "Shortcuts", symbol: "command", note: model.shortcuts == Shortcuts() ? "" : "Changed") { withAnimation(Motion.small) { keys = true } }
+                MoreRow(title: "Shortcuts", symbol: "command", note: model.shortcuts == Shortcuts() ? "" : "Changed") { withAnimation(Motion.small) { model.choosesKeys = true } }
+                MoreRow(title: "First steps", symbol: "hand.wave", note: "", action: model.showFirstSteps)
             }
             .transition(.opacity)
         }

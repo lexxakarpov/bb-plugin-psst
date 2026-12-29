@@ -41,9 +41,6 @@ final class Voice {
     private static let patience = 3
 
     nonisolated static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
-    static var microphoneDenied: Bool {
-        [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .audio))
-    }
 
     /// Seconds since a voice was last heard. A noise can sound like one for ever, but it brings no words.
     var quiet: TimeInterval {

@@ -60,7 +60,9 @@ final class IslandModel {
     private(set) var layer = Layer.collapsed
     private(set) var desk = Desk.composer
     private(set) var toast: Alert?
-    var menu: MenuKind? { didSet { if menu != .settings, recording != nil { stopRecording() } } }
+    var menu: MenuKind? { didSet { if menu != .settings { choosesKeys = false; if recording != nil { stopRecording() } } } }
+    /// The settings show the page with the keys.
+    var choosesKeys = false
     /// The keys for everything. While new ones are on their way to bb, the window is ahead of it.
     private(set) var shortcuts = Shortcuts()
     /// As bb has them, and whether it is just being told of others.
@@ -190,6 +192,12 @@ final class IslandModel {
     private var slow = 0
     private var makingProject = false
     private(set) var screenDenied = false
+    let permissions = Permissions()
+
+    // The first steps
+    private(set) var welcoming = UserDefaults.standard.string(forKey: "welcome") != "done"
+    /// The keys that open the window have been tried out meanwhile.
+    private(set) var triedKeys = false
 
     // Voice
     private(set) var dictating = false
@@ -377,7 +385,7 @@ final class IslandModel {
     // MARK: Data
 
     private func receive(_ next: Snapshot) {
-        if snapshot == nil { rehearse() }
+        if snapshot == nil { rehearse(); if welcoming { welcome() } }
         let had = Set(threads.map(\.id)), has = Set(next.threads.map(\.id))
         // News of an open chat is not left for its next reading. While a thread runs, it is read often enough.
         for id in tiles?.ids ?? [] {
@@ -519,6 +527,7 @@ final class IslandModel {
     func release() {
         if !pressed { toggle() }
         pressed = false
+        triedKeys = true
     }
     /// It was meant for another app, unless it was for an arrow, which is a moment behind.
     func unpress() {
@@ -1074,6 +1083,54 @@ final class IslandModel {
     func pick(model: Model) { pickedModel = Pick(value: model, over: draft, meant: route?.modelMeant) }
     func pick(effort: String) { pickedEffort = effort }
 
+    // MARK: The first steps
+
+    /// Once by itself, and again after macOS has started Psst anew for the permission it was just given.
+    private func welcome() {
+        let key = "welcome", shown = UserDefaults.standard.string(forKey: key) != nil
+        guard !shown || permissions.askedForScreen else { return }
+        UserDefaults.standard.set("shown", forKey: key)
+        Task {
+            // First the window is laid out unseen.
+            try? await Task.sleep(for: .seconds(1.8))
+            if layer == .collapsed { openComposer(keyboard: false) }
+        }
+    }
+    func start() {
+        UserDefaults.standard.set("done", forKey: "welcome")
+        welcoming = false
+        takesKeyboard = true
+        focusRequest += 1
+        onLayout?()
+    }
+    /// From the settings, whenever the user likes.
+    func showFirstSteps() {
+        menu = nil
+        welcoming = true
+        openComposer()
+    }
+    func showKeys() {
+        choosesKeys = true
+        menu = .settings
+    }
+
+    /// No microphone, or nobody who reads what it hears.
+    var speechless: Bool { permissions[.microphone] == .refused || snapshot != nil && snapshot?.voice == nil }
+    /// macOS asks in the middle of the screen, right where the window is. So it is out of the way until there is an answer.
+    func ask(for one: Permissions.One, then: (() -> Void)? = nil) {
+        guard permissions[one] == .unasked else { return Permissions.openSettings(one) }
+        let was = layer
+        collapse()
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            await permissions.ask(one)
+            // For the screen the user is in System Settings now.
+            guard one == .microphone else { return }
+            if was == .chat || was == .composer, layer == .collapsed { toggle() }
+            then?()
+        }
+    }
+
     // MARK: Pictures
 
     /// The user asked for the screen in words, maybe not for the first time.
@@ -1084,13 +1141,10 @@ final class IslandModel {
     }
 
     func captureScreen() {
-        guard Screen.allowed else {
-            screenDenied = true
-            Screen.ask()
-            surface()
-            return
-        }
-        screenDenied = false
+        permissions.look()
+        if permissions[.screen] == .unasked { return ask(for: .screen) }
+        screenDenied = permissions[.screen] == .refused
+        guard !screenDenied else { return surface() }
         let desk = desk, thread = pinnedId
         capturing += 1
         Task {
@@ -1890,7 +1944,7 @@ final class IslandModel {
     /// Keys that worked although another app is in front.
     func press(_ action: Shortcuts.Action) {
         switch action {
-        case .open: toggle()
+        case .open: toggle(); triedKeys = true
         // Without a key to let go of, the same keys end it.
         case .talk: if wide, dictating { toggleDictation() } else { listen() }
         case .nextThread: step(1)
@@ -1992,7 +2046,9 @@ final class IslandModel {
     func toggleDictation() { if dictating { stopDictation() } else if !busy { startDictation() } }
 
     private func startDictation() {
-        voiceProblem = Voice.microphoneDenied ? .microphoneDenied : snapshot?.voice == nil ? .noService : nil
+        permissions.look()
+        if permissions[.microphone] == .unasked, snapshot?.voice != nil { return ask(for: .microphone) { [weak self] in self?.startDictation() } }
+        voiceProblem = snapshot?.voice == nil ? .noService : permissions[.microphone] == .refused ? .microphoneDenied : nil
         guard voiceProblem == nil else { onLayout?(); return }
         if menu == .thread { closeMenu() }
         let current = words

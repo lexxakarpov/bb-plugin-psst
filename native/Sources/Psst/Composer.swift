@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+/// A new task, or the first steps while the user has not seen them.
+struct NewTask: View {
+    @Environment(IslandModel.self) private var model
+    var body: some View { if model.welcoming { WelcomeView() } else { ComposerView() } }
+}
+
 struct ComposerView: View {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
@@ -143,7 +149,8 @@ struct SendCluster: View {
     private var title: String { stops ? "Stop" : model.desk == .chat ? "Send" : model.opening ? "Open the thread" : "Create a thread" }
     var body: some View {
         HStack(spacing: 6) {
-            IconButton(symbol: model.dictating ? "waveform" : "mic", help: model.dictating ? "Stop dictating" + model.hint(.dictate) : "Dictate" + model.hint(.dictate) + anywhere,
+            // What does not work is still there: the click says why, and what to do about it.
+            IconButton(symbol: model.dictating ? "waveform" : model.speechless ? "mic.slash" : "mic", help: model.dictating ? "Stop dictating" + model.hint(.dictate) : "Dictate" + model.hint(.dictate) + anywhere,
                        active: model.dictating, action: model.toggleDictation)
             Button { if stops { model.stopAgent() } else { model.submit() } } label: {
                 ZStack {
@@ -175,13 +182,17 @@ struct Notice: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
         if model.screenDenied {
-            permission("To capture the screen, switch Psst on in the list and let macOS reopen it.", "camera.viewfinder", pane: "Privacy_ScreenCapture")
+            permission("To capture the screen, switch Psst on in the list. macOS then starts it again.", "camera.viewfinder", .screen)
         } else if let error = model.error { line(error, "exclamationmark.triangle.fill", .failed) } else if let problem = model.voiceProblem {
             switch problem {
             case .microphoneDenied:
-                permission("Psst may not use the microphone.", "mic.slash.fill", pane: "Privacy_Microphone")
+                permission("To dictate, let Psst use the microphone.", "mic.slash.fill", .microphone)
             case .noMicrophone(let text): line(text, "mic.slash.fill", .needs)
-            case .noService: line("Voice is off in bb. Turn it on in the settings of bb.", "mic.slash.fill", .needs)
+            case .noService:
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    line("To dictate, turn voice on in the settings of bb.", "mic.slash.fill", .needs)
+                    action("Open bb") { model.showInBB(nil) }
+                }
             case .unread(let reason):
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     line("Your speech could not be read, but the recording is safe. \(reason)", "waveform.badge.exclamationmark", .needs)
@@ -194,12 +205,10 @@ struct Notice: View {
             line("Choose the project and the model yourself. \(problem)", "sparkles", .needs)
         }
     }
-    private func permission(_ text: String, _ symbol: String, pane: String) -> some View {
+    private func permission(_ text: String, _ symbol: String, _ one: Permissions.One) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             line(text, symbol, .needs)
-            action("Open settings") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + pane) { NSWorkspace.shared.open(url) }
-            }
+            action("Open settings") { Permissions.openSettings(one) }
         }
     }
     private func action(_ title: String, _ run: @escaping () -> Void) -> some View {

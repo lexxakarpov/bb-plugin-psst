@@ -46,7 +46,7 @@ final class StageView: NSView {
         func dressed(_ view: some View) -> AnyView { AnyView(view.environment(model).environment(geometry).environment(\.colorScheme, .dark).tint(.white)) }
         toast = Islet(dressed(ToastView()))
         live = Islet(dressed(LiveView()))
-        composer = Islet(dressed(Sleeper { ComposerView() }))
+        composer = Islet(dressed(Sleeper { NewTask() }))
         sidebar = Islet(dressed(Sidebar()))
         func strip(_ view: some View) -> NSView {
             Slip(dressed(view))
