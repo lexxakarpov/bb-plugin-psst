@@ -19,9 +19,9 @@ const never = new AbortController().signal;
 
 test("the service is the one bb itself would use", async () => {
   const { bb, speech } = setup();
-  assert.equal(await speech.refresh(), "Codex");
+  assert.deepEqual([await speech.refresh(), speech.sparing], ["Codex", false]);
   bb.services = [codex, { ...cloud, status: { ready: true } }];
-  assert.equal(await speech.refresh(), "bb cloud");
+  assert.deepEqual([await speech.refresh(), speech.sparing], ["bb cloud", true], "bb cloud counts the questions");
   bb.voice = { mode: "service", pluginId: "provider-codex", serviceId: "codex" };
   assert.equal(await speech.refresh(), "Codex");
   bb.voice = { mode: "service", pluginId: "bb-ai", serviceId: "bb" };

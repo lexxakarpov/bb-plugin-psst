@@ -23,6 +23,7 @@ import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, t
 import type { ChatPart } from "./parts.ts";
 import type { Catalog, Inside } from "./route-prompt.ts";
 import { parseAliases, type PsstSettings } from "./settings.ts";
+import type { Speech } from "./voice.ts";
 
 export interface ProjectInfo {
   id: string;
@@ -60,7 +61,9 @@ export interface Snapshot {
   settings: Omit<PsstSettings, "aliases" | "enabled" | "router">;
   /** The voice service of bb that reads the dictation; null: there is none. */
   voice: string | null;
-  /** What the accounts of the Account Pooler have spent. Empty: it is not in use. */
+  /** That service counts what it is asked. */
+  sparing: boolean;
+  /** How much of their limits the accounts have spent. Empty: nobody knows. */
   limits: Limits[];
   projects: ProjectInfo[];
   models: ModelInfo[];
@@ -344,13 +347,14 @@ export class State {
   }
 
   /** `order`: of the list on screen, which has to stay as it is. Null: nobody is looking at it. */
-  snapshot(revision: number, settings: PsstSettings, voice: string | null, limits: Limits[], order: string[] | null = null): Snapshot {
+  snapshot(revision: number, settings: PsstSettings, { service, sparing }: Pick<Speech, "service" | "sparing">, limits: Limits[], order: string[] | null = null): Snapshot {
     const { aliases: _aliases, enabled: _enabled, router: _router, ...visible } = settings;
     const fresh = arrange(this.threads, settings.groupByProject);
     return {
       revision,
       settings: visible,
-      voice,
+      voice: service,
+      sparing,
       limits,
       projects: this.projects,
       models: this.models,

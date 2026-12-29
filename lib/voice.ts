@@ -1,5 +1,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 
+const BB_CLOUD = "bb-ai";
+
 /**
  * Speech to text by the voice service chosen in bb, the one behind bb's own microphone button.
  *
@@ -9,6 +11,8 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 export class Speech {
   /** Display name of the service in charge, null when bb has none. */
   service: string | null = null;
+  /** It allows only so many questions a minute, and so much speech a day. */
+  sparing = false;
   lastError: string | null = null;
   private readonly bb: BbPluginApi;
 
@@ -31,6 +35,7 @@ export class Speech {
                 .sort((a, b) => a.automaticRank! - b.automaticRank!)[0]
             : undefined;
       this.service = chosen?.status.ready ? chosen.displayName : null;
+      this.sparing = chosen?.pluginId === BB_CLOUD;
     } catch (error) {
       this.service = null;
       this.lastError = error instanceof Error ? error.message : String(error);

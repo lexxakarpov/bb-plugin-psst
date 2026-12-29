@@ -91,6 +91,22 @@ fluent.answer(before, nil)
 fluent.answer(fluent.next()!, "One, two,")
 expect([fluent.text, "\(fluent.settled)"], ["One, two, three four", "true"], "both sides of the cut")
 
+/// Forty seconds of speech with a breath every four, to a service that answers after half a second: questions, seconds read.
+func cost(_ pace: Recording.Pace) -> (questions: Int, seconds: Double, text: String) {
+    var talk = Recording(pace), open: [(due: Int, request: Recording.Request)] = [], asked = 0, read = 0.0
+    for tenth in 0..<420 {
+        if tenth < 400 { hear(&talk, 1, tenth % 40 >= 36 ? .silence : .voice, loud: 900) } else if tenth == 400 { talk.finish() }
+        while let request = talk.next() { open.append((tenth + 5, request)); asked += 1; read += seconds(request)! }
+        for one in open where one.due == tenth { talk.answer(one.request, "\(Int(seconds(one.request)!))s") }
+        open.removeAll { $0.due == tenth }
+    }
+    expect(talk.settled, true, "all of it is read")
+    return (asked, read, talk.text)
+}
+let quick = cost(.quick), sparing = cost(.sparing)
+expect(quick.questions > 60, true, "the words keep up: \(quick.questions) questions, \(Int(quick.seconds)) s")
+expect(sparing.questions <= 20 && sparing.seconds < 130, true, "a service that counts is spared: \(sparing.questions) questions, \(Int(sparing.seconds)) s")
+
 /// How a voice of that loudness in a room of that loudness is taken: seconds of voice, seconds without any.
 func listen(voice: Float, room: Float, seconds: Int) -> [Int] {
     var gate = LoudnessGate(), voiced = 0, longest = 0, silent = 0

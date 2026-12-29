@@ -1984,7 +1984,7 @@ final class IslandModel {
         dictation = Dictation(desk: desk, prefix: current.isEmpty || current.hasSuffix(" ") || current.hasSuffix("\n") ? current : current + " ", written: current)
         dictating = true
         countdown = 0
-        voice.start()
+        voice.start(snapshot?.sparing == true ? .sparing : .quick)
         dictationTimer?.invalidate()
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.dictationTick() }

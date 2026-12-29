@@ -22,7 +22,9 @@ struct Snapshot: Decodable {
     let settings: Settings
     /// The voice service of bb that reads the dictation; nil: there is none.
     let voice: String?
-    /// What the accounts of bb's Account Pooler have spent. Empty: it is not in use.
+    /// That service counts what it is asked.
+    let sparing: Bool
+    /// How much of their limits the accounts have spent. Empty: nobody knows.
     let limits: [Limits]
     let projects: [Project]
     let models: [Model]

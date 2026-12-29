@@ -113,7 +113,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
 
   // `order`: what the last answer had, as long as the list is on screen.
   post("state", z.strictObject({ order: z.array(z.string().max(300)).max(20_000).nullable() }), async ({ order }) =>
-    state.snapshot(revisions.revision, services.settings(), services.speech.service, services.usage.limits, order),
+    state.snapshot(revisions.revision, services.settings(), services.speech, services.usage.limits, order),
   );
   route("GET", "/events", (c) => revisions.stream(c.req.raw.signal));
   route("GET", "/chat", async (c) => {

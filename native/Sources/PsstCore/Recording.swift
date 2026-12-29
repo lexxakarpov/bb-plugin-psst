@@ -8,15 +8,24 @@ public struct Recording {
     /// One channel of 16-bit samples, 16 000 a second.
     public static let rate = 16_000
     public static let second = rate * 2
-    /// A pause in which the last words are read without waiting for an older answer.
-    static let pause = second * 35 / 100
-    /// After so much sound the next longer pause makes its words final. Read again and again, a long recording takes
-    /// ever more time, while a short piece of it on its own is misheard. From `longer` on, any pause will do, and
-    /// someone who makes none is cut short at the quietest moment of the last `lookback`.
-    static let long = 20 * second, longer = 28 * second, longest = 40 * second, lookback = 6 * second
-    static let longPause = second * 6 / 10, shortPause = second * 3 / 10
-    /// After so much new sound the next question does not wait for the answer before.
-    static let often = second * 4 / 10, mostWaiting = 3
+    /// How often the service is asked, and how much it gets to hear again.
+    public struct Pace: Sendable {
+        /// A pause in which the last words are read without waiting for an older answer.
+        let pause: Int
+        /// After so much sound the next longer pause makes its words final. Read again and again, a long recording takes
+        /// ever more time, while a short piece of it on its own is misheard. From `longer` on, any pause will do, and
+        /// someone who makes none is cut short at `longest`, at the quietest moment of the last `lookback`.
+        let long: Int, longer: Int, longest: Int
+        /// Less new sound is not worth a question while somebody is speaking.
+        let least: Int
+        /// After so much of it the next question does not wait for the answer before.
+        let often: Int, mostWaiting: Int
+        /// The words come while they are spoken.
+        public static let quick = Pace(pause: second * 35 / 100, long: 20 * second, longer: 28 * second, longest: 40 * second, least: 0, often: second * 4 / 10, mostWaiting: 3)
+        /// For a service that counts the questions and the seconds: a fifth of the questions, and the words come a few at a time.
+        public static let sparing = Pace(pause: second * 8 / 10, long: 6 * second, longer: 8 * second, longest: 10 * second, least: 4 * second, often: .max, mostWaiting: 1)
+    }
+    static let lookback = 6 * second, longPause = second * 6 / 10, shortPause = second * 3 / 10
     /// So much of what may be a soft voice is read as well. Loudness only guesses; the service knows.
     static let softly = second * 7 / 10
 
@@ -35,9 +44,9 @@ public struct Recording {
         var cut = false
         var final: String?
 
-        var isFinished: Bool {
-            guard !text.isEmpty, read >= voiced, sound.count > Recording.long else { return false }
-            return sound.count - stirred >= (sound.count > Recording.longer ? Recording.shortPause : Recording.longPause)
+        func isFinished(at pace: Pace) -> Bool {
+            guard !text.isEmpty, read >= voiced, sound.count > pace.long else { return false }
+            return sound.count - stirred >= (sound.count > pace.longer ? Recording.shortPause : Recording.longPause)
         }
 
         mutating func hear(_ more: Data, _ loudness: Loudness) {
@@ -69,8 +78,9 @@ public struct Recording {
     private var parts = [Part()]
     private var waiting = 0
     private var over = false
+    private let pace: Pace
 
-    public init() {}
+    public init(_ pace: Pace = .quick) { self.pace = pace }
 
     public var text: String {
         var texts: [String] = []
@@ -84,10 +94,10 @@ public struct Recording {
     public var settled: Bool { parts.allSatisfy { $0.read >= $0.voiced } }
 
     public mutating func hear(_ sound: Data, _ loudness: Loudness) {
-        if parts[parts.count - 1].isFinished {
+        if parts[parts.count - 1].isFinished(at: pace) {
             parts[parts.count - 1].sound = Data()
             parts.append(Part())
-        } else if parts[parts.count - 1].sound.count >= Self.longest { cut() }
+        } else if parts[parts.count - 1].sound.count >= pace.longest { cut() }
         parts[parts.count - 1].hear(sound, loudness)
     }
 
@@ -121,8 +131,9 @@ public struct Recording {
     /// The sound to read next, if it is time.
     public mutating func next() -> Request? {
         for (index, part) in parts.enumerated() where part.voiced > part.sent {
-            let ending = over || index < parts.count - 1 || part.sound.count - part.stirred >= Self.pause
-            let free = waiting == 0 || waiting < Self.mostWaiting && part.sound.count - part.sent >= Self.often
+            let ending = over || index < parts.count - 1 || part.sound.count - part.stirred >= pace.pause
+            let new = part.sound.count - part.sent
+            let free = new >= pace.least && (waiting == 0 || waiting < pace.mostWaiting && new >= pace.often)
             guard ending || free && part.sound.count >= Self.second / 2 else { continue }
             parts[index].sent = part.sound.count
             waiting += 1

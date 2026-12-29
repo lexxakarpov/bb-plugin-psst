@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The line on which the list of the sidebar ends tells how much of the limits is spent, in bb's Account Pooler, by the
+/// The line on which the list of the sidebar ends tells how much of the limits is spent, by the
 /// accounts in use. Each window is a stretch of it, and the light has come as far as the spending has. Numbers are there
 /// for those who point at it.
 struct Gauges: View {

@@ -60,9 +60,9 @@ final class Voice {
         }
     }
 
-    func start() {
+    func start(_ pace: Recording.Pace) {
         dictation += 1
-        recording = Recording()
+        recording = Recording(pace)
         settled = true
         failures = 0
         retryAt = 0
