@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { Updates } from "../lib/updates.ts";
 
-const version = (version) => ({ version, label: version, display: version });
+// bb knows a release of a repository by its commit.
+const commit = (label) => `c0${label.replaceAll(".", "")}`;
+const version = (label) => ({ version: commit(label), label, display: `${label} (${commit(label)})` });
 const newer = [
   { id: "notes", outcome: "update-available", installed: version("1.0.0"), candidate: version("9.0.0") },
   { id: "psst", outcome: "update-available", installed: version("0.1.0"), candidate: version("0.2.0") },
@@ -43,11 +45,30 @@ test("bb gets exactly the version that was offered, and what goes wrong is told"
   await updates.refresh();
   await updates.start();
   await updates.start();
-  assert.deepEqual(asked, [{ pluginId: "psst", expectedVersion: "0.2.0" }]);
+  assert.deepEqual(asked, [{ pluginId: "psst", expectedVersion: commit("0.2.0") }]);
   await delay(50);
   assert.deepEqual(told.slice(1), [{ version: "0.2.0", busy: true, problem: null }, { version: "0.2.0", busy: false, problem: "It did not start." }]);
   const refused = bb({ now: newer }, [new Error("Another update is running")]);
   await refused.updates.refresh();
   await refused.updates.start();
   assert.deepEqual(refused.updates.update, { version: "0.2.0", busy: false, problem: "Another update is running" });
+});
+
+test("a release outside of the installed range is offered as well, and asked for with its range", async () => {
+  const further = (reasons = []) => ({ currentRange: "^0.1.0", range: "^0.2.0", basis: "release", breaking: true, candidate: version("0.2.0"), reasons });
+  const own = { id: "psst", outcome: "current", installed: version("0.1.0"), rangeUpgrade: further() };
+  const { updates, asked } = bb({ now: [own] }, [{ state: "completed", result: { outcome: "updated" } }]);
+  await updates.refresh();
+  assert.deepEqual(updates.update, { version: "0.2.0", busy: false, problem: null });
+  await updates.start();
+  assert.deepEqual(asked, [{ pluginId: "psst", expectedVersion: commit("0.2.0"), range: "^0.2.0" }]);
+  await delay(20);
+  assert.equal(updates.update, null, "it is there");
+  const nearer = { ...own, outcome: "update-available", candidate: version("0.1.1") };
+  const both = bb({ now: [nearer] });
+  await both.updates.refresh();
+  assert.equal(both.updates.update.version, "0.2.0", "the newest of the two");
+  const older = bb({ now: [{ ...nearer, rangeUpgrade: further(["needs bb 0.60"]) }] });
+  await older.updates.refresh();
+  assert.equal(older.updates.update.version, "0.1.1", "bb is too old for the newest");
 });

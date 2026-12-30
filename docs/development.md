@@ -45,6 +45,8 @@ installs it when the user says so.
 
 - **A tag never moves.** A mistake is mended with the next version. bb keeps the version before, and goes back to it by itself if the
   new one does not start.
+- **Which releases reach whom:** from the marketplace every newer one. Installed from the address of the repository, bb by itself
+  stays within `^0.1.0`, so from 0.1 to 0.2 it only gives a hint. Psst's own window offers such a release as well.
 - **Settings may only grow.** bb keeps those of the user, so a new one needs a default, and an old one keeps its meaning.
 - **A newer bb** goes into `engines.bb` in `package.json`. Whoever has an older one stays on the last version that fits.
 - **The app is built anew on every Mac** only if something in `native/` has changed.
