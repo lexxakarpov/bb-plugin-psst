@@ -63,6 +63,8 @@ interface Services {
   seenElsewhere: SeenElsewhere;
   settings: () => PsstSettings;
   save: (change: z.infer<typeof settingsPatch>) => Promise<unknown>;
+  /** On which Mac; null: on the machine of bb. */
+  turnOff: (mac: string | null) => Promise<unknown>;
   seen: () => void;
 }
 
@@ -303,4 +305,5 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     await services.save(change);
   });
   post("update", z.strictObject({}), () => services.updates.start());
+  post("off", z.strictObject({}), (_, from) => services.turnOff(from?.mac ?? null));
 }

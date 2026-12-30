@@ -8,7 +8,7 @@ Everything the window can do. The short version is in the [README](../README.md)
 
 ## Threads and chats
 
-**Threads.** At the left are all your threads, grouped by project if you like. Side chats and the threads an agent
+**Threads.** At the left are all your threads, grouped by project unless you turn that off. Side chats and the threads an agent
 has started stand below the thread they belong to; the arrow behind its name folds them away. The chat shows pictures and
 inline-vis pages, and you can answer the agent there. Scroll up, and older messages come by themselves, back to the first
 one. **⌘O** opens the thread in bb itself, or in your browser if this Mac has no bb app.
@@ -145,9 +145,13 @@ that distracts you, turn off “Lively eyes” in the window's settings, and a s
 
 **Darkness.** The slider in the window's settings makes the glass of the open window clearer or darker, in ten steps.
 
-**Notes from the notch.** When a thread you have started in Psst ends, fails or needs an answer, a note drops out of the notch,
-and a click on it opens the thread. “Tell about all threads” in the window's settings does it for every thread of bb. The
-helpers of an agent report to it, so you hear of them only when they are stuck.
+**Notes from the notch.** When a thread ends, fails or needs an answer, a note drops out of the notch, and a click on it opens
+the thread. With “Tell about all threads” turned off in the window's settings, only threads you have started in Psst do that.
+The helpers of an agent report to it, so you hear of them only when they are stuck.
+
+**Turning Psst off.** The last line of the window's settings takes Psst out of the notch. It comes back when you turn on “Show
+Psst” in bb, under Settings → Psst, or with `bb psst start`. With several Macs only this one is turned off, and “Turn on” stands
+beside its name on the same page.
 
 ## New tasks
 

@@ -2,7 +2,7 @@ import { type BbPluginApi, defineRpcContract } from "@get-bb/plugin-sdk";
 import { standsAlone } from "bb-plugin-quiet-sidebar/core";
 import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
-import { Macs } from "./lib/macs.ts";
+import { Macs, NEAR } from "./lib/macs.ts";
 import { type MacState, NATIVE, nativeAgain, nativeStatus, nativeTurn } from "./lib/native-status.ts";
 import { type HelperCommand, News } from "./lib/news.ts";
 import { nextThread } from "./lib/next.ts";
@@ -67,6 +67,8 @@ export default async function psst(bb: BbPluginApi) {
     seenElsewhere: (...picture) => macs.seen(...picture),
     settings: () => settings,
     save: (change) => handle.experimental_set(change),
+    // On the only Mac it is the setting itself, which `bb psst start` turns on again. One of several goes alone.
+    turnOff: (mac) => (macs.told.macs.length > 1 ? macs.turn(mac ?? NEAR, false) : handle.experimental_set({ enabled: false })),
     seen: () => (lastSeen = Date.now()),
   });
 

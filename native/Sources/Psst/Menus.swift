@@ -495,9 +495,10 @@ private struct SettingsMenu: View {
                 Text(model.snapshot?.voice.map { "Dictation is read by \($0), as in bb" } ?? "No dictation: voice is off in bb")
                     .font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
-                MenuTitle("Keyboard")
+                MenuTitle("More")
                 MoreRow(title: "Shortcuts", symbol: "command", note: model.shortcuts == Shortcuts() ? "" : "Changed") { withAnimation(Motion.small) { model.choosesKeys = true } }
                 MoreRow(title: "First steps", symbol: "hand.wave", note: "", action: model.showFirstSteps)
+                TurnOff()
             }
             .transition(.opacity)
         }
@@ -550,6 +551,41 @@ private struct NewVersion: View {
             }
         }
         .padding(.horizontal, 10).padding(.top, 2)
+    }
+}
+
+/// Takes Psst out of the notch. Only bb can bring it back, so that is said first.
+private struct TurnOff: View {
+    @Environment(IslandModel.self) private var model
+    @State private var asks = false
+    @State private var hovering = false
+    @State private var pointed = false
+    var body: some View {
+        VStack(spacing: 0) {
+            Button { asks.toggle() } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "power").font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
+                    Text("Turn Psst off").font(.system(size: 12.5)).foregroundStyle(Ink.text)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10).frame(height: 34)
+                .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }
+            if asks {
+                HStack(spacing: 10) {
+                    Text("Back on in bb: Settings → Psst").font(.system(size: 11.5)).foregroundStyle(Ink.soft).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button("Turn off", action: model.turnOff).buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.black)
+                        .padding(.horizontal, 10).frame(height: 22).background(pointed ? .white : Ink.text, in: Capsule()).contentShape(Capsule())
+                        .onHover { pointed = $0 }
+                }
+                .padding(.leading, 36).padding(.trailing, 10).frame(height: 30).transition(.opacity)
+            }
+        }
+        .animation(Motion.small, value: asks)
     }
 }
 

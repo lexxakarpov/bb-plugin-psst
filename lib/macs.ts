@@ -11,7 +11,7 @@ const LOOK_EVERY = 10_000;
 const MACOS = 26;
 const OFF = "macs.off";
 /** The one the server is on. Its real name is not known yet when the app starts there. */
-const NEAR = "server";
+export const NEAR = "server";
 const NOWHERE = "Psst needs a Mac. Connect yours to this bb in Settings, Machines.";
 const OLD = `It needs macOS ${MACOS} or later.`;
 

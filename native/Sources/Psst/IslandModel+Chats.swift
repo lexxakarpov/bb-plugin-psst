@@ -529,4 +529,13 @@ extension IslandModel {
     func installUpdate() {
         perform { [self] in try await client.post("update", [:]) }
     }
+    /// Psst ends, and comes back only when it is turned on in bb.
+    func turnOff() {
+        collapse()
+        perform { [self] in
+            // The window folds first.
+            try? await Task.sleep(for: .milliseconds(450))
+            try await client.post("off", [:])
+        }
+    }
 }
