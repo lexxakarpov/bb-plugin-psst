@@ -1,5 +1,10 @@
 # What is new
 
+## 0.1.6
+
+- When icons cut the name in the folded notch short, the left side gets as short as the right one. Only the menus of an app
+  make the two sides differ.
+
 ## 0.1.5
 
 - When icons shorten the right side of the folded notch, the left side stays as it is. The dot stays with one more icon, too.
