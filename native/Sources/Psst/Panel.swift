@@ -500,12 +500,14 @@ final class PanelController {
 
     /// macOS sends a pinch only to the app in front. From the first picture that is opened until the island closes, Psst is that app.
     private var behind: NSRunningApplication?
+    /// `NSApp.isActive` is no help: it is true as soon as the panel has the keyboard, while another app is still in front.
+    private static var isInFront: Bool { NSWorkspace.shared.frontmostApplication == .current }
     private func comeForward() {
-        guard !NSApp.isActive, let front = NSWorkspace.shared.frontmostApplication, front != .current else { return }
+        guard let front = NSWorkspace.shared.frontmostApplication, front != .current else { return }
         behind = front
         Self.activate { [weak self] in
             // It has been folded in the meantime.
-            guard self?.model.wide == false, NSApp.isActive else { return }
+            guard self?.model.wide == false, Self.isInFront else { return }
             NSApp.yieldActivation(to: front)
             front.activate()
         }
@@ -524,7 +526,7 @@ final class PanelController {
         let pause = leaves ? 0.6 : 0
         (behind, leaves) = (nil, false)
         let go = { [weak self] in
-            guard NSApp.isActive, self?.model.wide == false, !app.isTerminated else { return }
+            guard Self.isInFront, self?.model.wide == false, !app.isTerminated else { return }
             NSApp.yieldActivation(to: app)
             app.activate()
         }
