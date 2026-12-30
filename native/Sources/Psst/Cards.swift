@@ -34,6 +34,7 @@ struct Printout: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if !detail.command.isEmpty { Text("$ " + detail.command).foregroundStyle(Ink.text) }
+                if !detail.input.isEmpty { Text(detail.input).foregroundStyle(Ink.text) }
                 if !detail.output.isEmpty { Text(output).foregroundStyle(Ink.soft) }
             }
             .font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)

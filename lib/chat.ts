@@ -131,6 +131,8 @@ export type PageBefore = z.infer<typeof pageBefore>;
 /** What a step shows when it is opened. */
 export interface StepDetail {
   command: string;
+  /** What a tool was called with. */
+  input: string;
   output: string;
   /** The output is a diff. */
   diff: boolean;
@@ -144,6 +146,7 @@ const place = z.object({
   from: z.string().regex(/^\d+$/),
   to: z.string().regex(/^\d+$/),
   item: z.string().min(1).max(600).optional(),
+  question: z.string().min(1).max(600).optional(),
 });
 const MAX_OUTPUT = 20_000;
 const cut = (text: string | null | undefined) => {
@@ -151,9 +154,23 @@ const cut = (text: string | null | undefined) => {
   return trimmed.length > MAX_OUTPUT ? `${trimmed.slice(0, MAX_OUTPUT)}\n…` : trimmed;
 };
 
+/** One line for each thing a tool was told, the way bb writes them. */
+const told = (args: Record<string, unknown> | null | undefined) =>
+  cut(Object.entries(args ?? {}).map(([name, value]) => `${name}: ${typeof value === "string" ? value : JSON.stringify(value, null, 2)}`).join("\n"));
+
+/** What was asked, what there was to choose from, and what the user said. */
+function asked({ questions, answers }: Extract<Work, { workKind: "question" }>) {
+  const text = questions.map(({ id, prompt, options = [] }) => {
+    const { selected = [], freeText = "" } = answers?.[id] ?? {};
+    const lines = options.map(({ value, label, description }) => `- [${selected.includes(value) ? "x" : " "}] ${label}${description ? `: ${description}` : ""}`);
+    return [prompt, [...lines, ...(freeText ? [`- [x] ${freeText}`] : [])].join("\n")].join("\n\n");
+  });
+  return cut(text.join("\n\n"));
+}
+
 /** `more` is what the step itself was given in toSteps. */
 export async function readStep({ sdk }: Pick<BbPluginApi, "sdk">, threadId: string, more: string): Promise<StepDetail> {
-  const { turnId, from, to, item } = place.parse(Object.fromEntries(new URLSearchParams(more)));
+  const { turnId, from, to, item, question } = place.parse(Object.fromEntries(new URLSearchParams(more)));
   const { rows } = await sdk.threads.timelineTurnSummaryDetails({
     threadId,
     turnId,
@@ -161,7 +178,11 @@ export async function readStep({ sdk }: Pick<BbPluginApi, "sdk">, threadId: stri
     sourceSeqEnd: to,
     ...(item ? { itemId: item } : { deferContent: true }),
   });
-  const detail: StepDetail = { command: "", output: "", diff: false, parts: [], items: [] };
+  const detail: StepDetail = { command: "", input: "", output: "", diff: false, parts: [], items: [] };
+  if (question) {
+    const row = rows.find((row) => row.kind === "work" && row.workKind === "question" && row.interactionId === question);
+    return row ? { ...detail, parts: [{ kind: "text", text: asked(row as Extract<Work, { workKind: "question" }>) }] } : detail;
+  }
   if (!item) return { ...detail, items: toChatItems(rows, "over") };
   for (const row of rows) {
     if (row.kind === "system" && "reasoningId" in row && row.reasoningId === item) return { ...detail, parts: [{ kind: "text", text: cut(row.detail) }] };
@@ -170,9 +191,11 @@ export async function readStep({ sdk }: Pick<BbPluginApi, "sdk">, threadId: stri
       case "command":
         return { ...detail, command: cut(row.command), output: cut(row.output) };
       case "tool":
-        return { ...detail, output: cut(row.output) };
+        // A plan is there to be read.
+        if (row.toolName === "ExitPlanMode" && typeof row.toolArgs?.plan === "string") return { ...detail, output: cut(row.output), parts: [{ kind: "text", text: row.toolArgs.plan }] };
+        return { ...detail, input: told(row.toolArgs), output: cut(row.output) };
       case "delegation":
-        return { ...detail, parts: [{ kind: "text", text: cut(row.output) }] };
+        return { ...detail, input: told(row.toolArgs), parts: row.output.trim() ? [{ kind: "text", text: cut(row.output) }] : [] };
       case "file-change": {
         // The step already names the file.
         const diff = row.change.diff?.replace(/^--- .*\n\+\+\+ .*\n/, "");

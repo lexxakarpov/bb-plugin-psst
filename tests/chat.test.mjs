@@ -76,6 +76,26 @@ test("an opened step brings what came out of it", async () => {
   await assert.rejects(readStep(bb, "thr", "turnId=t1&from=x&to=4"));
 });
 
+test("a tool shows what it was called with, a plan is there to be read, and a question tells what was answered", async () => {
+  const plan = "# Move\n\n1. Copy";
+  const rows = [
+    work("1", "tool", { toolName: "Lookup", toolArgs: { query: "two\nlines", limits: { most: 2 } }, output: "" }),
+    work("2", "tool", { toolName: "ExitPlanMode", toolArgs: { plan }, output: "Approved" }),
+    work("3", "delegation", { toolName: "Agent", toolArgs: { prompt: "Look around" }, output: "" }),
+    { ...work("4", "question", { interactionId: "i4", lifecycle: "answered", questions: [{ id: "q", prompt: "Which?", options: [{ value: "a", label: "One" }, { value: "b", label: "Two", description: "Later" }] }], answers: { q: { selected: ["b"], freeText: "Soon" } } }), callId: undefined },
+  ];
+  const asked = [];
+  const bb = { sdk: { threads: { timelineTurnSummaryDetails: async (query) => (asked.push(query.itemId), { rows }) } } };
+  const open = async (index) => readStep(bb, "thr", toChatItems([rows[index]])[0].steps[0].more);
+  const blank = { command: "", input: "", output: "", diff: false, parts: [], items: [] };
+  assert.deepEqual(await open(0), { ...blank, input: 'query: two\nlines\nlimits: {\n  "most": 2\n}' });
+  assert.deepEqual(await open(1), { ...blank, output: "Approved", parts: [{ kind: "text", text: plan }] });
+  assert.deepEqual(await open(2), { ...blank, input: "prompt: Look around" });
+  assert.deepEqual(await open(3), { ...blank, parts: [{ kind: "text", text: "Which?\n\n- [ ] One\n- [x] Two: Later\n- [x] Soon" }] });
+  // bb knows a question by its row only.
+  assert.deepEqual(asked, ["c1", "c2", "c3", undefined]);
+});
+
 test("aliases and the switches the island may flip", () => {
   assert.deepEqual(parseAliases("moon = moonlab\n\nno sign\na=b=c\n = x"), [{ alias: "moon", project: "moonlab" }]);
   assert.equal(settingsPatch.safeParse({ sounds: false }).success, true);

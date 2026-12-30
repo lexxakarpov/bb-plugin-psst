@@ -238,9 +238,9 @@ const systemIcons: Record<string, string> = {
 };
 
 /** Where to find the full row again. */
-const locate = (row: Row, item?: string) =>
+const locate = (row: Row, part: { item?: string; question?: string } = {}) =>
   row.turnId
-    ? new URLSearchParams({ turnId: row.turnId, from: `${row.sourceSeqStart}`, to: `${row.sourceSeqEnd}`, ...(item ? { item } : {}) }).toString()
+    ? new URLSearchParams({ turnId: row.turnId, from: `${row.sourceSeqStart}`, to: `${row.sourceSeqEnd}`, ...part }).toString()
     : null;
 
 function took(row: { startedAt: number; completedAt?: number | null }) {
@@ -266,7 +266,7 @@ export function toSteps(rows: readonly (Work | System)[]): Step[] {
     if (row.kind === "system") {
       const kind = row.systemKind === "operation" ? row.operationKind : row.systemKind;
       const item = "reasoningId" in row ? (row.reasoningId ?? undefined) : undefined;
-      return [step(kind === "reasoning" ? "Thought" : row.title, "", { icon: systemIcons[kind] ?? "AlertCircle", more: item ? locate(row, item) : null })];
+      return [step(kind === "reasoning" ? "Thought" : row.title, "", { icon: systemIcons[kind] ?? "AlertCircle", more: item ? locate(row, { item }) : null })];
     }
     if (looks.length && row.workKind === "command") {
       return looks.map((look, i) => {
@@ -289,7 +289,7 @@ export function toSteps(rows: readonly (Work | System)[]): Step[] {
     return [
       step(approval === "denied" ? "Permission denied:" : approval ? "Waiting for approval:" : verb, subject, {
         icon: shown?.icon.glyph ?? icons[row.workKind] ?? "Terminal",
-        more: opens ? locate(row, row.callId) : null,
+        more: opens ? locate(row, { item: row.callId }) : row.workKind === "question" ? locate(row, { question: row.interactionId }) : null,
         ...(added || removed ? { note: [added && `+${added}`, removed && `−${removed}`, wrong].filter(Boolean).join(" ") } : {}),
       }),
     ];

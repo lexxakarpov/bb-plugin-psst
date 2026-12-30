@@ -168,9 +168,11 @@ struct Step: Decodable, Identifiable, Equatable {
 }
 
 struct StepDetail: Decodable, Equatable {
-    let command: String, output: String, diff: Bool, parts: [ChatPart]
+    /// `input`: what a tool was called with.
+    let command: String, input: String, output: String, diff: Bool, parts: [ChatPart]
     var items: [ChatItem]
-    var isEmpty: Bool { command.isEmpty && output.isEmpty && parts.isEmpty && items.isEmpty }
+    var printed: Bool { !(command.isEmpty && input.isEmpty && output.isEmpty) }
+    var isEmpty: Bool { !printed && parts.isEmpty && items.isEmpty }
 }
 
 /// A stretch of a message: Markdown, a picture, an inline-vis page, or a file that was sent with it.

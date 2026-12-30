@@ -105,7 +105,7 @@ struct Reader {
                 if let failure = failures[step.id] { add("failure", .small(failure, failed: true)) } else { add("wait", .spinner) }
                 return closed()
             }
-            if !detail.command.isEmpty || !detail.output.isEmpty { add("print", .printout(StepDetail(command: detail.command, output: detail.output, diff: detail.diff, parts: [], items: []))) }
+            if detail.printed { add("print", .printout(StepDetail(command: detail.command, input: detail.input, output: detail.output, diff: detail.diff, parts: [], items: []))) }
             specs += read(detail.parts, step.id + " part", inset: inside, gap: specs.count == 1 ? 7 : 13, most: 300, faint: true)
             for item in detail.items {
                 var more = read(item, inset: inside)
