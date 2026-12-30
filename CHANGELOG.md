@@ -1,5 +1,10 @@
 # What is new
 
+## 0.1.7
+
+- A new film and new pictures: capturing the screen, the pictures an agent looked at, and how the folded notch makes room for the
+  menu bar.
+
 ## 0.1.6
 
 - When icons cut the name in the folded notch short, the left side gets as short as the right one. Only the menus of an app
