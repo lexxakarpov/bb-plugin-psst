@@ -19,25 +19,27 @@ mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/"
 cp "$made" "$app/Contents/MacOS/"
 
-# With a certificate of its own every build is the same app to macOS, and its permissions stay (certificate.sh). One called
-# "Psst Local Signing" in the keychain of the user goes first; codesign may then wait for an answer in a window of macOS,
-# and in the background it ends together with this script.
+# With a certificate of its own every build is the same app to macOS, and its permissions stay (certificate.sh). In the
+# background, codesign ends together with this script.
 sign() { codesign --force --timestamp=none --sign "$1" "$app" & wait $!; }
 own="$out/signing"
-if theirs="$(security find-identity -p codesigning | awk '/"Psst Local Signing"/ { print $2; exit }')" && [ -n "$theirs" ] && sign "$theirs"; then :
-elif identity="$(./certificate.sh "$own")" && [ -n "$identity" ] && HOME="$own" sign "$identity"; then :
+if identity="$(./certificate.sh "$own")" && [ -n "$identity" ] && HOME="$own" sign "$identity"; then :
 else
   echo "No certificate: macOS will ask for the permissions again after every build" >&2
   sign -
 fi
 codesign --verify --strict "$app"
 
-# macOS ties the screen recording permission to the signature. After a change of it the old entry still looks
-# switched on in System Settings and yet allows nothing, so it is removed and macOS asks anew.
 signature() { codesign -dr - "$1" 2>/dev/null || true; }
 old="$out/Psst.app"
-if [ -d "$old" ] && [ "$(signature "$old")" != "$(signature "$app")" ]; then
-  tccutil reset ScreenCapture app.psst.island || true
-fi
+was="$(signature "$old")"
 rm -rf "$old"
 mv "$app" "$old"
+
+# macOS ties the screen recording permission to the signature. After a change of it, or when Psst was removed from this Mac and
+# comes back, the entry from before still looks switched on in System Settings and yet allows nothing. So it is removed, and
+# macOS asks anew. tccutil only knows apps that are registered, and a new one is not yet.
+if [ "$was" != "$(signature "$old")" ]; then
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$old" || true
+  tccutil reset ScreenCapture app.psst.island || true
+fi
