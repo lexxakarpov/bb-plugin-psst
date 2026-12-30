@@ -21,7 +21,7 @@ struct Viewing {
 }
 
 /// Shows a picture over all of the window, which grows for it as far as that helps. It comes out of the place where it was
-/// clicked and goes back there. A click or two fingers enlarge it, and the others are a step to the side.
+/// clicked and goes back there. Clicks or two fingers enlarge it, and the others are a step to the side.
 @MainActor
 final class Viewer: FlatView {
     private static let margin: CGFloat = 16
@@ -245,7 +245,8 @@ final class Viewer: FlatView {
         guard self.frame != frame || bounds.origin != frame.origin else { return }
         self.frame = frame
         setBoundsOrigin(frame.origin)
-        arrange(pull)
+        // On its way back the picture has a place of its own to go to, whatever becomes of the window.
+        if isOpen { arrange(pull) } else { shade.frame = bounds.insetBy(dx: -400, dy: -400) }
     }
     private func arrange(_ pull: Pull?) {
         shade.frame = bounds.insetBy(dx: -400, dy: -400)
@@ -288,7 +289,11 @@ final class Viewer: FlatView {
         now { stand(pull) }
         look()
     }
-    private func toggle(at point: CGPoint) { enlarge(to: zoom > fit * 1.05 ? fit : min(most, max(1, fit * 2)), at: point, .small) }
+    /// Every click brings it nearer. When it cannot come any nearer, the next one shows all of it again.
+    private func approach(_ point: CGPoint) { enlarge(to: nearest ? fit : min(most, zoom * 2), at: point, .small) }
+    private func retreat(_ point: CGPoint) { enlarge(to: max(fit, zoom / 2), at: point, .small) }
+    /// Another step would hardly be one.
+    private var nearest: Bool { zoom * 1.4 > most }
 
     // MARK: The pointer
 
@@ -312,7 +317,7 @@ final class Viewer: FlatView {
         guard isOpen, let window else { return }
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         guard bounds.contains(point) else { return }
-        (sheet.frame.contains(point) && hitTest(superview!.convert(point, from: self)) === self ? enlarged ? NSCursor.openHand : .zoomIn : .arrow).set()
+        (sheet.frame.contains(point) && hitTest(superview!.convert(point, from: self)) === self ? nearest || NSEvent.modifierFlags.contains(.option) ? NSCursor.zoomOut : .zoomIn : .arrow).set()
     }
     private var pressed: (point: CGPoint, pan: CGPoint, dragged: Bool)?
     override func mouseDown(with event: NSEvent) { pressed = (point(event), pan, false) }
@@ -328,9 +333,8 @@ final class Viewer: FlatView {
     }
     override func mouseUp(with event: NSEvent) {
         defer { pressed = nil; look() }
-        // The second half of a double click would only undo the first.
-        guard let start = pressed, !start.dragged, event.clickCount < 2 else { return }
-        if sheet.frame.contains(start.point) { toggle(at: start.point) } else { close() }
+        guard let start = pressed, !start.dragged else { return }
+        if !sheet.frame.contains(start.point) { close() } else if event.modifierFlags.contains(.option) { retreat(start.point) } else { approach(start.point) }
     }
     private var swept: CGFloat = 0, stepped = false
     override func scrollWheel(with event: NSEvent) {
@@ -352,7 +356,8 @@ final class Viewer: FlatView {
         guard [.ended, .cancelled].contains(event.phase) else { return }
         if zoom < fit * 0.8 { close() } else if zoom < fit * 1.03 { enlarge(to: fit, at: point(event), .small) }
     }
-    override func smartMagnify(with event: NSEvent) { toggle(at: point(event)) }
+    override func smartMagnify(with event: NSEvent) { enlarge(to: zoom > fit * 1.05 ? fit : min(most, fit * 2), at: point(event), .small) }
+    override func flagsChanged(with event: NSEvent) { look(); super.flagsChanged(with: event) }
 
     // MARK: The keyboard
 
