@@ -184,20 +184,24 @@ final class StageView: NSView {
 
     // MARK: Sizes
 
-    /// The folded island, counted from the middle of the notch: the bb mark on the left of it, and the thread on the right, each
-    /// only if it hides nothing there. A side with nothing on it ends behind the notch.
+    /// The folded island, counted from the middle of the notch: the bb mark on the left of it, and the thread on the right. Both
+    /// sides are equally wide. Where the menu bar has less room, that side alone is shorter, and one with no room at all ends
+    /// behind the notch.
     static func rest(_ model: IslandModel, _ geometry: Geometry) -> CGRect {
-        let words = FoldedView.width(model, geometry), notch = geometry.notchWidth / 2, height = geometry.bandHeight
+        let words = FoldedView.width(model, geometry), notch = geometry.notchWidth / 2, height = geometry.bandHeight, side = max(ear, words)
         guard geometry.hasNotch else {
             // It takes the place of a notch.
             let width = ear + words + 2 * shoulder
             return CGRect(x: -width / 2, y: 0, width: width, height: height)
         }
-        let left = marks(geometry) ? ear + shoulder : -2, right = words > 0 ? words + shoulder : -2
+        let free = geometry.free, clear = shoulder + 4, behind: CGFloat = -2
+        // Not knowing about the menus, it takes no more than the mark needs.
+        let left = marks(geometry) ? max(ear, min(side, (free.left ?? 0) - clear)) + shoulder : behind
+        let right = words > 0 || model.pinned == nil && free.right >= ear + clear ? max(words, min(side, free.right - clear)) + shoulder : behind
         return CGRect(x: -notch - left, y: 0, width: left + 2 * notch + right, height: height)
     }
     /// The last menu ends with some empty space.
-    static func marks(_ geometry: Geometry) -> Bool { !geometry.hasNotch || geometry.free.left >= ear + shoulder - 6 }
+    static func marks(_ geometry: Geometry) -> Bool { !geometry.hasNotch || (geometry.free.left ?? .infinity) >= ear + shoulder - 6 }
     /// With a sidebar the list is as wide as a chat, so that nothing has to widen when it comes and goes.
     private func width(_ layer: Layer) -> CGFloat {
         switch layer {

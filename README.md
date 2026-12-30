@@ -29,7 +29,7 @@ itself.
 | --- | --- | --- |
 | Microphone | dictation | you type; a click on the microphone says what is missing |
 | Screen recording | the button that attaches a picture of your screen | files and copied pictures still go along |
-| Accessibility | seeing where the menus of the app in front end, and nothing else | the bb mark beside the notch may cover the last menu of an app that has many |
+| Accessibility | seeing where the menus of the app in front end, and nothing else | the folded notch stays short on the left, and its bb mark may cover the last menu of an app that has many |
 
 After you allow the screen, macOS starts Psst again. The gear → **First steps** brings the page back at any time.
 

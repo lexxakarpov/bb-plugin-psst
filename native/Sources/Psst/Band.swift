@@ -96,7 +96,7 @@ struct FoldedView: View {
         guard let title = model.pinned?.title else { return nil }
         let clear = StageView.shoulder + 6, sides = geometry.free
         // Without a notch it stands in the middle, and grows to both sides.
-        let room = (geometry.hasNotch ? sides.right - clear : 2 * (min(sides.left, sides.right) - clear) - StageView.ear) - near - Look.dot - margin
+        let room = (geometry.hasNotch ? sides.right - clear : 2 * (min(sides.left ?? .infinity, sides.right) - clear) - StageView.ear) - near - Look.dot - margin
         guard room >= 0 else { return nil }
         let wanted = min(most, NSAttributedString(string: title, attributes: [.font: font]).size().width.rounded(.up)), free = (room - gap).rounded(.down)
         return wanted <= free ? wanted : free >= least ? free : 0

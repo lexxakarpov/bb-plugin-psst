@@ -14,7 +14,7 @@ final class Geometry {
     @ObservationIgnored var onStill: ((Bool) -> Void)?
     /// The island is folded, and what stays laid out unseen has nothing to move.
     var asleep = true
-    /// The folded island, counted from the middle of the notch: it reaches further to the right of it than to the left.
+    /// The folded island, counted from the middle of the notch: its sides need not be equally wide.
     @ObservationIgnored var rest = CGRect.zero
     var notchWidth: CGFloat = 0
     /// What the menus and the icons leave of the menu bar.
