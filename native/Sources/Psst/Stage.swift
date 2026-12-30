@@ -187,8 +187,8 @@ final class StageView: NSView {
     // MARK: Sizes
 
     /// The folded island, counted from the middle of the notch: the bb mark on the left of it, and the thread on the right. Both
-    /// sides are equally wide. Where the menu bar has less room, that side alone is shorter, and one with no room at all ends
-    /// behind the notch.
+    /// sides are equally wide, also when icons cut the name short. Only menus make the left one shorter than the right, and a
+    /// side with no room at all ends behind the notch.
     static func rest(_ model: IslandModel, _ geometry: Geometry) -> CGRect {
         let words = FoldedView.width(model, geometry), notch = geometry.notchWidth / 2, height = geometry.bandHeight
         guard geometry.hasNotch else {
@@ -196,7 +196,7 @@ final class StageView: NSView {
             let width = ear + words + 2 * shoulder
             return CGRect(x: -width / 2, y: 0, width: width, height: height)
         }
-        let free = geometry.free, side = max(ear, FoldedView.whole(model)), behind: CGFloat = -2
+        let free = geometry.free, side = max(ear, words), behind: CGFloat = -2
         // Not knowing about the menus, it takes no more than the mark needs.
         let left = marks(geometry) ? max(ear, min(side, (free.left ?? 0) - clear)) + shoulder : behind
         let right = words > 0 || model.pinned == nil && free.right >= ear + clear ? max(words, min(side, free.right - clear)) + shoulder : behind
