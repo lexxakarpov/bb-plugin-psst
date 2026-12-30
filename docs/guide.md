@@ -13,9 +13,13 @@ has started stand below the thread they belong to; the arrow behind its name fol
 inline-vis pages, and you can answer the agent there. Scroll up, and older messages come by themselves, back to the first
 one. **⌘O** opens the thread in bb itself.
 
-**Questions.** When an agent asks something, the whole question stands at the end of the chat, with its options. Click one, or
-write an answer of your own in the field below them. Enter sends it, and “Dismiss” leaves the question without an answer. A
-request for permission has the same buttons as in bb, such as “Allow”, “Allow for session” and “Deny”.
+**Questions.** When an agent asks something, a small card with the question stands at the end of the chat. Click an option, and
+that is the answer; or write one of your own and press Enter. Several questions come one after another, and the arrow goes
+back. ✕ dismisses them all. A request for permission has the same buttons as in bb, such as “Allow”, “Allow for session” and
+“Deny”.
+
+**Secrets.** When an agent needs a key or a password, it asks for it with bb's own form, and that form stands in the chat too.
+What you type goes only into the file named below the fields. The agent does not see it, and Psst does not keep it.
 
 **Files.** Click a link to a file, and the file opens in the window below its thread, like a side chat: Markdown as a page, code
 and other text as it is, pictures as pictures. A link to a line or a heading leads to that place. The file follows the changes

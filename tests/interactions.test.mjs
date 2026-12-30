@@ -68,7 +68,32 @@ test("a form of an MCP server connected to bb is filled in here, too", async () 
   assert.deepEqual(await answer(row, { action: "answers", answers: { list: { selected: ["a"] } } }), [["respond", { ...target, value: { action: "accept", content: { list: "a" } } }]]);
 });
 
+const secrets = {
+  ...base,
+  origin: { kind: "plugin", pluginId: "secrets", rendererId: "secret-request" },
+  payload: { kind: "plugin", title: "Add secrets", data: { purpose: "Send the emails", destination: { kind: "dotenv", path: "/srv/app/.env", machine: "Studio" }, fields: [{ name: "MAIL_KEY", description: "Key of the mail service" }, { name: "MAIL_FROM", description: null }] } },
+};
+
+test("secrets an agent asks for are typed here, and bb gets them as its own form sends them", async () => {
+  const card = normalizeInteraction(secrets);
+  assert.deepEqual([card.kind, card.title, card.subtitle, card.canCancel], ["secrets", "Send the emails", "/srv/app/.env on Studio", true]);
+  assert.deepEqual(card.questions.map(({ id, prompt }) => [id, prompt]), [["MAIL_KEY", "Key of the mail service"], ["MAIL_FROM", ""]]);
+  const values = { MAIL_KEY: " k'1 ", MAIL_FROM: "a@b.example" };
+  assert.deepEqual(await answer(secrets, { action: "secrets", values }), [["respond", { ...target, value: { values } }]]);
+  assert.deepEqual(await answer(secrets, { action: "cancel" }), [["cancel", target]]);
+});
+
+test("a secret that bb would refuse is refused here, and no message repeats it", async () => {
+  for (const [values, says] of [
+    [{ MAIL_KEY: "hidden" }, /^MAIL_FROM is empty\.$/],
+    [{ MAIL_KEY: "hid\nden", MAIL_FROM: "x" }, /^MAIL_KEY must be a single line/],
+    [{ MAIL_KEY: "hidden", MAIL_FROM: "x", OTHER: "y" }, /^Unknown secret\.$/],
+  ]) await assert.rejects(answer(secrets, { action: "secrets", values }), (error) => says.test(error.message) && !error.message.includes("hidden"));
+  const refuses = { sdk: { threads: { interactions: { get: async () => secrets, respond: async () => { throw Error("bad value: hidden"); } } } } };
+  await assert.rejects(respondToInteraction(refuses, "t1", "i1", { action: "secrets", values: { MAIL_KEY: "hidden", MAIL_FROM: "x" } }), (error) => !error.message.includes("hidden"));
+});
+
 test("what only bb can show stays with bb", () => {
-  const secrets = { ...base, origin: { kind: "plugin", pluginId: "secrets", rendererId: "secrets" }, payload: { kind: "plugin", title: "Add secrets", data: { fields: [] } } };
-  assert.deepEqual([normalizeInteraction(secrets).kind, normalizeInteraction(secrets).title], ["generic", "Add secrets"]);
+  const other = { ...base, origin: { kind: "plugin", pluginId: "bank", rendererId: "transfer" }, payload: { kind: "plugin", title: "Confirm the transfer", data: { fields: [] } } };
+  assert.deepEqual([normalizeInteraction(other).kind, normalizeInteraction(other).title], ["generic", "Confirm the transfer"]);
 });

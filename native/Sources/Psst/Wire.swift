@@ -211,7 +211,7 @@ struct Question: Decodable, Identifiable, Equatable {
 }
 
 struct Interaction: Decodable, Identifiable, Equatable {
-    enum Kind: String, Decodable { case approval, plan, question, generic }
+    enum Kind: String, Decodable { case approval, plan, question, secrets, generic }
     /// `message`: what there is to know before deciding.
     let id: String, kind: Kind, title: String, subtitle: String, toolName: String, message: String, plan: String
     let options: [Choice], questions: [Question], canCancel: Bool, previewTruncated: Bool

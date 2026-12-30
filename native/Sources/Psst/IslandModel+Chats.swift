@@ -365,11 +365,15 @@ extension IslandModel {
         }
     }
 
-    func respond(_ interaction: Interaction, in id: String, _ payload: [String: Any]) {
-        perform(in: id) { [self] in
-            try await client.post("respond", ["threadId": id, "interactionId": interaction.id, "payload": payload])
-            await reloadChat(id)
+    /// Whether bb has taken the answer.
+    func respond(_ interaction: Interaction, in id: String, _ payload: [String: Any]) async -> Bool {
+        failures[id] = nil
+        do { try await client.post("respond", ["threadId": id, "interactionId": interaction.id, "payload": payload]) } catch {
+            fail(error.localizedDescription, in: id)
+            return false
         }
+        await reloadChat(id)
+        return true
     }
 
     /// Turns the name of a thread into a field.
