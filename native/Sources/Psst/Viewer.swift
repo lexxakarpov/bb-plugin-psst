@@ -21,7 +21,7 @@ struct Viewing {
 }
 
 /// Shows a picture over all of the window, which grows for it as far as that helps. It comes out of the place where it was
-/// clicked and goes back there. Clicks or two fingers enlarge it, and the others are a step to the side.
+/// clicked and goes back there. Clicks, a pinch or scrolling enlarge it, and the others are a step to the side.
 @MainActor
 final class Viewer: FlatView {
     private static let margin: CGFloat = 16
@@ -40,6 +40,7 @@ final class Viewer: FlatView {
     private(set) var isOpen = false
     /// The island has to be larger for it, or no longer is.
     var onSize: (() -> Void)?
+    var onShow: (() -> Void)?
 
     init(model: IslandModel, geometry: Geometry) {
         (self.model, self.geometry) = (model, geometry)
@@ -107,6 +108,7 @@ final class Viewer: FlatView {
             } else { sheet.opacity = 0; sheet.fade(to: 1, 0.18) }
         }
         window?.makeFirstResponder(self)
+        onShow?()
         look()
     }
     func close(quick: Bool = false) {
@@ -336,18 +338,29 @@ final class Viewer: FlatView {
         guard let start = pressed, !start.dragged else { return }
         if !sheet.frame.contains(start.point) { close() } else if event.modifierFlags.contains(.option) { retreat(start.point) } else { approach(start.point) }
     }
-    private var swept: CGFloat = 0, stepped = false
+    /// What two fingers do is settled by how they set out, and stays that until they leave.
+    private enum Way { case nearer, aside }
+    private var way: Way?, swept: CGFloat = 0, stepped = false
+    /// Up and down bring it nearer and take it away, as on a map. Sideways moves what is enlarged, and leads from one whole picture to the next.
     override func scrollWheel(with event: NSEvent) {
-        // The wheel of a mouse has nothing else to do here.
-        guard event.hasPreciseScrollingDeltas else { return enlarge(to: min(most, max(fit, zoom * pow(1.12, event.scrollingDeltaY))), at: point(event), nil) }
-        if enlarged {
-            pan = CGPoint(x: pan.x + event.scrollingDeltaX, y: pan.y + event.scrollingDeltaY)
-            return now { stand(nil) }
+        let (x, y) = (event.scrollingDeltaX, event.scrollingDeltaY)
+        func turn(_ share: CGFloat) { if share != 1 { enlarge(to: min(most, max(fit, zoom * share)), at: point(event), nil) } }
+        guard event.hasPreciseScrollingDeltas else { return turn(pow(1.12, y)) }
+        if event.phase == .began || event.phase == .mayBegin { (way, swept, stepped) = (nil, 0, false) }
+        if way == nil, event.momentumPhase == [], x != 0 || y != 0 { way = abs(x) > abs(y) ? .aside : .nearer }
+        switch way {
+        // Where the fingers stop, it stops.
+        case .nearer: if event.momentumPhase == [] { turn(exp(y * 0.005)) }
+        case .aside where enlarged:
+            guard !stepped else { return }
+            pan = CGPoint(x: pan.x + x, y: pan.y + y)
+            now { stand(nil) }
+        case .aside:
+            guard event.momentumPhase == [], !stepped else { return }
+            swept += x
+            if abs(swept) > 45 { stepped = true; step(swept < 0 ? 1 : -1) }
+        case nil: break
         }
-        if event.phase == .began { (swept, stepped) = (0, false) }
-        guard event.momentumPhase == [], !stepped else { return }
-        swept += abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : 0
-        if abs(swept) > 45 { stepped = true; step(swept < 0 ? 1 : -1) }
     }
     override func magnify(with event: NSEvent) {
         let next = zoom * (1 + event.magnification)

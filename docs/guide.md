@@ -40,11 +40,11 @@ button beside its name. Esc or **⌘W** closes the tile, and the page keeps its 
 a page goes into the field, unless the page has a field of its own there. Select in a page what you want to copy and press
 **⌘C**; buttons that copy work, too.
 
-**Pictures.** Click a picture, and it comes out of the chat over the whole window, which grows for it if that helps. Every
-further click brings it nearer, until the last one shows all of it again; **⌥** and a click leads a step back. You can also
-pinch or turn the wheel of the mouse. Drag the picture or scroll to move it. ← and →, or a swipe with two fingers, lead to the
-other pictures of the chat. At the top right you copy it (**⌘C**) or open it in Preview. Esc, the space bar or a click beside
-it puts it back. The pictures you are about to send open the same way.
+**Pictures.** Click a picture, and it comes out of the chat over the whole window, which grows for it if that helps. Pinch, or
+scroll up and down, and it comes nearer or goes back, right where the pointer is. A click does the same step by step, until the
+last one shows all of it again; **⌥** and a click leads a step back. Drag an enlarged picture to move it. ← and →, or a swipe to
+the side, lead to the other pictures of the chat. At the top right you copy it (**⌘C**) or open it in Preview. Esc, the space bar
+or a click beside it puts it back. The pictures you are about to send open the same way.
 
 **Side chats.** Point at a thread in the list and click the bubble, or press **⌘S** in an open one, and a side chat opens below
 it. It knows what was said in the thread so far, and nothing you say there goes back. It is named after your first message; one

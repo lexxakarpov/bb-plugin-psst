@@ -171,6 +171,8 @@ final class PanelController {
         model.onAsk = { [weak self] in self?.openings.ask() }
         stage.onHover = { [weak self] in self?.hover($0) }
         stage.onFiles = { [weak self] in self?.write() }
+        stage.viewer.onShow = { [weak self] in self?.comeForward() }
+        model.onLeave = { [weak self] in self?.leaves = true }
         model.onChoose = { [weak self] in self?.choose() }
         model.onChooseFolder = { [weak self] in self?.chooseFolder() }
         geometry.onStill = { [weak model] in model?.moving = !$0 }
@@ -191,8 +193,8 @@ final class PanelController {
     /// Another app has come to the front. One without a window of its own, a menu bar tool or a helper that has just started,
     /// is nothing the user has gone to.
     private func left(for app: NSRunningApplication?) {
-        guard model.wide, !choosing else { return }
-        if app == nil || app?.activationPolicy == .regular { return model.collapse() }
+        guard model.wide, !choosing, app != .current else { return }
+        if app == nil || app?.activationPolicy == .regular { leaves = true; return model.collapse() }
         if model.takesKeyboard, !panel.isKeyWindow { panel.makeKeyAndOrderFront(nil); model.focus() }
     }
     /// The keyboard is wanted here now.
@@ -450,7 +452,28 @@ final class PanelController {
 
     // MARK: Keyboard and pointer
 
-    /// The panel never activates Psst, so the app underneath gets its caret back as soon as the island closes.
+    /// macOS sends a pinch only to the app in front. From the first picture that is opened until the island closes, Psst is that app.
+    private var behind: NSRunningApplication?
+    private func comeForward() {
+        guard !NSApp.isActive, let front = NSWorkspace.shared.frontmostApplication, front != .current else { return }
+        behind = front
+        NSApp.activate()
+    }
+    /// Another app comes to the front by itself now.
+    private var leaves = false
+    private func goBack() {
+        guard let app = behind else { return leaves = false }
+        let pause = leaves ? 0.6 : 0
+        (behind, leaves) = (nil, false)
+        let go = { [weak self] in
+            guard NSApp.isActive, self?.model.wide == false, !app.isTerminated else { return }
+            NSApp.yieldActivation(to: app)
+            app.activate()
+        }
+        if pause == 0 { go() } else { DispatchQueue.main.asyncAfter(deadline: .now() + pause, execute: go) }
+    }
+
+    /// Opening the panel does not activate Psst, so the app underneath gets its caret back as soon as the island closes.
     private func takeKeyboard(_ open: Bool) {
         if open {
             panel.acceptsKey = true
@@ -460,6 +483,7 @@ final class PanelController {
             panel.acceptsKey = false
             _ = panel.makeFirstResponder(nil)
             if hadKey { keeper.release() }
+            goBack()
         }
     }
 
@@ -487,7 +511,7 @@ final class PanelController {
         monitors = [elsewhere, here].compactMap { $0 }
         aim()
     }
-    private func clickedOutside() { if model.wide, !choosing { model.collapse() } }
+    private func clickedOutside() { if model.wide, !choosing { leaves = true; model.collapse() } }
     /// A click past an open picker closes it, one past a name keeps the name, and both still do what they were meant for.
     private func clickedInside(_ event: NSEvent?) {
         // Nothing below a picture is meant.

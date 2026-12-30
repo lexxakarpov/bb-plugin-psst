@@ -502,6 +502,7 @@ extension IslandModel {
             var shown = try await open()
             guard patience != nil || shown.url != nil else { return fail("bb is not on this Mac, and has no address for a browser", in: here) }
             if dictating { endListening() }
+            onLeave?()
             collapse()
             guard id != nil || patience == nil else { return }
             // An app that has only just been started takes some seconds until it listens. Without one, or if it belongs to

@@ -267,6 +267,8 @@ final class IslandModel {
     @ObservationIgnored var moving = false { didSet { media.moving = moving } }
     @ObservationIgnored private var lastAlert: Int?
 
+    /// The window closes, and another app comes to the front.
+    @ObservationIgnored var onLeave: (() -> Void)?
     /// The window chooses files with what the Mac has for that.
     @ObservationIgnored var onChoose: (() -> Void)?
     @ObservationIgnored var onChooseFolder: (() -> Void)?
