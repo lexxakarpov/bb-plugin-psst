@@ -51,6 +51,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         terminate?.activate()
     }
 
+    /// Psst opens itself to come to the front (see `PanelController`), and nothing else is meant by it.
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { false }
+
     func applicationWillTerminate(_ notification: Notification) {
         taps?.stop()
         model.stop()

@@ -503,7 +503,19 @@ final class PanelController {
     private func comeForward() {
         guard !NSApp.isActive, let front = NSWorkspace.shared.frontmostApplication, front != .current else { return }
         behind = front
-        NSApp.activate()
+        Self.activate { [weak self] in
+            // It has been folded in the meantime.
+            guard self?.model.wide == false, NSApp.isActive else { return }
+            NSApp.yieldActivation(to: front)
+            front.activate()
+        }
+    }
+    /// macOS lets no app come forward on its own, not even after a click in it: `NSApp.activate()` does nothing. What is opened
+    /// does come, so Psst opens itself. That takes about 50 ms.
+    private static func activate(then done: @escaping @MainActor @Sendable () -> Void) {
+        let setup = NSWorkspace.OpenConfiguration()
+        setup.addsToRecentItems = false
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: setup) { _, _ in DispatchQueue.main.async { done() } }
     }
     /// Another app comes to the front by itself now.
     private var leaves = false

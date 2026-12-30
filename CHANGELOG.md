@@ -5,6 +5,7 @@
 - The folded notch is smaller: the bb mark on the left, the thread and its dot on the right.
 - It hides nothing in the menu bar any more. The name gets the room up to the first icon there, and no more. With
   Accessibility allowed in the first steps, the mark also makes way for the menus of an app.
+- A pinch enlarges a picture again. macOS had kept giving it to the app behind Psst.
 
 ## 0.1.2
 
