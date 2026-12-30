@@ -169,9 +169,9 @@ bb plugin remove psst               # and it is gone
 
 ## More
 
-- **The same list in bb itself:** [Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar), made as a part of Psst, is a plugin of its own.
+- **The same list in bb itself:** [Quiet Sidebar](https://github.com/lexxakarpov/bb-plugin-quiet-sidebar), made as a part of Psst, is a plugin of its own.
 - **How it is made:** [docs/development.md](docs/development.md).
-- **Something is wrong or missing?** [Open an issue](https://github.com/lexxakarpov/psst/issues), with what `bb psst status` says. And if Psst is of use to you, a star
+- **Something is wrong or missing?** [Open an issue](https://github.com/lexxakarpov/bb-plugin-psst/issues), with what `bb psst status` says. And if Psst is of use to you, a star
   helps others find it.
 
 The projects, threads and numbers in the pictures are made up. [MIT](LICENSE)

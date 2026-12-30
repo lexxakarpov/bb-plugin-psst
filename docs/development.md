@@ -6,10 +6,10 @@ anew while the window changes its width, that happens once a frame, for the line
 still: the list, the field, the menus and the cards with questions.
 
 The list of threads is only drawn here. Its order, the states of the threads, the limits, the sizes and the timing come from
-`core/` in [Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar). `npm run look` writes the sizes into
+`core/` in [Quiet Sidebar](https://github.com/lexxakarpov/bb-plugin-quiet-sidebar). `npm run look` writes the sizes into
 `native/Sources/Psst/Look.swift`; run it after a change in `core/look.ts` there.
 
-To work on both at once, put them side by side and run `npm install ../bb-quiet-sidebar --no-save` here.
+To work on both at once, put them side by side and run `npm install ../bb-plugin-quiet-sidebar --no-save` here.
 
 ## A Mac that the server is not on
 

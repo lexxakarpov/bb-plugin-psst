@@ -134,7 +134,7 @@ The window keeps its size, and the lines of the chat are broken anew while the s
 the threads keep their places, whatever happens in them; a new one comes in at the top of its project, or below the thread
 it belongs to. When you ask for a thread by voice, a hidden sidebar comes out with the numbers to choose from and goes back
 after that. bb can have the same sidebar: that is the plugin [Quiet
-Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar).
+Sidebar](https://github.com/lexxakarpov/bb-plugin-quiet-sidebar).
 
 **Limits.** The sidebar ends in a thin line of light: one stretch for each limit of your Claude and ChatGPT accounts, lit as
 far as it is spent. It turns amber at 80 % and red at 95 %. Point at a stretch to read the number and when it starts over. With
