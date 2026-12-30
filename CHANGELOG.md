@@ -1,5 +1,10 @@
 # What is new
 
+## 0.1.11
+
+- “Open settings” for the screen works again after Psst was removed and installed anew. It led to a list without Psst in it; now
+  macOS asks first and puts it there.
+
 ## 0.1.10
 
 A security release: please update. Each of the three gaps took a program or an agent that already runs on one of your Macs.
