@@ -1,6 +1,7 @@
 import AppKit
 import PsstCore
 import SwiftUI
+import WebKit
 
 /// Where the island sits on the current screen and what is drawn there.
 @MainActor @Observable
@@ -91,7 +92,7 @@ private final class IslandPanel: NSPanel {
         if firstResponder is NSText, !strays.isEmpty {
             let typed = strays
             strays = []
-            typed.forEach(sendEvent)
+            for key in typed { if key.modifierFlags.contains(.command) { _ = performKeyEquivalent(with: key) } else { sendEvent(key) } }
         }
         return done
     }
@@ -104,6 +105,11 @@ private final class IslandPanel: NSPanel {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if onRecord?(event) == true || onShortcut?(event) == true { return true }
         if super.performKeyEquivalent(with: event) { return true }
+        if let page = firstResponder as? WKWebView {
+            // Where nothing can be typed in it, what is pasted is meant for the field, like what is typed.
+            if Keys.chord(event) == .keys(.command, "v"), page.inputContext == nil, let onStray { strays = [event]; onStray(); return true }
+            return page.edits(event)
+        }
         // One-line fields are typed in through an editor that belongs to the window.
         guard let editor = firstResponder as? NSTextView, editor.isFieldEditor else { return false }
         return editor.edits(event)
@@ -466,7 +472,9 @@ final class PanelController {
     private func clickedInside(_ event: NSEvent?) {
         let point = local(NSEvent.mouseLocation)
         if model.renaming != nil, geometry.field()?.contains(point) != true { model.keepName() }
-        stage.board.forget(except: event?.locationInWindow)
+        // What is selected in a page is a selection, too, and there is one at a time.
+        let page = event.map { panel.contentView?.hitTest($0.locationInWindow) is WKWebView } ?? false
+        stage.board.forget(except: page ? nil : event?.locationInWindow)
         chooseChat(at: point)
         guard model.menu != nil, !geometry.card.contains(point), !geometry.anchors.values.contains(where: { $0()?.contains(point) == true }) else { return }
         model.closeMenu()

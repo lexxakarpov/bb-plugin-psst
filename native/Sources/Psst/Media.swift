@@ -241,6 +241,15 @@ private final class PassiveWebView: WKWebView {
         super.setFrameSize(size)
         if cut { fade() }
     }
+    /// WebKit's own, without what would leave the page empty or needs windows and downloads.
+    private static let useless = Set(["Reload", "GoBack", "GoForward", "OpenLinkInNewWindow", "OpenImageInNewWindow", "OpenFrameInNewWindow", "OpenMediaInNewWindow", "DownloadLinkedFile", "DownloadImage", "DownloadMedia"].map { "WKMenuItemIdentifier" + $0 })
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        var kept: [NSMenuItem] = []
+        for item in menu.items where !Self.useless.contains(item.identifier?.rawValue ?? "") && !(item.isSeparatorItem && kept.last?.isSeparatorItem != false) { kept.append(item) }
+        if kept.last?.isSeparatorItem == true { kept.removeLast() }
+        menu.items = kept
+    }
     override func scrollWheel(with event: NSEvent) {
         if !whole, abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) { nextResponder?.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
     }
@@ -331,7 +340,7 @@ private struct WebPage: NSViewRepresentable {
         // Otherwise the whole app stands still until a page that comes back on screen has been painted.
         if setup.responds(to: Selector(("_setWaitsForPaintAfterViewDidMoveToWindow:"))) { setup.setValue(false, forKey: "waitsForPaintAfterViewDidMoveToWindow") }
         let view = PassiveWebView(frame: .zero, configuration: setup)
-        view.configuration.userContentController.add(view.reporter, name: "height")
+        for name in ["height", "copy"] { view.configuration.userContentController.add(view.reporter, name: name) }
         view.setValue(false, forKey: "drawsBackground")
         view.navigationDelegate = view.reporter
         return view
@@ -340,8 +349,17 @@ private struct WebPage: NSViewRepresentable {
     final class Reporter: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         var onHeight: ((CGFloat) -> Void)?
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            // The page itself could call it, too, but only the shell knows whether the user has clicked.
+            if message.name == "copy" { if message.frameInfo.isMainFrame, let parts = message.body as? [String: String] { copy(parts) }; return }
             guard let value = message.body as? Double, value.isFinite, value > 0 else { return }
             onHeight?(max(40, value))
+        }
+        private func copy(_ parts: [String: String]) {
+            let kinds: [String: NSPasteboard.PasteboardType] = ["text/plain": .string, "text/html": .html, "image/png": .png]
+            let found = parts.compactMap { type, part in kinds[type].flatMap { kind in Data(base64Encoded: part).map { (kind, $0) } } }
+            guard !found.isEmpty else { return }
+            NSPasteboard.general.clearContents()
+            for (kind, data) in found { NSPasteboard.general.setData(data, forType: kind) }
         }
         func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url, url.scheme != "about" else { return .allow }
@@ -362,15 +380,16 @@ private struct WebPage: NSViewRepresentable {
         case .tile: "html{padding:14px 0 18px}"
         case .browser: "html{box-sizing:border-box;max-width:1148px;margin:0 auto;padding:28px 24px}"
         }
-        let document = "<!doctype html><meta charset=\"utf-8\">\(base)<style>\(theme)\(room)</style><script>\(place == .chat ? reporter : "")\(anchors)</script>\(page.content)"
+        let document = "<!doctype html><meta charset=\"utf-8\">\(base)<style>\(theme)\(room)</style><script>\(place == .chat ? reporter : "")\(anchors)\(place == .browser ? "" : clipboard)</script>\(page.content)"
         let quoted = (try? String(data: JSONEncoder().encode(document), encoding: .utf8)) ?? "\"\""
         return """
         <!doctype html><meta charset="utf-8"><title>\(place == .browser ? page.title ?? "Page" : "")</title>
         <style>html,body{margin:0;background:\(place == .browser ? "#141416" : "transparent");overflow:hidden}iframe{display:block;border:0;width:100%;height:\(place == .chat ? "2000px" : "100vh");color-scheme:dark}</style>
-        <iframe id="page" sandbox="allow-scripts allow-forms\(place == .browser ? " allow-popups allow-popups-to-escape-sandbox" : "")"></iframe>
+        <iframe id="page" sandbox="allow-scripts allow-forms\(place == .browser ? " allow-popups allow-popups-to-escape-sandbox" : "")"\(place == .browser ? " allow=\"clipboard-write\"" : "")></iframe>
         <script>
         const page = document.getElementById("page");
         \(place == .chat ? listener : "")
+        \(place == .browser ? "" : copier)
         page.srcdoc = \(quoted.replacingOccurrences(of: "</", with: "<\\/"));
         </script>
         """
@@ -391,6 +410,46 @@ private struct WebPage: NSViewRepresentable {
       (plain ? document.getElementById(plain) ?? document.getElementsByName(plain)[0] : document.documentElement)?.scrollIntoView();
     });
     """
+
+    /// A page without an origin has no clipboard, but may well have a button that copies. What it copies goes through the
+    /// shell, which lets it do so as a browser would: only just after the user has clicked or pressed a key in it.
+    private nonisolated static let clipboard = """
+    (() => {
+      if (navigator.clipboard) return;
+      const read = (part) => new Promise((done, fail) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result.slice(reader.result.indexOf(",") + 1));
+        reader.onerror = () => fail(reader.error);
+        reader.readAsDataURL(part);
+      });
+      window.ClipboardItem ??= class {
+        constructor(parts) { this.parts = parts; }
+        get types() { return Object.keys(this.parts); }
+        async getType(type) {
+          const part = await this.parts[type];
+          return part instanceof Blob ? part : new Blob([part], { type });
+        }
+      };
+      const write = async ([item]) => {
+        const parts = {};
+        for (const type of item.types) parts[type] = await read(await item.getType(type));
+        const { port1, port2 } = new MessageChannel();
+        const answer = new Promise((done) => { port1.onmessage = ({ data }) => done(data); });
+        parent.postMessage({ psstCopy: parts }, "*", [port2]);
+        if (!(await answer)) throw new DOMException("A page can copy only when it is clicked.", "NotAllowedError");
+      };
+      const writeText = (text) => write([new ClipboardItem({ "text/plain": String(text) })]);
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write, writeText } });
+    })();
+    """
+    private nonisolated static let copier = """
+        addEventListener("message", ({ source, data, ports }) => {
+          if (source !== page.contentWindow || !data?.psstCopy || !ports.length) return;
+          const clicked = navigator.userActivation.isActive;
+          if (clicked) webkit.messageHandlers.copy.postMessage(data.psstCopy);
+          ports[0].postMessage(clicked);
+        });
+        """
 
     private nonisolated static let reporter = """
     (() => {
@@ -420,4 +479,21 @@ private struct WebPage: NSViewRepresentable {
     html{background:transparent;color:var(--foreground);font:14px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased;scrollbar-width:none}
     body{margin:0}code,kbd,pre,samp{font-family:var(--font-mono)}
     """
+}
+
+extension WKWebView {
+    /// Like `NSTextView.edits`. The page itself has seen the keys by now, and had no use for them.
+    func edits(_ event: NSEvent) -> Bool {
+        let action: String
+        switch (Keys.name(event), event.modifierFlags.intersection([.command, .shift, .option, .control])) {
+        case ("a", .command): action = "selectAll:"
+        case ("c", .command): action = "copy:"
+        case ("x", .command): action = "cut:"
+        case ("v", .command): action = "paste:"
+        case ("z", .command): undoManager?.undo(); return true
+        case ("z", [.command, .shift]): undoManager?.redo(); return true
+        default: return false
+        }
+        return NSApp.sendAction(Selector(action), to: self, from: nil)
+    }
 }

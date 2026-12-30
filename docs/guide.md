@@ -30,7 +30,8 @@ everything else in Finder.
 “Show the whole page” opens it in a tile of its own, like a file. So it is always clear what scrolls: over the chat it is the
 chat, in the tile it is the page. Point at a page, and a button at its corner opens it in your browser; the tile has the same
 button beside its name. Esc or **⌘W** closes the tile, and the page keeps its place for a while. What you type after a click in
-a page goes into the field, unless the page has a field of its own there.
+a page goes into the field, unless the page has a field of its own there. Select in a page what you want to copy and press
+**⌘C**; buttons that copy work, too.
 
 **Side chats.** The bubble with a plus beside the name of a thread, or **⌘S**, opens a side chat below it. It knows what was
 said in the thread so far, and nothing you say there goes back. It is named after your first message; one you never wrote in
