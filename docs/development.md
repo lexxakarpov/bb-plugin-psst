@@ -9,6 +9,8 @@ The list of threads is only drawn here. Its order, the states of the threads, th
 `core/` in [Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar). `npm run look` writes the sizes into
 `native/Sources/Psst/Look.swift`; run it after a change in `core/look.ts` there.
 
+To work on both at once, put them side by side and run `npm install ../bb-quiet-sidebar --no-save` here.
+
 ## A Mac that the server is not on
 
 `lib/macs.ts` looks every ten seconds which Macs are connected to bb. On the one of the server, `lib/keeper.ts` builds and starts

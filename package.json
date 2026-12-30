@@ -48,7 +48,7 @@
     "look": "node native/look.mjs"
   },
   "dependencies": {
-    "bb-plugin-quiet-sidebar": "file:../quiet-sidebar",
+    "bb-plugin-quiet-sidebar": "git+https://github.com/lexxakarpov/bb-quiet-sidebar.git#v0.1.0",
     "mdast-util-directive": "^3.2.1",
     "mdast-util-from-markdown": "^2.1.0",
     "micromark-extension-directive": "^4.0.0",
