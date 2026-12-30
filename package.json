@@ -34,12 +34,12 @@
     "category": "thread-management",
     "secondaryCategories": ["utilities"],
     "screenshots": [
+      "./screenshots/loop.webp",
       "./screenshots/task.jpg",
       "./screenshots/two-chats.jpg",
       "./screenshots/question.jpg",
       "./screenshots/pictures.jpg",
-      "./screenshots/page.jpg",
-      "./screenshots/window.jpg"
+      "./screenshots/page.jpg"
     ]
   },
   "scripts": {
