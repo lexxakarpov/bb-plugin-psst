@@ -528,7 +528,7 @@ final class PanelController {
             NSApp.yieldActivation(to: app)
             app.activate()
         }
-        if pause == 0 { go() } else { DispatchQueue.main.asyncAfter(deadline: .now() + pause, execute: go) }
+        if pause == 0 { go() } else { DispatchQueue.main.asyncAfter(deadline: .now() + pause) { go() } }
     }
 
     /// Opening the panel does not activate Psst, so the app underneath gets its caret back as soon as the island closes.
