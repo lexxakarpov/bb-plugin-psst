@@ -96,7 +96,8 @@ function Status() {
 }
 
 export default definePluginApp((app) => {
-  app.slots.experimental_appOverlay({ id: "news", component: News });
+  // bb shows the ids on the page of the plugin.
+  app.slots.experimental_appOverlay({ id: "build-progress", component: News });
   app.slots.settingsSection({ id: "status", title: "Status", component: Status });
 
   // ⌥↓ and ⌥↑ inside bb: a round of the active threads.

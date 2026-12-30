@@ -89,7 +89,7 @@ export default async function psst(bb: BbPluginApi) {
 
   const refresh = (catalog = false) => speech.refresh().then(() => state.refresh(catalog));
 
-  bb.background.service("island", {
+  bb.background.service("mac-app", {
     async start(signal) {
       news.open();
       let next: NodeJS.Timeout | undefined;
