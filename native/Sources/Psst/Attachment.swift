@@ -269,7 +269,9 @@ struct FileChip: View {
 /// A click takes a picture of the screen. Held down, it lets files be chosen.
 struct AttachButton: View {
     @Environment(IslandModel.self) private var model
+    let desk: Desk
     var body: some View {
-        IconButton(symbol: "camera.viewfinder", help: "Attach a screenshot. Hold to choose files", hold: { model.onChoose?() }, action: model.captureScreen)
+        IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: model.menu == .attach(desk)) { model.toggleMenu(.attach(desk)) }
+            .opensMenu(.attach(desk))
     }
 }

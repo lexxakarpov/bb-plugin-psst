@@ -486,7 +486,7 @@ final class PanelController {
         guard model.layer == .chat, model.several, !geometry.card.contains(point), board.contains(point), let tiles = model.tiles else { return }
         let unit = CGPoint(x: (point.x - board.minX) / board.width, y: (point.y - board.minY) / board.height)
         guard let (id, frame) = tiles.frames.first(where: { $0.value.contains(unit) }) else { return }
-        if point.y < board.minY + frame.minY * board.height + HeadView.height, point.x > board.minX + frame.maxX * board.width - 92 { return }
+        if point.y < board.minY + frame.minY * board.height + HeadView.height, point.x > board.minX + frame.maxX * board.width - 66 { return }
         model.focus(id, keyboard: false)
     }
 

@@ -49,7 +49,7 @@ struct ComposerView: View {
                     ModelChip()
                     if model.project?.repo == true, !model.wantsProject { WorkspaceChip() }
                 }
-                AttachButton()
+                AttachButton(desk: .composer)
                 Spacer(minLength: 8)
                 SendCluster()
             }

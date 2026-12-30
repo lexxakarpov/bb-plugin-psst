@@ -56,7 +56,7 @@ extension IslandModel {
         entering = nil
         if dictating { endListening() }
         // It is about the other one.
-        if menu == .runs { menu = nil }
+        if menu?.ofChat == true { menu = nil }
         address(id)
         leaveFailure(for: id)
         let next = chat(of: id)

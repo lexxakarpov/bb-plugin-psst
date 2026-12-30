@@ -37,7 +37,7 @@ button beside its name. Esc or **⌘W** closes the tile, and the page keeps its 
 a page goes into the field, unless the page has a field of its own there. Select in a page what you want to copy and press
 **⌘C**; buttons that copy work, too.
 
-**Side chats.** The bubble with a plus beside the name of a thread, or **⌘S**, opens a side chat below it. It knows what was
+**Side chats.** “Side chat” in the menu of a thread, or **⌘S**, opens one below it. It knows what was
 said in the thread so far, and nothing you say there goes back. It is named after your first message; one you never wrote in
 is gone when you close it. “Side chats and files” in the window's settings puts both beside the thread instead.
 
@@ -95,7 +95,10 @@ piece in the text, green for a thread and blue for a project, and the agent gets
 leaves the “@” as it is. A new thread goes into the first project you have tagged, unless you choose another one below the
 text.
 
-**Archiving.** The box beside the name of an open thread archives it at once, and with it the threads below it, as in bb.
+**The menu of a thread.** “…” at the right of its name, or a right click on the name, offers a side chat, a new name,
+“Mark unread”, “Open in bb” and “Archive”, each with its keys.
+
+**Archiving.** “Archive” in that menu takes the thread away at once, and with it the threads below it, as in bb.
 For ten seconds “Undo” beside the logo brings it back to its place. The window goes back to the list, or to the other chats.
 When the open thread is archived elsewhere, for example because you asked its agent to do it, the chat folds back into the
 list by itself. If you were just writing to it, it stays open, so that your words are not lost.
@@ -159,13 +162,13 @@ and asks what to do in it.
 
 - Drag it to the notch. The folded notch opens for it, and the chat it would go to lights up.
 - Copy it, in Finder for example, and paste it with **⌘V**. A copied picture works, too.
-- Hold the camera button down, and choose files.
+- Click the paperclip, then “Files”.
 
 It is sent as it was when you attached it. In the chat it stands above your message with its name and size: click it, and text,
 Markdown and pictures open in the window, everything else in its own app.
 
-**Screenshots.** “Capture my screen” or a click on the camera button attaches a picture of the screen the pointer is on,
-without the Psst window. There can be several.
+**Screenshots.** The paperclip, then “Screenshot”, attaches a picture of the screen the pointer is on, without the Psst
+window. So does “capture my screen”, said or typed. There can be several.
 
 **Dictation.** Press ⌥⌥ and hold the second press: the window opens and already listens. In an open window ⌘D or the
 microphone button does the same. To send, finish with “send it” or press Enter. Pauses send nothing, so take your time to

@@ -49,14 +49,18 @@ struct MenuLayer: View {
         ZStack(alignment: .topLeading) {
             if let kind = model.menu, let anchor = kind == .thread ? model.tagSearch?.place() : geometry.anchors[kind]?() {
                 let width: CGFloat = switch kind {
+                case .chat: MenuKind.chatWidth
+                case .attach: 236
                 case .project: 232
                 case .model, .runs: MenuKind.modelsWidth
                 case .workspace: 292
                 case .thread: 300
                 case .settings: 318
                 }
-                // At the foot of a tall window there is no room for it below the button.
-                let up = geometry.maxHeight + 50 - anchor.maxY < Self.tallest, ends = kind == .settings || kind == .runs
+                // At the foot of a tall window there is no room for it below the button. What is attached comes out of the field.
+                let up = kind == .attach(.chat) || geometry.maxHeight + 50 - anchor.maxY < Self.tallest, middle = kind == .attach(.chat) || kind == .attach(.composer)
+                let ends = kind == .settings || kind == .runs || kind == .chat, last = geometry.island.maxX - 20
+                let x = kind == .settings ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, last) - width) : middle ? min(anchor.midX - width / 2, last - width) : min(anchor.minX, last - width)
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
@@ -65,6 +69,8 @@ struct MenuLayer: View {
                     case .workspace: WorkspaceMenu()
                     case .settings: SettingsMenu()
                     case .thread: TagMenu()
+                    case .chat: ChatMenu()
+                    case .attach: AttachMenu()
                     }
                 }
                 .padding(6)
@@ -72,9 +78,9 @@ struct MenuLayer: View {
                 .background { Card(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { geometry.card = $0 }
                 .onDisappear { geometry.card = .zero }
-                .transition(.scale(scale: 0.93, anchor: ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
+                .transition(.scale(scale: middle ? 0.86 : 0.93, anchor: middle ? up ? .bottom : .top : ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
                 .frame(height: up ? max(0, anchor.minY - 7) : nil, alignment: .bottom)
-                .offset(x: kind == .settings ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7)
+                .offset(x: x, y: up ? 0 : anchor.maxY + 7)
                 .id(kind)
             }
         }
@@ -258,6 +264,104 @@ private struct WorkspaceMenu: View {
             }
             .buttonStyle(.plain).onHover { hovering = $0 }
             .accessibilityAddTraits(chosen ? .isSelected : [])
+        }
+    }
+}
+
+/// What can be done with the open thread, and with which keys.
+private struct ChatMenu: View {
+    @Environment(IslandModel.self) private var model
+    @FocusState private var ready: Bool
+    @State private var cursor: String?
+    private struct Deed: Identifiable {
+        let id: String, symbol: String
+        var keys: Shortcuts.Action?
+        let run: () -> Void
+    }
+    private var deeds: [Deed] {
+        guard let id = model.pinnedId else { return [] }
+        var deeds: [Deed] = []
+        if model.canFork { deeds.append(Deed(id: "Side chat", symbol: "plus.bubble", keys: .sideChat) { model.closeMenu(); model.sideChat(of: id) }) }
+        // The name takes the keyboard, so the field below must not ask for it.
+        deeds.append(Deed(id: "Rename", symbol: "character.cursor.ibeam", keys: .rename) { model.rename(id) })
+        if model.chat(of: id)?.status.unread != nil { deeds.append(Deed(id: "Mark unread", symbol: "circle.fill", keys: .unread) { model.closeMenu(); model.setAside(id) }) }
+        deeds.append(Deed(id: "Open in bb", symbol: "arrow.up.right", keys: .openInBB) { model.closeMenu(); model.showInBB(id) })
+        deeds.append(Deed(id: "Archive", symbol: "archivebox") { model.closeMenu(); model.archive(id) })
+        return deeds
+    }
+    var body: some View {
+        let deeds = deeds
+        VStack(spacing: 0) {
+            ForEach(deeds) { deed in
+                if deed.id == "Archive" { Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4) }
+                row(deed)
+            }
+        }
+        .focusable().focusEffectDisabled().focused($ready)
+        .onAppear { ready = true }
+        .onKeyPress(.downArrow) { move(1, deeds) }
+        .onKeyPress(.upArrow) { move(-1, deeds) }
+        .onKeyPress(.return) { deeds.first { $0.id == cursor }?.run(); return .handled }
+        .onKeyPress(.escape) { model.closeMenu(); return .handled }
+    }
+    private func move(_ step: Int, _ deeds: [Deed]) -> KeyPress.Result {
+        let next = (deeds.firstIndex { $0.id == cursor } ?? (step > 0 ? -1 : deeds.count)) + step
+        if deeds.indices.contains(next) { cursor = deeds[next].id }
+        return .handled
+    }
+    private func row(_ deed: Deed) -> some View {
+        Button(action: deed.run) {
+            HStack(spacing: 9) {
+                Image(systemName: deed.symbol).font(.system(size: deed.symbol == "circle.fill" ? 7.5 : 11.5)).foregroundStyle(Ink.soft).frame(width: 16)
+                Text(deed.id).font(.system(size: 12.5)).foregroundStyle(Ink.text)
+                Spacer(minLength: 6)
+                if let keys = deed.keys.flatMap({ model.shortcuts[$0].first?.shown }) { Text(keys).font(.system(size: 11.5)).foregroundStyle(Ink.faint) }
+            }
+            .padding(.horizontal, 10).frame(height: 29)
+            .background(cursor == deed.id ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { if $0 { cursor = deed.id } else if cursor == deed.id { cursor = nil } }
+    }
+}
+
+/// Comes out of the field: a picture of the screen, or files.
+private struct AttachMenu: View {
+    @Environment(IslandModel.self) private var model
+    var body: some View {
+        VStack(spacing: 7) {
+            HStack(spacing: 6) {
+                Tile(symbol: "camera.viewfinder", name: "Screenshot", help: "Attach a picture of the screen the pointer is on", at: 0) { model.captureScreen() }
+                Tile(symbol: "doc", name: "Files", help: "Choose files", at: 1) { model.onChoose?() }
+            }
+            Text("You can also paste or drop them").font(.system(size: 11)).foregroundStyle(Ink.faint)
+        }
+        .padding(.bottom, 4)
+    }
+    private struct Tile: View {
+        @Environment(IslandModel.self) private var model
+        @Environment(\.accessibilityReduceMotion) private var still
+        let symbol: String, name: String, help: String, at: Double
+        let run: () -> Void
+        @State private var hovering = false
+        @State private var out = false
+        var body: some View {
+            Button { model.closeMenu(); run() } label: {
+                VStack(spacing: 8) {
+                    Image(systemName: symbol).font(.system(size: 20, weight: .light)).frame(height: 24)
+                        .scaleEffect(hovering && !still ? 1.08 : 1)
+                    Text(name).font(.system(size: 12, weight: .medium))
+                }
+                .foregroundStyle(hovering ? Color.white : Ink.text)
+                .frame(maxWidth: .infinity).frame(height: 78)
+                .background(hovering ? Ink.hover : Ink.fill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(help).onHover { hovering = $0 }
+            .animation(Motion.small, value: hovering)
+            .offset(y: out || still ? 0 : 12).opacity(out ? 1 : 0)
+            .onAppear { withAnimation(Motion.open.delay(at * 0.045)) { out = true } }
         }
     }
 }

@@ -6,10 +6,12 @@ import SwiftUI
 enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 /// Where typed and spoken words go. It outlives the window, so a dictation can go on while it is closed.
 enum Desk { case composer, chat }
-/// `runs`: the model of a thread that is there already.
-enum MenuKind {
-    case project, model, runs, workspace, settings, thread
-    static let modelsWidth: CGFloat = 286
+/// `runs`: the model of a thread that is there already. `chat`: what can be done with that thread. `attach`: to the text of a desk.
+enum MenuKind: Hashable {
+    case project, model, runs, workspace, settings, thread, chat, attach(Desk)
+    static let modelsWidth: CGFloat = 286, chatWidth: CGFloat = 208
+    /// It is about the chat in front.
+    var ofChat: Bool { [.runs, .chat, .attach(.chat)].contains(self) }
 }
 
 /// Everything the island shows and does. Views read it and call it, and change nothing in it themselves; the panel and the

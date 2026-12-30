@@ -9,7 +9,8 @@ final class GlyphButton: NSView {
     private var spinner: SpinLayer?, area: NSTrackingArea?, down = false
     private let symbol: String, action: () -> Void
     private(set) var hovering = false { didSet { if hovering != oldValue { paint() } } }
-    var enabled = true { didSet { if enabled != oldValue { paint(); setAccessibilityEnabled(enabled) } } }
+    /// Its menu is open.
+    var held = false { didSet { if held != oldValue { paint() } } }
     var spins = false {
         didSet {
             guard spins != oldValue else { return }
@@ -57,8 +58,8 @@ final class GlyphButton: NSView {
 
     private func paint() {
         now {
-            glyph.opacity = spins ? 0 : !enabled ? 0.245 : hovering ? 0.94 : 0.70
-            ground.opacity = hovering && enabled && !spins ? down ? 1.6 : 1 : 0
+            glyph.opacity = spins ? 0 : hovering || held ? 0.94 : 0.70
+            ground.opacity = (hovering || held) && !spins ? down ? 1.6 : 1 : 0
         }
     }
     override func updateTrackingAreas() {
@@ -78,9 +79,9 @@ final class GlyphButton: NSView {
         guard down else { return }
         down = false
         paint()
-        if enabled, !spins, bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+        if !spins, bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
     }
-    override func accessibilityPerformPress() -> Bool { if enabled, !spins { action() }; return enabled }
+    override func accessibilityPerformPress() -> Bool { if !spins { action() }; return !spins }
 }
 
 /// A word that can be clicked, without a ground of its own.
@@ -200,7 +201,7 @@ final class RunsButton: NSView {
 final class HeadView: NSView {
     static let height: CGFloat = 30
     private let model: IslandModel, geometry: Geometry, id: String
-    private var back: GlyphButton!, fork: GlyphButton!, archive: GlyphButton!, outside: GlyphButton!, close: GlyphButton!
+    private var back: GlyphButton!, more: GlyphButton!, outside: GlyphButton!, close: GlyphButton!
     private let buttons = NSView()
     private let name = LabelLayer(), project = LabelLayer(), icon = GlyphLayer()
     private var runs: RunsButton!
@@ -212,15 +213,15 @@ final class HeadView: NSView {
     /// What it shows.
     struct Face: Equatable {
         var thread = "", title = "", project = "", model = "", effort = ""
-        var status = ThreadStatus.idle, background = false, unread = false, forking = false, canFork = true
+        var status = ThreadStatus.idle, background = false, unread = false, forking = false
         /// The new name so far, while it is being changed.
         var typed: String?
         /// It is the one that is written to; there are others; it is the first of them; there is another place for it.
         var front = true, several = false, first = true, movable = false
         /// What its buttons say of their keys.
         var keys = Shortcuts()
-        /// The list of models is open for it.
-        var choosing = false
+        /// The menu that is open for it.
+        var open: MenuKind?
         /// `back`: it was opened from another file. `page`: it is a page out of a message.
         struct File: Equatable { let path: String, name: String, icon: String, here: Bool, attached: Bool, back: Bool, page: ChatPart? }
         /// It is a file. Its folder stands in the place of the project.
@@ -239,8 +240,7 @@ final class HeadView: NSView {
             guard let self else { return }
             if isFile { self.model.leaveFile(of: face.thread) } else { self.model.openComposer() }
         }
-        fork = GlyphButton("plus.bubble", "Side chat") { [weak self] in if let self { self.model.sideChat(of: face.thread) } }
-        archive = GlyphButton("archivebox", "Archive") { [weak self] in if let self { self.model.archive(face.thread) } }
+        more = GlyphButton("ellipsis", "Side chat, rename, archive and more") { [weak self] in self?.offer(at: nil) }
         outside = GlyphButton("arrow.up.right", "Open in \(isFile ? Link.browserName : "the browser")") { [weak self] in if let self, let page = face.file?.page { self.model.browse(page, in: face.thread) } }
         close = GlyphButton("xmark", "Close") { [weak self] in if let self { self.model.close(tile) } }
         runs = RunsButton { [weak self] in
@@ -252,8 +252,7 @@ final class HeadView: NSView {
         icon.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         icon.opacity = 0.70
         dot.isHidden = isFile
-        fork.isHidden = isFile
-        archive.isHidden = isFile
+        more.isHidden = isFile
         dot.sizingOptions = []
         dot.safeAreaRegions = []
         dot.frame.size = CGSize(width: 33, height: 33)
@@ -261,7 +260,7 @@ final class HeadView: NSView {
         addSubview(dot)
         addSubview(runs)
         buttons.wantsLayer = true
-        [fork, archive, outside, close].forEach { buttons.addSubview($0!) }
+        [more, outside, close].forEach { buttons.addSubview($0!) }
         addSubview(buttons)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -280,13 +279,14 @@ final class HeadView: NSView {
             name.write(Paint.words(next.typed.map { $0.isEmpty ? NameField.empty : $0 } ?? next.title, .systemFont(ofSize: 13, weight: .semibold), Paint.white(1)))
             project.write(Paint.words(next.project, .systemFont(ofSize: 12), Paint.faint))
             runs.show(next.model, next.effort)
-            runs.held = next.choosing
+            runs.held = next.open == .runs
+            more.held = next.open == .chat
             back.isHidden = !goesBack
             close.isHidden = !next.several && next.file == nil
             if let file = next.file { icon.show(file.icon, 12.5) }
             toolTip = next.file.flatMap { $0.path.isEmpty ? nil : $0.path }
             outside.isHidden = next.file?.page == nil
-            (fork.spins, fork.enabled) = (next.forking, next.canFork)
+            more.spins = next.forking
             place()
         }
         if first || old.keys != next.keys {
@@ -294,7 +294,6 @@ final class HeadView: NSView {
                 let steps = [Shortcuts.Action.nextThread, .previousThread].compactMap { next.keys[$0].first?.shown }
                 back.hint("Back (Esc)" + (steps.count == 2 ? ". \(steps[0]) and \(steps[1]) go through the threads" : ""))
             }
-            fork.hint("Side chat" + model.hint(.sideChat) + ". It knows this thread and says nothing in it")
             close.hint("Close" + model.hint(.close))
             runs.hint(model.hint(.model))
         }
@@ -329,8 +328,8 @@ final class HeadView: NSView {
     private var armed: Bool { !face.several || hovering || face.front }
     private var roomy: Bool { bounds.width > 300 }
     private func place() {
-        let middle: CGFloat = 17, row: [GlyphButton] = face.file == nil ? [fork, archive, close] : outside.isHidden ? [close] : [outside, close]
-        let count = CGFloat(face.file == nil && !face.several ? 2 : row.count), right = bounds.width - 10
+        let middle: CGFloat = 17, row: [GlyphButton] = face.file == nil ? [more, close] : outside.isHidden ? [close] : [outside, close]
+        let count = CGFloat(face.file == nil && !face.several ? 1 : row.count), right = bounds.width - 10
         var left: CGFloat = goesBack ? 10 : 18
         if goesBack { back.setFrameOrigin(CGPoint(x: left, y: middle - 13)); left += 34 }
         dot.setFrameOrigin(CGPoint(x: left + 3.5 - 16.5, y: middle - 16.5))
@@ -361,6 +360,19 @@ final class HeadView: NSView {
         let place = runs.isHidden ? convert(CGRect(x: name.frame.minX + MenuKind.modelsWidth, y: 6, width: 0, height: 22), to: nil) : runs.convert(runs.bounds, to: nil)
         return CGRect(x: place.minX, y: window.frame.height - place.maxY, width: place.width, height: place.height)
     }
+    /// Where its menu hangs from: the button, or where the right button of the mouse was pressed.
+    var deeds: CGRect? {
+        guard let window else { return nil }
+        let place = clicked.map { CGRect(x: $0.x + MenuKind.chatWidth, y: $0.y, width: 0, height: 0) } ?? more.convert(more.bounds, to: nil)
+        return CGRect(x: place.minX, y: window.frame.height - place.maxY, width: place.width, height: place.height)
+    }
+    private var clicked: CGPoint?
+    private func offer(at point: CGPoint?) {
+        model.focus(face.thread, keyboard: false)
+        if point != nil { model.menu = nil }
+        clicked = point
+        model.toggleMenu(.chat)
+    }
     private func paint(_ time: Double) {
         buttons.layer?.fade(to: armed ? 1 : 0, time)
         name.fade(to: face.front ? 0.94 : 0.70, time)
@@ -380,7 +392,7 @@ final class HeadView: NSView {
     override func mouseExited(with event: NSEvent) { hovering = false }
     func look() {
         hovering = window.map { bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
-        [back, fork, archive, outside, close].forEach { $0?.look() }
+        [back, more, outside, close].forEach { $0?.look() }
         runs.look()
     }
     /// Buttons that are out of sight are not there to be hit.
@@ -424,7 +436,8 @@ final class HeadView: NSView {
         }
     }
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let file = face.file, !file.path.isEmpty else { return nil }
+        guard let file = face.file else { offer(at: event.locationInWindow); return nil }
+        guard !file.path.isEmpty else { return nil }
         let menu = NSMenu(), url = file.attached && file.here ? Link.copy(file.path, named: file.name) : URL(filePath: file.path)
         if file.here {
             if let app = NSWorkspace.shared.urlForApplication(toOpen: url) {

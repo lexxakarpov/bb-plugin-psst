@@ -54,23 +54,15 @@ struct IconButton: View {
     var active = false
     /// Its menu is open.
     var held = false
-    /// What it does when it is held down.
-    var hold: (() -> Void)?
     let action: () -> Void
     @State private var hovering = false
     /// A symbol is centred together with what sticks out of it, so the body of this one hangs a point below its neighbours.
     private static let hanging = "square.and.pencil"
-    @State private var down = false
     var body: some View {
-        Group {
-            if let hold {
-                face.opacity(down ? 0.6 : 1).press(tap: action, hold: hold) { down = $0 }
-                    .accessibilityElement().accessibilityAddTraits(.isButton).accessibilityAction(.default, action)
-            } else { Button(action: action) { face }.buttonStyle(.plain) }
-        }
-        .onHover { hovering = $0 }
-        .help(help)
-        .accessibilityLabel(help)
+        Button(action: action) { face }.buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help(help)
+            .accessibilityLabel(help)
     }
     private var face: some View {
         Image(systemName: symbol)
