@@ -2,7 +2,7 @@ Press Option twice, over any app, and bb comes out of the notch of your Mac. Rea
 
 ## What you get
 
-- **The notch.** It shows the thread you are in and whether it works, is done or needs you. When a thread you started in Psst ends or needs an answer, a note drops out of it.
+- **The notch.** It shows the thread you are in and whether it works, is done or needs you. When a thread ends or needs an answer, a note drops out of it.
 - **Threads and chats.** The list of all your threads, chats with pictures, pages and files, questions with their options, side chats, and up to four chats and files side by side.
 - **New tasks.** Choose the project, the model and the effort, and whether the thread works in the project folder or in a new worktree. Drop files on the notch, or capture the screen.
 - **Voice.** Hold the second press and speak in any language. A model finds the project, the model and commands such as “send it” in your words.

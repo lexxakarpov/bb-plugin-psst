@@ -44,9 +44,9 @@ export function defineSettings(bb: BbPluginApi) {
       type: "boolean",
       label: "Tell about all threads",
       description: "When one ends, fails or needs an answer, a note drops out of the notch. Otherwise only for threads started in Psst.",
-      default: false,
+      default: true,
     },
-    groupByProject: { type: "boolean", label: "Group by project", description: "In the list of threads.", default: false },
+    groupByProject: { type: "boolean", label: "Group by project", description: "In the list of threads.", default: true },
     readAfterSeconds: {
       type: "number",
       label: "Mark as read after",

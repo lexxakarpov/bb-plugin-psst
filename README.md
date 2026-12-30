@@ -60,8 +60,8 @@ Drop pictures and files on the notch, paste them, or capture the screen. **@** t
 ### See what needs you
 
 An amber dot waits for your answer, blue works, green is done, red failed. A light going round a dot means that something runs in
-the background. The folded notch shows the same for the thread you are in, and when a task you started here ends or needs an
-answer, a note drops out of it.
+the background. The folded notch shows the same for the thread you are in, and when a task ends or needs an answer, a note
+drops out of it.
 
 Not now? Hold the dot down, and the thread is unread again, to come back to later.
 
@@ -107,8 +107,8 @@ has the same settings in the same order, and a few more.
 | Sidebar | on | the list of threads at the left; without it, below the field |
 | Widen for two columns | on | for as long as chats or files stand side by side |
 | Side chats and files | below | the thread, or beside it |
-| Tell about all threads | off | a note drops out of the notch for every thread, not only for those started in Psst |
-| Group by project | off | in the list |
+| Tell about all threads | on | a note drops out of the notch for every thread; off, only for those started in Psst |
+| Group by project | on | in the list |
 | Mark as read after | 5 s | that a finished thread was open; bb itself marks it at once |
 | Projects folder | `~/projects` | where a project you make in Psst gets its folder |
 | Send after a pause | off | sends a dictation without “send it” |
