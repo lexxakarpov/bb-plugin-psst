@@ -3,9 +3,7 @@
 **[bb](https://getbb.app) in your Mac's notch.** Press Option twice, over any app: read your threads, answer an agent, start the
 next task. Press it twice again, and you are back where you were.
 
-[![bb in your Mac’s notch](docs/cover.jpg)](https://github.com/lexxakarpov/psst/releases/latest/download/psst.mp4)
-
-▶ [Watch it in 45 seconds](https://github.com/lexxakarpov/psst/releases/latest/download/psst.mp4)
+https://github.com/user-attachments/assets/e91043e5-ede0-4380-9eb0-4410b6614678
 
 - **It is always there.** The notch shows the thread you are in and whether it works, is done or needs you.
 - **It is all of bb you need in between.** Chats with pictures, pages and files, questions to answer, up to four side by side.
