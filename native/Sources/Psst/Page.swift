@@ -191,14 +191,14 @@ final class PageView: NSView, Shelf {
         model.change(item, in: thread)
         if model.edits[thread]?.seq != item.edit { light(item, false) }
     }
-    /// The message at this place that can be changed, and where it stands. What is free at its left belongs to it, for the pencil.
-    func editable(at point: CGPoint) -> (item: ChatItem, block: Block, frame: CGRect, last: Bool)? {
+    /// The message at this place that can be changed, and where it stands. What is free below belongs to it, for the word “Edit”.
+    func editable(at point: CGPoint) -> (item: ChatItem, block: Block, frame: CGRect)? {
         guard edited == nil else { return nil }
         for entry in entries.reversed() {
             guard let item = entry.item, item.own, changes(item), let last = entry.blocks.last, entry.blocks.contains(where: \.near) else { continue }
             let all = entry.blocks.reduce(CGRect.null) { $0.union(extent(of: $1)) }
-            guard CGRect(x: all.minX - PageDocument.beside, y: all.minY, width: all.width + PageDocument.beside, height: all.height).contains(point) else { continue }
-            return (item, last, extent(of: last), items.last(where: \.own)?.id == item.id)
+            guard CGRect(x: all.minX, y: all.minY - PageDocument.under, width: all.width, height: all.height + PageDocument.under).contains(point) else { continue }
+            return (item, last, extent(of: last))
         }
         return nil
     }
@@ -270,7 +270,11 @@ final class PageView: NSView, Shelf {
         foot = make(specs, nil, from: foot)
         collect()
     }
-    private func collect() { blocks = entries.flatMap(\.blocks) + foot.blocks; tone(0) }
+    private func collect() {
+        for (own, next) in zip(entries, entries.dropFirst() + [foot]) where own.item?.own == true { if let first = next.blocks.first { first.gap = max(first.gap, PageDocument.under) } }
+        blocks = entries.flatMap(\.blocks) + foot.blocks
+        tone(0)
+    }
     /// The items something has been unfolded in.
     private var changed: Set<String> = []
 
@@ -426,7 +430,7 @@ final class PageView: NSView, Shelf {
             let old = before[ObjectIdentifier(block)]
             if let old { way = old - top(of: block) }
             block.root.glide(by: CGPoint(x: 0, y: -way), pull)
-            if block === doc.offered?.block { doc.pencil?.layer?.glide(by: CGPoint(x: 0, y: -way), pull) }
+            if block === doc.offered?.block { doc.edit?.layer?.glide(by: CGPoint(x: 0, y: -way), pull) }
             if old == nil, top(of: block) < clip.bounds.height {
                 let seen = block.root.opacity
                 block.root.opacity = 0
@@ -893,31 +897,29 @@ final class PageDocument: NSView {
         return menu.items.isEmpty ? nil : menu
     }
 
-    // MARK: The pencil
+    // MARK: “Edit”
 
-    /// Beside a message of the user's so much stays free for it.
-    static let beside: CGFloat = 32
-    private(set) var pencil: GlyphButton?
+    /// Below a message of the user's so much stays free for it.
+    static let under: CGFloat = 21
+    private(set) var edit: WordButton?
     private(set) var offered: (item: ChatItem, block: Block)?
-    /// Shows it at the left of the message that the pointer is on. Of a tall one it stays in sight.
+    /// Shows it below the message that the pointer is on.
     func offer() { if offered != nil || pointer != nil { offer(pointer) } }
     private func offer(_ point: CGPoint?) {
         let old = offered
-        if let (item, block, frame, last) = point.flatMap({ page?.editable(at: $0) }) {
+        if let (item, block, frame) = point.flatMap({ page?.editable(at: $0) }) {
             offered = (item, block)
-            let pencil = pencil ?? GlyphButton("pencil", "", size: 14.5) { [weak self] in self?.edit() }, seen = visibleRect
-            let y = max(frame.minY + min(frame.height / 2, 17), min(frame.maxY - min(frame.height / 2, 40), seen.maxY - 29))
-            if self.pencil == nil { self.pencil = pencil; addSubview(pencil) }
-            pencil.hint(last ? "Edit (↑)" : "Edit")
-            now { pencil.setFrameOrigin(CGPoint(x: frame.minX - Self.beside, y: (y - 13).rounded())) }
-            if old?.item.id != item.id { pencil.isHidden = false; pencil.layer?.opacity = 0; pencil.layer?.fade(to: 1, 0.14) }
+            let edit = edit ?? WordButton("Edit") { [weak self] in self?.takeBack() }
+            if self.edit == nil { self.edit = edit; addSubview(edit) }
+            now { edit.setFrameOrigin(CGPoint(x: (frame.maxX - edit.frame.width - 4).rounded(), y: frame.minY - 1 - edit.frame.height)) }
+            if old?.item.id != item.id { edit.isHidden = false; edit.layer?.opacity = 0; edit.layer?.fade(to: 1, 0.14) }
         } else if old != nil {
             offered = nil
-            pencil?.layer?.fade(to: 0, 0.1)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) { [weak self] in if let self, offered == nil { pencil?.isHidden = true } }
+            edit?.layer?.fade(to: 0, 0.1)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) { [weak self] in if let self, offered == nil { edit?.isHidden = true } }
         }
     }
-    private func edit() {
+    private func takeBack() {
         guard let item = offered?.item else { return }
         select(nil, nil)
         page?.takeBack(item)

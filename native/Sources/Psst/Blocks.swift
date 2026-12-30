@@ -325,8 +325,8 @@ final class TableBlock: Block {
 final class StackBlock: Block {
     struct Look {
         var gap: CGFloat = 8, side: CGFloat = 0, edge: CGFloat = 0, lead: CGFloat = 0
-        /// Never wider than this, and so much stays free beside it.
-        var most = CGFloat.infinity, free: CGFloat = 0
+        /// Never wider than this.
+        var most = CGFloat.infinity
         /// No wider than what is in it.
         var hugs = false
         var right = false
@@ -362,7 +362,7 @@ final class StackBlock: Block {
         }
     }
     override func measure(_ width: CGFloat) -> CGFloat {
-        let room = min(width - look.free, look.most), inside = max(20, room - look.lead - 2 * look.side)
+        let room = min(width, look.most), inside = max(20, room - look.lead - 2 * look.side)
         for child in children { child.fit(inside) }
         let share = look.hugs ? min(inside, children.map(\.used).max() ?? 0) : inside
         var y: CGFloat = 0
@@ -819,7 +819,7 @@ final class SentBlock: Block {
         }
     }
     override func measure(_ width: CGFloat) -> CGFloat {
-        let room = min(440, width - PageDocument.beside), high = Thumb.height
+        let room = min(440, width), high = Thumb.height
         var rows: [[Stamp]] = [], wide: CGFloat = .infinity, y: CGFloat = 0
         for stamp in stamps {
             let next = stamp.width

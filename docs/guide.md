@@ -62,7 +62,7 @@ columns” in the window's settings turns this off.
 **Long messages.** When what you write takes more than three lines, the arrow at the top right of the field folds it down to
 its last line and leaves the room to the chat. Scroll in it to read the other lines, and click it to unfold it.
 
-**Editing a message.** Point at a message of yours and click the pencil that appears beside it, or press **↑** in the empty
+**Editing a message.** Point at a message of yours and click “Edit”, which appears below it, or press **↑** in the empty
 field for the last one. Holding the button down on the message does the same. It goes back into the field with its files,
 and what came after it grows dim. Change it and press Enter: the new message takes the place of the old one, everything
 after it is gone, and the agent starts over from there, also if it is still working. Its background tasks are stopped. Files

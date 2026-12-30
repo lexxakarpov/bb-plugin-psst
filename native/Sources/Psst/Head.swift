@@ -31,7 +31,7 @@ final class GlyphButton: NSView {
         toolTip = help
         setAccessibilityLabel(help)
     }
-    init(_ symbol: String, _ help: String, size: CGFloat = 12.5, action: @escaping () -> Void) {
+    init(_ symbol: String, _ help: String, action: @escaping () -> Void) {
         (self.symbol, self.action) = (symbol, action)
         super.init(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
         wantsLayer = true
@@ -40,7 +40,7 @@ final class GlyphButton: NSView {
         ground.cornerRadius = 13
         ground.backgroundColor = Paint.hover
         ground.opacity = 0
-        glyph.show(symbol, size, .medium)
+        glyph.show(symbol, 12.5, .medium)
         glyph.position = CGPoint(x: 13, y: 13)
         layer?.addSublayer(ground)
         layer?.addSublayer(glyph)
@@ -81,6 +81,44 @@ final class GlyphButton: NSView {
         if enabled, !spins, bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
     }
     override func accessibilityPerformPress() -> Bool { if enabled, !spins { action() }; return enabled }
+}
+
+/// A word that can be clicked, without a ground of its own.
+@MainActor
+final class WordButton: NSView {
+    private let label = LabelLayer(), title: String, action: () -> Void
+    private var area: NSTrackingArea?
+    private var hovering = false { didSet { if hovering != oldValue { paint() } } }
+    init(_ title: String, action: @escaping () -> Void) {
+        (self.title, self.action) = (title, action)
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        layer?.addSublayer(label)
+        paint()
+        frame.size = CGSize(width: label.width + 16, height: 20)
+        now { label.place(CGPoint(x: 8, y: ((20 - label.height) / 2).rounded())) }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    private func paint() { now { label.write(Paint.words(title, .systemFont(ofSize: 11.5), hovering ? Paint.white(0.94) : Paint.faint)) } }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard area == nil else { return }
+        let next = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(next)
+        area = next
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { action() } }
+    override func accessibilityPerformPress() -> Bool { action(); return true }
 }
 
 /// What works in a chat. A click offers the others.
