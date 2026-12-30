@@ -7,6 +7,7 @@ import { editMessage } from "./edit.ts";
 import { explain, stopAgent } from "./errors.ts";
 import { fileQuery, placeQuery, readBytes, readFile } from "./files.ts";
 import { respondToInteraction } from "./interactions.ts";
+import { openInBB } from "./open.ts";
 import { createProject, folderOf, projectName } from "./projects.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
 import type { Router } from "./router.ts";
@@ -265,9 +266,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   post("switch", z.strictObject({ threadId: id, model: id, reasoningLevel: id.optional() }), async (change) => {
     await threads().update(change);
   });
-  post("open", z.strictObject({ threadId: id, path: z.string().startsWith("/").max(4000).optional() }), async ({ threadId, path }) => {
-    await threads().open({ threadId, file: path === undefined ? null : { source: "host", path, lineNumber: null } });
-  });
+  post("open", z.strictObject({ threadId: id.optional(), path: z.string().startsWith("/").max(4000).optional() }), (what, from) => openInBB(bb, what, !!from));
   post("stop", target, async ({ threadId }) => {
     await stopAgent(bb.sdk, threadId);
   });

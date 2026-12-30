@@ -467,11 +467,27 @@ extension IslandModel {
 
     /// Brings the thread up in bb and leaves the island.
     func showInBB(_ id: String?) {
+        struct Shown: Decodable { let delivered: Int, url: URL? }
+        var what: [String: Any] = [:]
+        if let id {
+            what["threadId"] = id
+            if reading == id, let path = sheets[id]?.path, !path.isEmpty { what["path"] = path }
+        }
         perform { [self] in
-            BBApp.activate()
-            if let id { try await client.post("open", ["threadId": id].merging(reading == id ? ["path": sheets[id]?.path].compactMapValues { $0?.isEmpty == false ? $0 : nil } : [:]) { $1 }) }
+            let patience = BBApp.activate()
+            func open() async throws -> Shown { try JSONDecoder().decode(Shown.self, from: try await client.post("open", what)) }
+            var shown = try await open()
+            guard patience != nil || shown.url != nil else { return fail("bb is not on this Mac, and has no address for a browser", in: here) }
             if dictating { endListening() }
             collapse()
+            guard id != nil || patience == nil else { return }
+            // An app that has only just been started takes some seconds until it listens. Without one, or if it belongs to
+            // another bb, the browser shows the thread.
+            for _ in 0..<(patience ?? 0) where shown.delivered == 0 {
+                try await Task.sleep(for: .seconds(1))
+                shown = try await open()
+            }
+            if patience == nil || shown.delivered == 0, let url = shown.url { BBApp.browse(url) }
         }
     }
 

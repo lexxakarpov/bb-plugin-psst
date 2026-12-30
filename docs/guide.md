@@ -11,7 +11,7 @@ Everything the window can do. The short version is in the [README](../README.md)
 **Threads.** At the left are all your threads, grouped by project if you like. Side chats and the threads an agent
 has started stand below the thread they belong to; the arrow behind its name folds them away. The chat shows pictures and
 inline-vis pages, and you can answer the agent there. Scroll up, and older messages come by themselves, back to the first
-one. **⌘O** opens the thread in bb itself.
+one. **⌘O** opens the thread in bb itself, or in your browser if this Mac has no bb app.
 
 **Questions.** When an agent asks something, a small card with the question stands at the end of the chat. Click an option, and
 that is the answer; or write one of your own and press Enter. Several questions come one after another, and the arrow goes

@@ -465,12 +465,17 @@ final class IslandModel {
 @MainActor
 enum BBApp {
     private static let id = "dev.bb.desktop"
-    static func activate() {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
+    /// Brings it to the front. Returns in how many seconds it listens at the latest: it may have to start first. Nil: it is not
+    /// on this Mac. bb also runs without it, in a browser.
+    static func activate() -> Int? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        let patience = NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty ? 15 : 2
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        return patience
     }
+    static func browse(_ url: URL) { NSWorkspace.shared.open(url) }
 }
 
 @MainActor
