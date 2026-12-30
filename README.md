@@ -64,6 +64,10 @@ An amber dot waits for your answer, blue works, green is done, red failed. A lig
 the background. The folded notch shows the same for the thread you are in, and when a task ends or needs an answer, a note
 drops out of it.
 
+<img src="screenshots/menu-bar.jpg" alt="The folded notch with the bb mark, the name of the thread and its dot; beside many menus and icons it is shorter" width="720">
+
+It is never in the way: where the menus of an app or your icons come close, it gets shorter at once.
+
 Not now? Hold the dot down, and the thread is unread again, to come back to later.
 
 ### Answer without leaving your app
@@ -78,7 +82,14 @@ effort, edit a message you have sent, stop the agent, or open a side chat that k
 <img src="screenshots/two-chats.jpg" alt="Two chats beside each other: one is at work, the other shows a chart" width="860">
 
 Drag a thread from the sidebar into the window: up to four chats and files share it. Charts and pages of an agent stand in the
-chat as in bb, and pictures open over it. A link to a file opens the file right there, and it follows the changes an agent makes.
+chat as in bb. A link to a file opens the file right there, and it follows the changes an agent makes.
+
+### See what it sees
+
+<img src="screenshots/pictures.jpg" alt="A chat with the pictures that were sent, and the one the agent looked at unfolded" width="720">
+
+The pictures you send and the ones an agent looked at stand in the chat. Click one, and the window grows around it; pinch to look
+closer.
 
 ### Talk
 

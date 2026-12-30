@@ -140,6 +140,10 @@ Sidebar](https://github.com/lexxakarpov/bb-plugin-quiet-sidebar).
 far as it is spent. It turns amber at 80 % and red at 95 %. Point at a stretch to read the number and when it starts over. With
 bb's Account Pooler it is the account in use, without it the one you are signed in with. Psst asks once a minute.
 
+**The folded notch.** On the left is the bb mark, on the right the thread you had open last, with its dot. Both sides are equally
+wide. Icons in the menu bar shorten the name, and the left side with it; at the least the dot stays. The menus of the app in front
+shorten the left side only. To see where they end, Psst needs Accessibility: the gear → **First steps**.
+
 **Eyes.** The bb logo lives in the notch: it blinks, looks around while agents work, and squints when a task is done. If
 that distracts you, turn off “Lively eyes” in the window's settings, and a still logo stays in the folded notch.
 
