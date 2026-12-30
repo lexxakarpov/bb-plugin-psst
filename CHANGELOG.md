@@ -1,5 +1,10 @@
 # What is new
 
+## 0.1.9
+
+- The card in the store begins with a short moving picture: say a task, drop in a file, and open the page beside the chat. Its
+  pictures are no longer cut at the sides, and a link leads to the film.
+
 ## 0.1.8
 
 - Gemini can read your words, too. It comes after Sonnet and Luna, if bb has it: through Antigravity CLI with a Google account,
