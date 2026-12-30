@@ -453,9 +453,13 @@ private struct SettingName: View {
 
 private struct SettingsMenu: View {
     @Environment(IslandModel.self) private var model
+    @Environment(Geometry.self) private var geometry
     @State private var said: Info.Said?
     var body: some View {
-        page.coordinateSpace(name: Info.space)
+        // All of it at once, unless the screen is a very low one.
+        ScrollView { page }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)
+            .frame(maxHeight: geometry.maxHeight).fixedSize(horizontal: false, vertical: true)
+            .coordinateSpace(name: Info.space)
             .environment(\.explain) { next in withAnimation(.easeOut(duration: 0.12)) { said = next } }
             .overlay(alignment: .topLeading) {
                 if let said, !model.choosesKeys {
