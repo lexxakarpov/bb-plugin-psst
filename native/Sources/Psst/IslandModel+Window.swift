@@ -399,6 +399,8 @@ extension IslandModel {
             await permissions.ask(one)
             // For the screen the user is in System Settings now.
             guard one == .microphone else { return }
+            // With the question gone, the app from before comes to the front again. That is nobody leaving the window.
+            try? await Task.sleep(for: .milliseconds(400))
             if was == .chat || was == .composer, layer == .collapsed { toggle() }
             then?()
         }
