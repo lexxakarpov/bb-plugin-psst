@@ -37,6 +37,11 @@ button beside its name. Esc or **⌘W** closes the tile, and the page keeps its 
 a page goes into the field, unless the page has a field of its own there. Select in a page what you want to copy and press
 **⌘C**; buttons that copy work, too.
 
+**Pictures.** Click a picture, and it comes out of the chat over the whole window, which grows for it if that helps. Click it
+again, pinch or turn the wheel of the mouse to see it closer, and drag it or scroll to move it. ← and →, or a swipe with two
+fingers, lead to the other pictures of the chat. At the top right you copy it (**⌘C**) or open it in Preview. Esc, the space
+bar or a click beside it puts it back. The pictures you are about to send open the same way.
+
 **Side chats.** “Side chat” in the menu of a thread, or **⌘S**, opens one below it. It knows what was
 said in the thread so far, and nothing you say there goes back. It is named after your first message; one you never wrote in
 is gone when you close it. “Side chats and files” in the window's settings puts both beside the thread instead.

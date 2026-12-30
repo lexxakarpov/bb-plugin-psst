@@ -15,6 +15,8 @@ protocol Shelf: AnyObject {
     func flip(_ key: String)
     /// Goes where a link in it leads.
     func follow(_ link: URL)
+    /// Shows a picture over all of the window. It comes out of this layer.
+    func enlarge(_ part: ChatPart, from layer: CALayer)
 }
 
 /// Moves nothing by itself.
@@ -746,12 +748,12 @@ final class PictureBlock: Block {
     override var used: CGFloat { image == nil ? width : layer.bounds.width }
     override func press(at place: CGPoint) -> (() -> Void)? {
         guard image != nil, layer.frame.contains(place) else { return nil }
-        return { [weak shelf, part] in
+        return { [weak shelf, part, layer] in
             guard let shelf else { return }
-            if let link = part.link.flatMap(URL.init) { shelf.follow(link) } else { shelf.model.media.openOriginal(part, in: shelf.thread) }
+            if let link = part.link.flatMap(URL.init) { shelf.follow(link) } else { shelf.enlarge(part, from: layer) }
         }
     }
-    override func hint(at place: CGPoint) -> String? { image != nil && layer.frame.contains(place) ? part.link ?? "Open in Preview" : nil }
+    override func hint(at place: CGPoint) -> String? { image != nil && layer.frame.contains(place) ? part.link ?? "Enlarge" : nil }
 }
 
 /// Pictures and files the user has sent. They know them already, so small ones will do, and a click opens the original.
@@ -837,11 +839,11 @@ final class SentBlock: Block {
         return max(0, y - 8)
     }
     override func press(at place: CGPoint) -> (() -> Void)? {
-        guard let part = stamps.first(where: { $0.ready && $0.frame.contains(place) })?.part else { return nil }
-        return { [weak shelf] in if let shelf { if part.kind == .file { shelf.model.open(part, in: shelf.thread) } else { shelf.model.media.openOriginal(part, in: shelf.thread) } } }
+        guard let stamp = stamps.first(where: { $0.ready && $0.frame.contains(place) }) else { return nil }
+        return { [weak shelf] in if let shelf { if stamp.part.kind == .file { shelf.model.open(stamp.part, in: shelf.thread) } else { shelf.enlarge(stamp.part, from: stamp.layer) } } }
     }
     override var extent: CGRect { stamps.reduce(.null) { $0.union($1.frame) } }
-    override func hint(at place: CGPoint) -> String? { stamps.first { $0.ready && $0.frame.contains(place) }.map { $0.part.kind == .file ? "Open \($0.part.name ?? "")" : "Open in Preview" } }
+    override func hint(at place: CGPoint) -> String? { stamps.first { $0.ready && $0.frame.contains(place) }.map { $0.part.kind == .file ? "Open \($0.part.name ?? "")" : "Enlarge" } }
 }
 
 // MARK: SwiftUI

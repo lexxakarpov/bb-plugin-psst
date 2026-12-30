@@ -220,6 +220,7 @@ final class PanelController {
     /// Returns whether the keys are done with.
     private func shortcut(_ event: NSEvent) -> Bool {
         keys.giveBack()
+        if model.viewing, stage.viewer.take(event) { return true }
         guard model.wide, let chord = Keys.chord(event) else { return false }
         // Something is selected in a chat. The field keeps the keyboard, so it does not know.
         if chord == .keys(.command, "c") { return copy() }
@@ -470,6 +471,8 @@ final class PanelController {
     private func clickedOutside() { if model.wide, !choosing { model.collapse() } }
     /// A click past an open picker closes it, one past a name keeps the name, and both still do what they were meant for.
     private func clickedInside(_ event: NSEvent?) {
+        // Nothing below a picture is meant.
+        guard !model.viewing else { return }
         let point = local(NSEvent.mouseLocation)
         if model.renaming != nil, geometry.field()?.contains(point) != true { model.keepName() }
         // What is selected in a page is a selection, too, and there is one at a time.

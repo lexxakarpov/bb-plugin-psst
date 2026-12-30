@@ -26,6 +26,7 @@ final class StageView: NSView {
     let board: BoardView
     private let eyes: NSView, caption: NSView, pinned: NSView, status: NSView, gauge: NSView, buttons: NSView
     private let overlay: Overlay
+    let viewer: Viewer
     private let mist = CAGradientLayer()
 
     /// How wide the window is and how much the sidebar takes of it, and how tall it is while one of them changes.
@@ -43,6 +44,7 @@ final class StageView: NSView {
         wide = Pull.slide.spring(at: geometry.chatWidth)
         aside = Pull.slide.spring(at: model.aside)
         board = BoardView(model: model, geometry: geometry)
+        viewer = Viewer(model: model, geometry: geometry)
         func dressed(_ view: some View) -> AnyView { AnyView(view.environment(model).environment(geometry).environment(\.colorScheme, .dark).tint(.white)) }
         toast = Islet(dressed(ToastView()))
         live = Islet(dressed(LiveView()))
@@ -119,7 +121,12 @@ final class StageView: NSView {
         beside.addSubview(drawer)
         drawer.addSubview(sidebar.view)
         veil.addSubview(beside)
-        for view in [eyes, caption, pinned, status, gauge, buttons] { clip.addSubview(view) }
+        for view in [eyes, caption, pinned, status, gauge, buttons, viewer] { clip.addSubview(view) }
+        model.onView = { [weak self] in self?.view($0) }
+        viewer.onSize = { [weak self] in
+            guard let self, open else { return }
+            now { self.place(.small); self.strip(0.16) }
+        }
         // It starts folded.
         for view in [caption, gauge, buttons, rim] { view.layer?.opacity = 0 }
         for islet in [toast, live, composer] { islet.onHeight = { [weak self] in self?.fit() } }
@@ -206,6 +213,11 @@ final class StageView: NSView {
         }
     }
     private var size: CGSize {
+        let own = own, more = open ? viewer.wants : .zero
+        return more == .zero ? own : CGSize(width: max(own.width, more.width + 2 * Self.shoulder), height: max(own.height, more.height))
+    }
+    /// What is in it needs so much. A picture may lie over that and need more.
+    private var own: CGSize {
         if layerNow == .collapsed {
             guard geometry.hovering, geometry.rest.width > 0 else { return geometry.rest }
             return CGSize(width: geometry.rest.width + Self.swell.width, height: geometry.rest.height + Self.swell.height)
@@ -289,7 +301,7 @@ final class StageView: NSView {
             board.set(room: place.width, moves: slides)
         }
         // The field stands on the lower edge of the window.
-        let foot = (layer == .chat ? size.height - band : board.wanted) - ReplyHost.most
+        let foot = (layer == .chat ? own.height - band : board.wanted) - ReplyHost.most
         if board.bar.frame.minY != foot {
             let old = board.bar.layer!.position
             board.bar.setFrameOrigin(CGPoint(x: 0, y: foot))
@@ -297,6 +309,7 @@ final class StageView: NSView {
         }
         board.stand(on: foot + ReplyHost.most, layer == .chat && shown == .chat ? pull : nil)
         if !glow.isHidden { glow.frame = shape }
+        if viewer.isOpen || !viewer.isHidden { viewer.put(shape, viewer.isOpen ? pull : nil) }
         shown = layer
         geometry.island = seen
     }
@@ -353,6 +366,7 @@ final class StageView: NSView {
         }
     }
     func turn(into next: Layer, _ pull: Pull) {
+        viewer.close(quick: true)
         let last = layerNow, stretches = open && (next == .composer || next == .chat) && takeWidth()
         if !stretches { finishSliding() }
         now {
@@ -380,8 +394,8 @@ final class StageView: NSView {
         if on { layer.fade(to: 1, 0.24, after: was ? 0 : 0.07) } else if was { layer.fade(to: geometry.asleep ? 0 : 0.002, open ? 0.12 : 0.27, open ? .easeOut : .easeInEaseOut) }
     }
     private func strip(_ time: Double) {
-        let folded = layerNow == .collapsed
-        for (view, on) in [(caption, !folded && layerNow != .toast), (pinned, folded), (status, folded), (gauge, layerNow == .live), (buttons, open)] { view.layer?.fade(to: on ? 1 : 0, time) }
+        let folded = layerNow == .collapsed, covered = viewer.isOpen
+        for (view, on) in [(eyes, !covered), (caption, !folded && layerNow != .toast && !covered), (pinned, folded), (status, folded), (gauge, layerNow == .live), (buttons, open && !covered)] { view.layer?.fade(to: on ? 1 : 0, time) }
     }
     /// Nothing moves any more. `asleep`: nor is anything seen.
     func rest(asleep: Bool) {
@@ -423,6 +437,7 @@ final class StageView: NSView {
 
     /// The wide window and back. The sidebar and the chats go with its edges.
     func broaden() {
+        viewer.close()
         // With several columns that is about them, and what the user had set before stays as it was.
         if geometry.stretched { geometry.declined.toggle() } else { geometry.broad.toggle() }
         slide()
@@ -526,6 +541,14 @@ final class StageView: NSView {
         case .live: model.unfold()
         default: break
         }
+    }
+
+    // MARK: Pictures
+
+    private func view(_ next: Viewing?) {
+        guard let next, open, geometry.still else { return viewer.close() }
+        model.menu = nil
+        viewer.show(next)
     }
 
     // MARK: Files from elsewhere

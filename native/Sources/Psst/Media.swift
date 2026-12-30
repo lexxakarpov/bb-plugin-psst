@@ -4,7 +4,7 @@ import WebKit
 /// Pictures already read from bb, scaled down to what the island can show.
 @MainActor
 final class MediaStore {
-    private let client: Client
+    let client: Client
     private let cache = NSCache<NSString, NSImage>()
     /// The window is opening or folding.
     var moving = false
@@ -74,19 +74,6 @@ final class MediaStore {
     private func calm() async {
         while moving || CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) < 0.25, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(30))
-        }
-    }
-
-    /// Opens the original in the Mac's own viewer.
-    func openOriginal(_ part: ChatPart, in thread: String) {
-        Task {
-            guard let data = try? await client.image(part, in: thread) else { return }
-            let folder = FileManager.default.temporaryDirectory.appending(path: "Psst", directoryHint: .isDirectory)
-            let name = ((part.path ?? "") as NSString).lastPathComponent
-            let file = folder.appending(path: name.contains(".") && !name.hasPrefix(".") && part.source != "web" ? name : "image.png")
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            guard (try? data.write(to: file)) != nil, let viewer = URL(string: "file:///System/Applications/Preview.app") else { return }
-            _ = try? await NSWorkspace.shared.open([file], withApplicationAt: viewer, configuration: .init())
         }
     }
 

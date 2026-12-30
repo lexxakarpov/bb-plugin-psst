@@ -11,6 +11,13 @@ final class GlyphButton: NSView {
     private(set) var hovering = false { didSet { if hovering != oldValue { paint() } } }
     /// Its menu is open.
     var held = false { didSet { if held != oldValue { paint() } } }
+    /// It stands on a ground of its own, over a picture.
+    var stands = false { didSet { ground.backgroundColor = stands ? CGColor(gray: 0.16, alpha: 0.82) : Paint.hover; paint() } }
+    /// Says for a moment that it is done.
+    func tick() {
+        glyph.show("checkmark", 11.5, .semibold)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in if let self { glyph.show(symbol, 12.5, .medium) } }
+    }
     var spins = false {
         didSet {
             guard spins != oldValue else { return }
@@ -59,7 +66,7 @@ final class GlyphButton: NSView {
     private func paint() {
         now {
             glyph.opacity = spins ? 0 : hovering || held ? 0.94 : 0.70
-            ground.opacity = (hovering || held) && !spins ? down ? 1.6 : 1 : 0
+            ground.opacity = stands || (hovering || held) && !spins ? down ? 1.6 : 1 : 0
         }
     }
     override func updateTrackingAreas() {

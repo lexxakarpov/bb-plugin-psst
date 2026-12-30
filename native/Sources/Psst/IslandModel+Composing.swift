@@ -295,6 +295,11 @@ extension IslandModel {
         captureScreen()
     }
 
+    /// Shows a picture that is about to be sent, as large as the window can.
+    func enlarge(_ attachment: Attachment, from place: CGRect?) {
+        let picture: Picture? = if case .kept(let part) = attachment.content { pinnedId.map { .sent(part, thread: $0) } } else { .draft(attachment) }
+        if let picture { onView?(Viewing(pictures: [picture], at: 0, place: place)) }
+    }
     func captureScreen() {
         permissions.look()
         if permissions[.screen] == .unasked { return ask(for: .screen) }

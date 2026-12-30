@@ -207,8 +207,9 @@ struct AttachmentStrip: View {
         @Environment(IslandModel.self) private var model
         let attachment: Attachment
         @State private var hovering = false
+        @State private var spot: (@MainActor () -> CGRect?)?
         var body: some View {
-            Group { if let picture = attachment.preview { Thumb(image: picture) } else { FileChip(name: attachment.name, size: attachment.size) } }
+            Group { if let picture = attachment.preview { Thumb(image: picture).background { Spot { spot = $0 } }.onTapGesture { model.enlarge(attachment, from: spot?()) }.pointerStyle(.link) } else { FileChip(name: attachment.name, size: attachment.size) } }
                 .overlay(alignment: .topTrailing) {
                     Button { model.remove(attachment) } label: {
                         Image(systemName: "xmark").font(.system(size: 7.5, weight: .heavy)).foregroundStyle(.black)

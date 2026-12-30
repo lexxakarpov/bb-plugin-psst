@@ -724,6 +724,13 @@ final class PageView: NSView, Shelf {
     var copied: String? { doc.selected }
     func forget() { doc.select(nil, nil) }
     func follow(_ link: URL) { model.follow(link, in: thread, file: isFile) }
+    func enlarge(_ part: ChatPart, from layer: CALayer) {
+        // One of an unfolded step stands for itself.
+        var all: [ChatPart] = []
+        for next in items.flatMap(\.parts) where next.kind == .image && next.link == nil && !all.contains(next) { all.append(next) }
+        if !all.contains(part) { all = [part] }
+        model.onView?(Viewing(pictures: all.map { .sent($0, thread: thread) }, at: all.firstIndex(of: part)!, layer: layer))
+    }
 }
 
 /// Lies under the messages and takes the pointer for them.
@@ -761,6 +768,8 @@ final class PageDocument: NSView {
     /// Something has moved under the pointer.
     func look() { hover(pointer) }
     private func hover(_ point: CGPoint?) {
+        // A picture lies over it.
+        let point = page?.model.viewing == true ? nil : point
         offer(point)
         let found = point.flatMap { page?.block(at: $0) }
         now {
