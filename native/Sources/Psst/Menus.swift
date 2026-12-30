@@ -561,28 +561,28 @@ private struct TurnOff: View {
     @State private var hovering = false
     @State private var pointed = false
     var body: some View {
-        VStack(spacing: 0) {
-            Button { asks.toggle() } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "power").font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
+        Button { asks.toggle() } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "power").font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Turn Psst off").font(.system(size: 12.5)).foregroundStyle(Ink.text)
-                    Spacer(minLength: 0)
+                    if asks { Text("Back on in bb: Settings → Psst").font(.system(size: 11)).foregroundStyle(Ink.soft).transition(.opacity) }
                 }
-                .padding(.horizontal, 10).frame(height: 34)
-                .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .contentShape(Rectangle())
+                .lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain).onHover { hovering = $0 }
+            .padding(.horizontal, 10).frame(height: asks ? 50 : 34)
+            .background(hovering || asks ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovering = $0 }
+        .overlay(alignment: .trailing) {
             if asks {
-                HStack(spacing: 10) {
-                    Text("Back on in bb: Settings → Psst").font(.system(size: 11.5)).foregroundStyle(Ink.soft).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Button("Turn off", action: model.turnOff).buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.black)
-                        .padding(.horizontal, 10).frame(height: 22).background(pointed ? .white : Ink.text, in: Capsule()).contentShape(Capsule())
-                        .onHover { pointed = $0 }
-                }
-                .padding(.leading, 36).padding(.trailing, 10).frame(height: 30).transition(.opacity)
+                Button("Turn off", action: model.turnOff).buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.black)
+                    .padding(.horizontal, 12).frame(height: 26).background(pointed ? .white : Ink.text, in: Capsule()).contentShape(Capsule())
+                    .onHover { pointed = $0 }
+                    .padding(.trailing, 12).transition(.opacity)
             }
         }
         .animation(Motion.small, value: asks)
