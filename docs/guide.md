@@ -282,9 +282,14 @@ If the service does not answer, the recording stays in memory and is sent again;
 try once more. A message that was not read to its end never sends itself.
 
 The project, the model, the name of a thread and the commands are found in that text by a fast model through your own bb
-accounts: Sonnet 5.6 by default, and GPT-6 Luna if it returns an error or does not answer within 7 seconds. A model that did
-not answer rests for a minute. If both are silent, no thread is created by itself: the window asks you to check the project
-and press Enter. If you have neither of the two, the default model of a provider you do have reads the words.
+accounts: Sonnet 5.6 by default, and GPT-6 Luna if it returns an error or does not answer within 7 seconds. After them comes
+Gemini, if bb has it: 3.5 Flash-Lite through Gemini CLI, or 4 Hydrogen through Antigravity. A model you do not have is passed
+over, and one that did not answer rests for a minute. If all are silent, no thread is created by itself: the window asks you to
+check the project and press Enter. If you have none of them, the default model of a provider you do have reads the words.
 
 For this the plugin keeps one hidden thread per model, begins it when you first open the window, and deletes it when it stops.
 This uses a little of the limits of those accounts. The order of the models is a setting: “Models that read your words”.
+
+**Gemini** comes to Psst through bb, like every other provider. With a Google account, install Antigravity CLI
+(`brew install --cask antigravity-cli`) and sign in with `agy acp --login`; bb finds it by itself. With a key of the Gemini API,
+`bb acp add gemini` adds Gemini CLI, which has the smaller and cheaper Flash-Lite.

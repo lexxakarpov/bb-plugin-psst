@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { settingsPatch } from "../lib/settings.ts";
+import { parseChain } from "../lib/router.ts";
+import { defineSettings, settingsPatch } from "../lib/settings.ts";
+
+test("by default Claude reads the words, then Codex, then Gemini from either of its agents", () => {
+  const { router } = defineSettings({ settings: { define: (settings) => settings } });
+  assert.deepEqual(parseChain(router.default).map((key) => key.split("/")[0]), ["claude-code", "codex", "acp-gemini", "acp-antigravity"]);
+});
 
 test("the window may switch the sidebar and set the reading time and its darkness, within bounds", () => {
   assert.deepEqual(settingsPatch.parse({ sidebar: true, readAfterSeconds: 12.5 }), { sidebar: true, readAfterSeconds: 12.5 });

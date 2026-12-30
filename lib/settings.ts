@@ -88,7 +88,7 @@ export function defineSettings(bb: BbPluginApi) {
       label: "Models that read your words",
       description: "They find the project, the model and commands in them. The first one that is there is used. A fast one is best.",
       experimental_schema: z.string().max(400),
-      default: "claude-code/claude-sonnet-5-6, codex/gpt-6-luna",
+      default: "claude-code/claude-sonnet-5-6, codex/gpt-6-luna, acp-gemini/gemini-3.5-flash-lite, acp-antigravity/gemini-4-hydrogen",
     },
   });
 }

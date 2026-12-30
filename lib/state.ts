@@ -49,6 +49,8 @@ export interface ModelInfo {
   isDefault: boolean;
   efforts: string[];
   defaultEffort: string | null;
+  /** Its agent tells the levels of a model only when asked about this very one. */
+  untold: boolean;
   guarded: boolean;
   /** The machines that have it, the one of bb first. */
   hosts: string[];
@@ -351,6 +353,7 @@ export class State {
           isDefault: model.isDefault,
           efforts: model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
           defaultEffort: model.defaultReasoningEffort ?? null,
+          untold: model.reasoningDiscovery === "unknown",
           guarded: capabilities.permissionModes.includes("accept-edits"),
         }));
         return { hostId, providerId, models: models?.length ? models : null };

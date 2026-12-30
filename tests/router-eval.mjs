@@ -253,6 +253,8 @@ const groups = {
     score(String(parseFound(reply.text, threads)?.sort()) === String(wanted), heard, got.threadWords + " -> " + reply.text);
   }),
 };
+// bb leaves out a level it has not heard of, and some agents tell those of a model only when asked about it.
+await exec("bb", ["provider", "models", provider, "--selected-model", model]);
 const checks = Object.entries(groups).flatMap(([name, list]) => (!only || only === name ? list : []));
 const total = checks.length;
 await Promise.all(Array.from({ length: Math.min(6, total) }, async () => {

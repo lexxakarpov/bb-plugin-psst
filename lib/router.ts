@@ -25,6 +25,8 @@ interface Candidate {
   name: string;
   /** Reading a sentence takes little thought. Undefined: the model has no such step. */
   effort: "low" | undefined;
+  /** Whether it has that step is not known yet. */
+  untold: boolean;
   /** The machine that has it. */
   hostId: string | undefined;
 }
@@ -115,6 +117,7 @@ export class Router {
       model: model.id,
       name: model.name,
       effort: model.efforts.includes("low") ? "low" : undefined,
+      untold: model.untold ?? false,
       hostId: model.hosts?.[0],
     }));
   }
@@ -205,7 +208,20 @@ export class Router {
     return created;
   }
 
+  /**
+   * Agents such as Antigravity tell only the levels of the model they begin with. bb asks for those of another one when it
+   * is chosen, keeps them, and leaves out a level it has not heard of: the model would then think for too long.
+   */
+  private async learn({ hostId, providerId, model }: Candidate): Promise<Candidate["effort"]> {
+    const options = await this.bb.sdk.system
+      .executionOptions({ hostId, providerId, selectedModel: model, preferCached: true, signal: AbortSignal.timeout(START_MS) })
+      .catch(() => null);
+    const levels = options?.models.find((one) => one.model === model)?.supportedReasoningEfforts ?? [];
+    return levels.some(({ reasoningEffort }) => reasoningEffort === "low") ? "low" : undefined;
+  }
+
   private async create(candidate: Candidate, prompt: string): Promise<Session> {
+    const effort = candidate.untold ? await this.learn(candidate) : candidate.effort;
     const projectId = this.personalProject();
     if (!projectId || this.closed) throw new Error("bb is still loading");
     const thread = await this.bb.sdk.threads.spawn({
@@ -213,7 +229,7 @@ export class Router {
       environment: { type: "host", hostId: candidate.hostId, workspace: { type: "personal" } },
       providerId: candidate.providerId,
       model: candidate.model,
-      ...(candidate.effort ? { reasoningLevel: candidate.effort } : {}),
+      ...(effort ? { reasoningLevel: effort } : {}),
       // Its folder is its own and empty; anything beyond editing there needs a permission, which is refused above.
       permissionMode: "accept-edits",
       visibility: "hidden",

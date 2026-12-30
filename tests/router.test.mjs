@@ -88,8 +88,8 @@ test("threads are named by short keys, and only real ones come back", () => {
 });
 
 /** A stand-in for bb: `behave(model, turn)` returns the answer text, an Error to fail with, or null for silence. */
-function fakeBb(behave) {
-  const handlers = {}, threads = new Map(), log = { spawned: [], deleted: [], kv: {} };
+function fakeBb(behave, levels = {}) {
+  const handlers = {}, threads = new Map(), log = { spawned: [], deleted: [], asked: [], kv: {} };
   const finish = (id) => setImmediate(() => {
     const thread = threads.get(id);
     if (!thread) return;
@@ -102,7 +102,13 @@ function fakeBb(behave) {
     log: { warn() {} },
     events: { on: (name, handler) => (handlers[name] = handler) },
     storage: { kv: { get: async (key) => log.kv[key], set: async (key, value) => void (log.kv[key] = value) } },
-    sdk: { threads: {
+    sdk: { system: {
+      executionOptions: async ({ selectedModel }) => {
+        log.asked.push(selectedModel);
+        if (!levels[selectedModel]) throw new Error("not connected");
+        return { models: Object.entries(levels).map(([model, all]) => ({ model, supportedReasoningEfforts: all.map((reasoningEffort) => ({ reasoningEffort })) })) };
+      },
+    }, threads: {
       spawn: async (args) => {
         const id = "thr_" + (log.spawned.length + 1);
         log.spawned.push(args);
@@ -117,8 +123,8 @@ function fakeBb(behave) {
   };
   return { bb, log, threads };
 }
-const make = (behave, chain = "claude-code/opus, codex/luna", known = catalog) => {
-  const fake = fakeBb(behave);
+const make = (behave, chain = "claude-code/opus, codex/luna", known = catalog, levels) => {
+  const fake = fakeBb(behave, levels);
   const router = new Router(fake.bb, { catalog: () => known, threads: () => threads, chain: () => chain, personalProject: () => "proj_personal" });
   router.listen();
   return { router, ...fake };
@@ -177,6 +183,25 @@ test("without the models from the settings the default ones read, if they have t
   const { router, log } = make(good, "nobody/x", { ...catalog, models });
   await router.warm();
   assert.deepEqual(log.spawned.map(({ providerId, model, reasoningLevel }) => [providerId, model, reasoningLevel]), [["claude-code", "opus", undefined]]);
+  await router.stop();
+});
+
+test("a model whose levels are not told yet is asked for them, and reads without one if it does not say", async () => {
+  const gemini = { providerId: "acp-antigravity", providerName: "Antigravity", id: "hydrogen", name: "Hydrogen", isDefault: false, efforts: [], untold: true, guarded: true };
+  const run = async (levels) => {
+    const { router, log } = make(good, "acp-antigravity/hydrogen", { ...catalog, models: [...catalog.models, gemini] }, levels);
+    const { by } = await router.route(heard);
+    await router.route(heard);
+    await router.stop();
+    return [by, log.asked, log.spawned.map(({ reasoningLevel }) => reasoningLevel)];
+  };
+  assert.deepEqual(await run({ neon: ["high"], hydrogen: ["low", "high"] }), ["Hydrogen", ["hydrogen"], ["low"]]);
+  assert.deepEqual(await run({ hydrogen: [] }), ["Hydrogen", ["hydrogen"], [undefined]]);
+  assert.deepEqual(await run({}), ["Hydrogen", ["hydrogen"], [undefined]]);
+  // The others have told theirs with the list of models.
+  const { router, log } = make(good);
+  await router.route(heard);
+  assert.deepEqual(log.asked, []);
   await router.stop();
 });
 

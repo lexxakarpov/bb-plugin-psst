@@ -33,6 +33,20 @@ test("providers that are not up yet are asked again, and one that falls silent k
   assert.deepEqual([state.complete, state.models.map(({ id }) => id).join(" ")], [false, "opus sol"]);
 });
 
+test("a model whose levels its agent has not told yet is marked", async () => {
+  const models = [{ ...model("neon"), reasoningDiscovery: "known" }, { ...model("hydrogen"), reasoningDiscovery: "unknown" }];
+  const sdk = {
+    projects: { list: async () => [] },
+    providers: { list: async () => [{ id: "acp-antigravity", displayName: "Antigravity", available: true, capabilities: { permissionModes: ["accept-edits"] } }] },
+    hosts: alone,
+    system: { ...system, executionOptions: async () => ({ models }) },
+    threads: { list: async () => [] },
+  };
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+  await state.refresh();
+  assert.deepEqual(state.models.map(({ id, untold }) => [id, untold]), [["neon", false], ["hydrogen", true]]);
+});
+
 test("the agents may be on another machine than bb", async () => {
   const on = { mac: { codex: ["sol"] }, laptop: { claude: ["opus"], codex: ["sol", "luna"] }, slow: {}, asleep: { claude: ["old"] } };
   const sdk = {

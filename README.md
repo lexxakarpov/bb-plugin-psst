@@ -129,7 +129,7 @@ has the same settings in the same order, and a few more.
 | *In bb:* New threads work in | the project folder | the same choice as beside the field |
 | *In bb:* Length of that pause | 2 s | |
 | *In bb:* Other names of projects | | what you call them when you speak |
-| *In bb:* Models that read your words | Sonnet 5.6, then GPT-6 Luna | without either, the default model of a provider you have |
+| *In bb:* Models that read your words | Sonnet 5.6, then GPT-6 Luna, then Gemini | the first one you have; without any, the default model of a provider you have |
 
 ## If something is not as you expect
 
