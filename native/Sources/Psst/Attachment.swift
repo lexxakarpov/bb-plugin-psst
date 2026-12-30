@@ -267,8 +267,8 @@ struct FileChip: View {
     }
 }
 
-/// The paperclip moves to the left, and its two ways are there in the room it leaves; what stands to the right stays where
-/// it is. What is to the left learns of the new width once and not at every step: a text there would wrap anew each time.
+/// The paperclip and all to the right of it stay where they are, and its two ways slide out of it to the left. What is there
+/// learns of the new width once and not at every step: a text would wrap anew each time.
 struct AttachButton: View {
     @Environment(IslandModel.self) private var model
     let desk: Desk
@@ -280,12 +280,14 @@ struct AttachButton: View {
         Color.clear.frame(width: Self.one + (covers ? 0 : room), height: Self.one).animation(nil, value: open)
             .overlay(alignment: .trailing) {
                 HStack(spacing: 0) { screen; file }.fixedSize()
+                    .offset(x: open ? 0 : Self.ways)
                     .opacity(open ? 1 : 0).allowsHitTesting(open).accessibilityHidden(!open)
-                    // They come out from below the paperclip, which never lies on top of them.
-                    .mask(alignment: .trailing) { Rectangle().frame(width: room) }
+                    // They come out from behind the paperclip, and never lie on it.
+                    .clipped()
+                    .padding(.trailing, Self.one)
                     .background(alignment: .trailing) { Capsule().fill(Ink.fill).opacity(open ? 1 : 0).frame(width: Self.one + room) }
                     .overlay(alignment: .trailing) {
-                        IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: open) { model.toggleMenu(.attach(desk)) }.offset(x: -room)
+                        IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: open) { model.toggleMenu(.attach(desk)) }
                     }
                     .animation(open ? Motion.small : .spring(response: 0.24, dampingFraction: 1), value: open)
             }
