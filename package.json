@@ -35,11 +35,11 @@
     "category": "thread-management",
     "secondaryCategories": ["utilities"],
     "screenshots": [
-      "./screenshots/window.jpg",
-      "./screenshots/question.jpg",
+      "./screenshots/task.jpg",
       "./screenshots/two-chats.jpg",
+      "./screenshots/question.jpg",
       "./screenshots/page.jpg",
-      "./screenshots/first-steps.jpg"
+      "./screenshots/window.jpg"
     ]
   },
   "scripts": {

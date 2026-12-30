@@ -18,7 +18,7 @@ your Mac is among its machines (in bb: Settings → Machines).
 2. Psst is built on your Mac, which takes one to three minutes. bb tells you when it is ready.
 3. The window opens by itself and shows the first steps.
 
-<img src="screenshots/first-steps.jpg" alt="The first steps: press Option twice, allow the microphone, allow the screen" width="720">
+<img src="screenshots/first-steps.jpg" alt="The first steps: the keys, the microphone, the screen, and the folder for new projects" width="720">
 
 Building needs the Command Line Tools of Apple. If they are missing, bb says so: run `xcode-select --install`, and Psst goes on by
 itself.
@@ -47,39 +47,49 @@ Every one of them can be changed: the gear → **Shortcuts**. [All keys](docs/gu
 
 ## What you can do
 
+### Start a task
+
+<img src="screenshots/task.jpg" alt="A new task: the project and the model are found in the words, and a picture goes along" width="720">
+
+Type or say what needs doing. Psst finds the project and the model in your words, or you choose them below the text. For a project
+with Git you also choose where the thread works: in the **project folder**, right in your files, or in a **new worktree** on a branch
+of its own. A new project takes one sentence, or a name.
+
+Drop pictures and files on the notch, paste them, or capture the screen. **@** tags threads and projects.
+
 ### See what needs you
 
-<img src="screenshots/window.jpg" alt="The field for a new task, and below it the list of threads" width="720">
-
 An amber dot waits for your answer, blue works, green is done, red failed. A light going round a dot means that something runs in
-the background. Turn on **Sidebar**, and the list stays at the left, beside an open chat, too.
+the background. The folded notch shows the same for the thread you are in, and when a task you started here ends or needs an
+answer, a note drops out of it.
+
+Not now? Hold the dot down, and the thread is unread again, to come back to later.
 
 ### Answer without leaving your app
 
 <img src="screenshots/question.jpg" alt="A question of an agent with its options in the chat" width="720">
 
-Questions and requests for permission stand in the chat with all their options. You can go on with another model or effort, edit a
-message you have sent, stop the agent, or open a side chat that knows the thread and says nothing in it.
+Questions, requests for permission and for secrets stand in the chat, and one click answers them. You can go on with another model or
+effort, edit a message you have sent, stop the agent, or open a side chat that knows the thread and says nothing in it.
 
 ### Keep things side by side
 
-<img src="screenshots/two-chats.jpg" alt="Two chats beside each other, with the sidebar" width="860">
+<img src="screenshots/two-chats.jpg" alt="Two chats beside each other: one is at work, the other shows a chart" width="860">
 
-Drag a thread from the sidebar into the window: up to four chats and files share it. A link to a file opens the file right there,
-and it follows the changes an agent makes. Charts and pages of an agent stand in the chat as in bb.
-
-### Start a task
-
-Choose the project, the model and the effort beside the field, or say them. For a project with Git you also see, and choose, where
-the thread works: in the **project folder**, right in your files, or in a **new worktree** on a branch of its own. A new project
-takes one sentence, or a name.
-
-Drop files on the notch, paste them, or capture the screen. **@** tags threads and projects.
+Drag a thread from the sidebar into the window: up to four chats and files share it. Charts and pages of an agent stand in the
+chat as in bb, and pictures open over it. A link to a file opens the file right there, and it follows the changes an agent makes.
 
 ### Talk
 
 Hold the second press of ⌥⌥ and speak. The words appear as you go, and a model finds the project, the model and commands in them.
-“Send it” sends, a pause does not. Fold the window meanwhile, and the notch shows your last words.
+“Send it” sends, a pause does not. Fold the window meanwhile and go on working: the notch shows your last words.
+
+### Make it yours
+
+<img src="screenshots/window.jpg" alt="The small window without the sidebar: the field, and the threads below it" width="720">
+
+Keep the sidebar beside every chat, or turn it off, and the window is as small as this. Let it widen by itself for a second column, or
+keep it narrow. Make the glass clearer or darker, and choose your own keys.
 
 **[Everything in detail](docs/guide.md)**
 
@@ -151,9 +161,11 @@ bb psst restart|rebuild|stop|start
 bb plugin remove psst               # and it is gone
 ```
 
-## Thanks
+## More
 
-The list of threads is the one of [Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar), a plugin that shows it in bb itself. How it is
-made: [docs/development.md](docs/development.md).
+- **The same list in bb itself:** [Quiet Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar), made as a part of Psst, is a plugin of its own.
+- **How it is made:** [docs/development.md](docs/development.md).
+- **Something is wrong or missing?** [Open an issue](https://github.com/lexxakarpov/psst/issues), with what `bb psst status` says. And if Psst is of use to you, a star
+  helps others find it.
 
-MIT
+The projects, threads and numbers in the pictures are made up. [MIT](LICENSE)
