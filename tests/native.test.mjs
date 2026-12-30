@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkTools, Missing } from "../lib/native-service.ts";
+import { checkTools, Missing } from "../lib/tools.ts";
 
 const mac = ({ system = "26.3", folder = "/Library/Developer/CommandLineTools", swift = "Apple Swift version 6.3.3 (swiftlang)" } = {}) => async (file) => {
   if (file.endsWith("sw_vers")) return { stdout: system + "\n" };

@@ -20,8 +20,8 @@ export default experimental_defineHostEntry({
     control: async ({ action }) => {
       if (!mac) throw new Error("Psst is not on this Mac");
       // Starting takes a moment, and building takes minutes.
-      await Promise.race([mac.native.control(action).catch(() => {}), delay(3000)]);
-      return { now: mac.native.state };
+      await Promise.race([mac.keeper.order(action).catch(() => {}), delay(3000)]);
+      return { now: mac.keeper.now };
     },
     tell: ({ revision, command }) => {
       mac?.bridge.here(revision);

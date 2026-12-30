@@ -55,7 +55,8 @@ final class Geometry {
     @ObservationIgnored var field: @MainActor () -> CGRect? = { nil }
 }
 
-private final class IslandPanel: NSPanel {
+/// A window without a frame, over the menu bar and on every desktop. The app in front stays in front.
+private final class NotchPanel: NSPanel {
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         (isFloatingPanel, hidesOnDeactivate, isReleasedWhenClosed) = (true, false, false)
@@ -124,7 +125,7 @@ final class PanelController {
     /// Longer than any of the springs in `Pull`.
     nonisolated private static let settled = Duration.milliseconds(620)
 
-    private let panel: IslandPanel
+    private let panel: NotchPanel
     private let model: IslandModel
     private let keys: HotKeys
     private let recorder = KeyRecorder()
@@ -146,7 +147,7 @@ final class PanelController {
     init(model: IslandModel, keys: HotKeys) {
         self.model = model
         self.keys = keys
-        panel = IslandPanel()
+        panel = NotchPanel()
         panel.acceptsMouseMovedEvents = true
         stage = StageView(model: model, geometry: geometry)
         panel.contentView = stage
@@ -526,13 +527,11 @@ final class PanelController {
 /// invisible one takes the keyboard over and leaves instead.
 @MainActor
 private final class KeyKeeper {
-    private let panel = IslandPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private let panel = NotchPanel()
     init() {
-        panel.acceptsKey = true
         panel.alphaValue = 0
-        panel.isReleasedWhenClosed = false
+        panel.acceptsKey = true
         panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
     func release() {
         panel.makeKeyAndOrderFront(nil)

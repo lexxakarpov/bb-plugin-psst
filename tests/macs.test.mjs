@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { experimental_createHostEntryHarness as harness } from "@get-bb/plugin-sdk/testing/host";
 import { Macs } from "../lib/macs.ts";
-import { fingerprint } from "../lib/native-service.ts";
-import { Revisions } from "../lib/revisions.ts";
+import { News } from "../lib/news.ts";
+import { printOf } from "../lib/sources.ts";
 
 const until = async (fits) => {
   for (let tries = 0; !fits(); tries++) {
@@ -38,12 +38,12 @@ function setup({ hosts, answer = {}, on = true, base = "http://127.0.0.1:1", kep
       }),
     },
   };
-  const wish = { on }, revisions = new Revisions();
+  const wish = { on }, news = new News();
   let changes = 0, moves = 0;
-  const macs = new Macs(bb, { enabled: () => wish.on, revisions, changed: () => changes++, moved: () => moves++ }, platform);
+  const macs = new Macs(bb, { enabled: () => wish.on, news, changed: () => changes++, moved: () => moves++ }, platform);
   macs.sources = { print: "print", files: { "Package.swift": "x" } };
   const calls = (method) => said.filter(([, name]) => name === method).map(([hostId]) => hostId);
-  return { macs, said, heard, calls, wish, revisions, kv, moves: () => moves, hosts };
+  return { macs, said, heard, calls, wish, news, kv, moves: () => moves, hosts };
 }
 const states = (macs) => macs.told.macs.map(({ name, state }) => name + " " + state);
 
@@ -118,16 +118,16 @@ test("a command goes where the user is, or to the Mac that is named", async () =
 
 test("many changes at once are told as few", async () => {
   let go;
-  const { macs, calls, revisions, said } = setup({ hosts: [host("a")], answer: { tell: () => new Promise((done) => (go = () => done({ heard: false }))) } });
-  revisions.bump();
+  const { macs, calls, news, said } = setup({ hosts: [host("a")], answer: { tell: () => new Promise((done) => (go = () => done({ heard: false }))) } });
+  news.bump();
   assert.deepEqual(calls("tell"), []);
   await macs.look();
   await until(() => states(macs)[0] === "a running");
-  for (let count = 0; count < 5; count++) revisions.bump();
+  for (let count = 0; count < 5; count++) news.bump();
   assert.equal(calls("tell").length, 1);
   go();
   await until(() => calls("tell").length === 2);
-  assert.equal(said.at(-1)[2].revision, revisions.revision);
+  assert.equal(said.at(-1)[2].revision, news.revision);
   go();
   await new Promise((done) => setTimeout(done, 20));
   assert.equal(calls("tell").length, 2);
@@ -154,13 +154,13 @@ test("from the app on a far Mac to the server and back, through the worker there
   });
 
   // Its build fails at once, so no app starts here.
-  const files = { "Package.swift": "x", "build.sh": "echo no compiler; exit 1", "certificate.sh": "", "Sources/Psst/App.swift": "x" };
-  const { macs, heard, said, revisions } = setup({
+  const files = { "Package.swift": "x", "Info.plist": "x", "build.sh": "echo no compiler; exit 1", "certificate.sh": "", "Sources/Psst/App.swift": "x" };
+  const { macs, heard, said, news } = setup({
     hosts: [host("laptop")],
     base: `http://127.0.0.1:${server.address().port}`,
     answer: new Proxy({}, { get: (_, method) => (input) => far.experimental_call(method, input) }),
   });
-  macs.sources = { print: fingerprint(files), files };
+  macs.sources = { print: printOf(files), files };
   // The harness only collects what the worker says.
   let told = 0;
   const pump = setInterval(() => {
@@ -183,12 +183,12 @@ test("from the app on a far Mac to the server and back, through the worker there
   assert.equal((await fetch(pages + "/api/v1/threads")).status, 502);
   assert.equal(served.length, 1);
   assert.equal(await macs.command({ action: "open" }, null, null), false);
-  revisions.bump();
+  news.bump();
 
   // What is not among the new sources goes.
   delete files["Sources/Psst/App.swift"];
   files["Sources/Psst/Main.swift"] = "y";
-  macs.sources = { print: fingerprint(files), files };
+  macs.sources = { print: printOf(files), files };
   await macs.look();
   await until(() => existsSync(join(dataDir, "native/Sources/Psst/Main.swift")));
   assert.equal(existsSync(join(dataDir, "native/Sources/Psst/App.swift")), false);

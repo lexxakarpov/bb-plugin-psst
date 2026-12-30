@@ -7,19 +7,19 @@ import { MAX_MESSAGE, pageBefore, readStep } from "./chat.ts";
 import { editMessage } from "./edit.ts";
 import { explain, stopAgent } from "./errors.ts";
 import { fileQuery, placeQuery, readBytes, readFile } from "./files.ts";
+import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";
 import { createProject, folderOf, projectName } from "./projects.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
 import type { Router } from "./router.ts";
-import type { Revisions } from "./revisions.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { SeenElsewhere } from "./seen.ts";
 import type { State } from "./state.ts";
 import type { Updates } from "./updates.ts";
 import type { Speech } from "./voice.ts";
 
-const id = z.string().trim().min(1).max(256);
-const target = z.strictObject({ threadId: id });
+const id = z.string().min(1).max(200);
+const target = z.object({ threadId: id }).strict();
 /** A message: words, files already uploaded through /attach, or both. */
 const message = { text: z.string().trim().max(MAX_MESSAGE), attachments: z.array(attachment).max(100).default([]) };
 interface Message {
@@ -55,7 +55,7 @@ function fromHere({ req }: Asked) {
 }
 interface Services {
   state: State;
-  revisions: Revisions;
+  news: News;
   router: Router;
   speech: Speech;
   usage: Usage;
@@ -91,26 +91,21 @@ export async function createThread(bb: BbPluginApi, state: State, body: CreateRe
 }
 
 export function registerHttp(bb: BbPluginApi, services: Services) {
-  const { state, revisions } = services;
+  const { state, news } = services;
   const why = (error: unknown, fallback: string) => explain(error, fallback, (id) => state.threads.find((thread) => thread.id === id)?.title);
 
-  // The helper is the only client: loopback, no proxy headers, token in a header and never in the URL. For one on another
-  // Mac the plugin itself asks here, and says so (macs.ts).
-  const caller = (c: Parameters<Handler>[0]): Caller | null => {
+  const caller = (c: Asked): Caller | null => {
     const [mac, pages] = [c.req.header("x-psst-mac"), c.req.header("x-psst-pages")];
     return mac && pages ? { mac, pages } : null;
   };
-  const route = (method: string, path: string, handler: Handler) =>
-    bb.http.route(
-      method,
-      path,
-      (c) => {
-        if (!fromHere(c)) return c.json({ error: "Only Psst itself can ask here" }, 403);
-        services.seen();
-        return handler(c);
-      },
-      { auth: "token" },
-    );
+  const route = (method: "GET" | "POST", path: string, answer: Handler) => {
+    const guarded: Handler = (c) => {
+      if (!fromHere(c)) return c.json({ error: "Only Psst itself can ask here" }, 403);
+      services.seen();
+      return answer(c);
+    };
+    bb.http.route(method, path, guarded, { auth: "token" });
+  };
 
   const post = <T>(name: string, schema: z.ZodType<T>, run: (body: T, from: Caller | null) => Promise<unknown>) =>
     route("POST", "/" + name, async (c) => {
@@ -126,10 +121,10 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
 
   // `order`: what the last answer had, as long as the list is on screen.
   post("state", z.strictObject({ order: z.array(z.string().max(300)).max(20_000).nullable() }), async ({ order }, from) => ({
-    ...state.snapshot(revisions.revision, services.settings(), services.speech, services.usage.limits, services.updates.update, order),
+    ...state.snapshot(news.revision, services.settings(), services.speech, services.usage.limits, services.updates.update, order),
     here: !from,
   }));
-  route("GET", "/events", (c) => revisions.stream(c.req.raw.signal));
+  route("GET", "/events", (c) => news.listen(c.req.raw.signal));
   route("GET", "/chat", async (c) => {
     const threadId = id.safeParse(c.req.query("id"));
     if (!threadId.success) return c.json({ error: "id required" }, 400);
@@ -163,7 +158,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     }
   });
 
-  const media = (path: string, answer: (query: z.infer<typeof mediaQuery>, c: Parameters<Handler>[0]) => Promise<Response>) =>
+  const media = (path: string, answer: (query: z.infer<typeof mediaQuery>, c: Asked) => Promise<Response>) =>
     route("GET", path, async (c) => {
       const query = mediaQuery.safeParse(c.req.query());
       if (!query.success) return c.json({ error: "Invalid request" }, 400);
@@ -231,7 +226,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     void services.router.warm();
     // The voice service may have been switched in bb since the window was last open.
     const before = services.speech.service;
-    if ((await services.speech.refresh()) !== before) revisions.bump();
+    if ((await services.speech.refresh()) !== before) news.bump();
   });
   const inside = z.strictObject({ providerId: id, model: id, effort: id.nullable() });
   post("route", z.strictObject({ text: heard, inside: inside.optional() }), ({ text, inside }) => services.router.route(text, inside));

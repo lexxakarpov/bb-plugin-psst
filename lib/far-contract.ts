@@ -1,7 +1,7 @@
 import { defineRpcContract, type ExperimentalHostSignals } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { nativeState } from "./native-status.ts";
-import type { HelperCommand } from "./revisions.ts";
+import type { HelperCommand } from "./news.ts";
 
 // What the plugin on the server and its worker on a Mac elsewhere (far-mac.ts) say to each other. They speak through bb's
 // own connection between the two machines, whichever way that goes, so the Mac needs no address of the server.

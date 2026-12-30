@@ -1,9 +1,10 @@
 import type { BbPluginApi, ExperimentalHostClient } from "@get-bb/plugin-sdk";
 import type { z } from "zod";
 import { cut, farContract, farSignals, Pieces } from "./far-contract.ts";
-import { fingerprint, nativeRoot, NativeService, sourceFiles } from "./native-service.ts";
+import { Keeper } from "./keeper.ts";
 import type { Macs as Told, MacState, NativeState } from "./native-status.ts";
-import type { HelperCommand, Revisions } from "./revisions.ts";
+import type { HelperCommand, News } from "./news.ts";
+import { ownSources, printOf, readSources, type Sources } from "./sources.ts";
 
 /** Which machines there are, and whether Psst still is on them. A Mac far away takes four times this for silence. */
 const LOOK_EVERY = 10_000;
@@ -33,7 +34,7 @@ const OUT: NativeState = { state: "off", first: false, problem: null, pid: null 
 
 interface Needs {
   enabled: () => boolean;
-  revisions: Revisions;
+  news: News;
   changed: () => void;
   /** Other machines are connected now than a moment ago. */
   moved: () => void;
@@ -42,7 +43,7 @@ interface Needs {
 /** Psst on every Mac that is connected to bb: on the one of the server itself, and on others through their workers (far-mac.ts). */
 export class Macs {
   /** On the Mac of the server. Null: it is none. */
-  private readonly near: NativeService | null;
+  private readonly near: Keeper | null;
   private readonly bb: BbPluginApi;
   private readonly needs: Needs;
   private readonly host: ExperimentalHostClient<typeof farContract, typeof farSignals>;
@@ -54,13 +55,13 @@ export class Macs {
   private looked = false;
   /** The other machines that were connected the last time. */
   private others = "";
-  private sources?: { print: string; files: Record<string, string> };
+  private sources?: { print: string; files: Sources };
 
   constructor(bb: BbPluginApi, needs: Needs, platform: string = process.platform) {
     this.bb = bb;
     this.needs = needs;
     const door = async () => ({ endpoint: this.address("").href, token: await this.token() });
-    this.near = platform === "darwin" ? new NativeService({ dir: () => bb.storage.experimental_directory(), root: nativeRoot, door, log: (message) => bb.log.error(message) }, needs.changed) : null;
+    this.near = platform === "darwin" ? new Keeper({ folder: () => bb.storage.experimental_directory(), sources: ownSources, door, log: (message) => bb.log.error(message) }, needs.changed) : null;
 
     this.host = bb.hosts.experimental_client({ contract: farContract, experimental_signals: farSignals });
     const from = (hostId: string, run: (mac: Far) => void) => {
@@ -72,7 +73,7 @@ export class Macs {
     this.host.experimental_onSignal("drop", ({ hostId, payload }) => from(hostId, (mac) => mac.asks.get(payload.id)?.stop.abort()));
     this.host.experimental_onSignal("ask", ({ hostId, payload }) => from(hostId, (mac) => void this.ask(mac, payload)));
     this.host.experimental_onWorkerExit(({ hostId }) => from(hostId, (mac) => void this.keep(mac)));
-    needs.revisions.follow(() => this.far.forEach((mac) => void this.tell(mac)));
+    needs.news.follow(() => this.far.forEach((mac) => void this.tell(mac)));
   }
 
   private address(path: string) {
@@ -87,7 +88,7 @@ export class Macs {
   get told(): Told {
     const on = (id: string) => !this.off.has(id);
     const macs: MacState[] = [...this.far.values()].map(({ id, name, now }) => ({ id, name, on: on(id), ...now }));
-    if (this.near) macs.unshift({ id: NEAR, name: this.name, on: on(NEAR), ...this.near.state });
+    if (this.near) macs.unshift({ id: NEAR, name: this.name, on: on(NEAR), ...this.near.now });
     return { macs, problem: macs.length || !this.looked ? null : NOWHERE };
   }
   private wanted(id: string) {
@@ -145,10 +146,10 @@ export class Macs {
     mac.keeping = true;
     try {
       if (!this.sources) {
-        const files = await sourceFiles(nativeRoot());
-        this.sources = { print: fingerprint(files), files };
+        const files = await readSources(ownSources());
+        this.sources = { print: printOf(files), files };
       }
-      const { print, files } = this.sources, to = { hostId: mac.id }, { revision } = this.needs.revisions;
+      const { print, files } = this.sources, to = { hostId: mac.id }, { revision } = this.needs.news;
       let got = await this.host.call("keep", { print, files: null, revision }, to);
       // It may have been switched off in the meantime.
       if (!this.wanted(mac.id)) return;
@@ -181,9 +182,9 @@ export class Macs {
 
   /** Whether the window has heard it. */
   async command(command: HelperCommand, name: string | null, hostId: string | null) {
-    const { id } = this.find(name, hostId), { revisions } = this.needs;
-    if (id === NEAR && this.near) return revisions.command(command);
-    return (await this.host.call("tell", { revision: revisions.revision, command }, { hostId: id })).heard;
+    const { id } = this.find(name, hostId), { news } = this.needs;
+    if (id === NEAR && this.near) return news.command(command);
+    return (await this.host.call("tell", { revision: news.revision, command }, { hostId: id })).heard;
   }
 
   /** `name`: only there. */
@@ -194,7 +195,7 @@ export class Macs {
     await Promise.all(ids.filter((id) => this.wanted(id)).map((id) => this.restart(id, action)));
   }
   async restart(id: string, action: "start" | "restart" | "rebuild" = "restart") {
-    if (id === NEAR && this.near) return this.near.control(action);
+    if (id === NEAR && this.near) return this.near.order(action);
     const mac = this.far.get(id);
     if (!mac) return;
     await this.keep(mac);
@@ -216,7 +217,7 @@ export class Macs {
   private async follow(id: string) {
     const on = this.wanted(id), mac = this.far.get(id);
     try {
-      if (id === NEAR && this.near) await this.near.control(on ? "start" : "stop");
+      if (id === NEAR && this.near) await this.near.order(on ? "start" : "stop");
       else if (mac && on) await this.restart(id, "start");
       else if (mac) {
         await this.host.call("leave", {}, { hostId: id });
@@ -237,7 +238,7 @@ export class Macs {
     if (mac.telling !== "no") return void (mac.telling = "again");
     do {
       mac.telling = "now";
-      await this.host.call("tell", { revision: this.needs.revisions.revision, command: null }, { hostId: mac.id }).catch(() => {});
+      await this.host.call("tell", { revision: this.needs.news.revision, command: null }, { hostId: mac.id }).catch(() => {});
     } while ((mac.telling as Far["telling"]) === "again");
     mac.telling = "no";
   }

@@ -3,7 +3,8 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Bridge } from "./bridge.ts";
 import type { farSignals } from "./far-contract.ts";
-import { fingerprint, NativeService, sourceFiles } from "./native-service.ts";
+import { Keeper } from "./keeper.ts";
+import { printOf, readSources, type Sources } from "./sources.ts";
 
 type Context = ExperimentalHostRpcContext<typeof farSignals>;
 
@@ -16,7 +17,7 @@ const GONE_AFTER = 180;
 /** Psst on a Mac that the server is not on: builds the app from what the server sends, keeps it running, and connects the two. */
 export class FarMac {
   readonly bridge: Bridge;
-  readonly native: NativeService;
+  readonly keeper: Keeper;
   private readonly context: Context;
   private readonly timer: NodeJS.Timeout;
   private running?: { stop: AbortController; done: Promise<void>; lease: ExperimentalHostWorkerLease };
@@ -32,14 +33,14 @@ export class FarMac {
       (ask) => void send("ask", ask).catch(() => {}),
       (id) => void send("drop", { id }).catch(() => {}),
     );
-    this.native = new NativeService(
+    this.keeper = new Keeper(
       {
-        dir: () => context.experimental_paths.dataDir,
-        root: () => this.root,
+        folder: () => context.experimental_paths.dataDir,
+        sources: () => this.root,
         door: async () => ({ endpoint: this.bridge.endpoint, token: this.bridge.token }),
         log: (message) => void send("log", { message }).catch(() => {}),
       },
-      () => void send("now", this.native.state).catch(() => {}),
+      () => void send("now", this.keeper.now).catch(() => {}),
     );
     this.timer = setInterval(() => {
       if (++this.silent === AWAY_AFTER) this.bridge.away();
@@ -52,13 +53,13 @@ export class FarMac {
     return join(this.context.experimental_paths.dataDir, "native");
   }
 
-  /** Whether it has the sources with this fingerprint. */
+  /** Whether it has the sources with this print. */
   private async has(print: string) {
-    return this.print === print || fingerprint(await sourceFiles(this.root).catch(() => ({}))) === print;
+    return this.print === print || printOf(await readSources(this.root).catch(() => ({}))) === print;
   }
   /** Only what is new is written: the compiler goes by the dates of the files. */
-  private async write(files: Record<string, string>) {
-    const old = await sourceFiles(this.root).catch((): Record<string, string> => ({}));
+  private async write(files: Sources) {
+    const old = await readSources(this.root).catch((): Sources => ({}));
     for (const path of Object.keys(old)) if (!(path in files)) await rm(join(this.root, path), { force: true });
     for (const [path, text] of Object.entries(files)) {
       if (!/^[\w+-][\w+.-]*(\/[\w+-][\w+.-]*)*$/.test(path)) throw new Error(`Not a source of Psst: ${path}`);
@@ -77,7 +78,7 @@ export class FarMac {
     return next;
   }
 
-  keep(wish: { print: string; files: Record<string, string> | null; revision: number }, context: Context) {
+  keep(wish: { print: string; files: Sources | null; revision: number }, context: Context) {
     this.silent = 0;
     return this.inTurn(() => this.come(wish, context));
   }
@@ -90,15 +91,15 @@ export class FarMac {
       const news = this.print !== "" && this.print !== print;
       this.print = print;
       this.start(context);
-      if (news) void this.native.control("restart").catch(() => {});
+      if (news) void this.keeper.order("restart").catch(() => {});
     }
-    return { needs, now: this.native.state, pages: this.bridge.pages };
+    return { needs, now: this.keeper.now, pages: this.bridge.pages };
   }
 
   private start(context: Context) {
     if (this.running) return;
     const stop = new AbortController();
-    this.running = { stop, lease: context.experimental_retainWorker(), done: this.native.run(stop.signal, () => true) };
+    this.running = { stop, lease: context.experimental_retainWorker(), done: this.keeper.run(stop.signal, () => true) };
   }
 
   /** The app ends, and everything that keeps the worker alive. */

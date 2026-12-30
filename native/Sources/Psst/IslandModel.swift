@@ -471,9 +471,10 @@ enum BBApp {
     static func activate() -> Int? {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
         let patience = NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty ? 15 : 2
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        // In front of all others: that is what the user has asked for.
+        let how = NSWorkspace.OpenConfiguration()
+        how.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: how)
         return patience
     }
     static func browse(_ url: URL) { NSWorkspace.shared.open(url) }

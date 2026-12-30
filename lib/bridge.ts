@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import type { z } from "zod";
 import { cut, type farSignals, Pieces } from "./far-contract.ts";
-import type { HelperCommand } from "./revisions.ts";
+import type { HelperCommand } from "./news.ts";
 
 type Ask = z.infer<(typeof farSignals)["ask"]["payload"]>;
 type Answer = { id: string; at: number; of: number; body: string; status: number; type: string };

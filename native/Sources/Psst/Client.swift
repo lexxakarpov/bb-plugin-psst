@@ -112,9 +112,7 @@ final class Client {
 
     /// Hands a file to bb and returns what a message refers to it by.
     func attach(_ attachment: Attachment, to project: String) async throws -> Any {
-        var request = request("attach", query: [URLQueryItem(name: "projectId", value: project), URLQueryItem(name: "name", value: attachment.name)])
-        request.httpMethod = "POST"
-        request.setValue(attachment.mimeType, forHTTPHeaderField: "Content-Type")
+        let request = bringing(attachment.mimeType, to: "attach", query: [URLQueryItem(name: "projectId", value: project), URLQueryItem(name: "name", value: attachment.name)])
         let (data, response): (Data, URLResponse)
         switch attachment.content {
         case .data(let content): (data, response) = try await session.upload(for: request, from: content)
@@ -134,10 +132,7 @@ final class Client {
     /// Has the voice service of bb read a recording.
     func transcribe(_ m4a: Data) async throws -> String {
         struct Reading: Decodable { let text: String }
-        var request = request("transcribe")
-        request.httpMethod = "POST"
-        request.setValue("audio/mp4", forHTTPHeaderField: "Content-Type")
-        let (data, response) = try await session.upload(for: request, from: m4a)
+        let (data, response) = try await session.upload(for: bringing("audio/mp4", to: "transcribe"), from: m4a)
         try check(response, data)
         return try JSONDecoder().decode(Reading.self, from: data).text
     }
@@ -157,13 +152,18 @@ final class Client {
     /// `patience`: in seconds, for what bb may take longer to do.
     @discardableResult
     func post(_ path: String, _ body: [String: Any], patience: TimeInterval? = nil) async throws -> Data {
-        var request = request(path)
-        if let patience { request.timeoutInterval = patience }
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        let (answer, response) = try await session.upload(for: request, from: JSONSerialization.data(withJSONObject: body))
+        var asked = bringing("application/json", to: path)
+        if let patience { asked.timeoutInterval = patience }
+        let (answer, response) = try await session.upload(for: asked, from: JSONSerialization.data(withJSONObject: body))
         try check(response, answer)
         return answer
+    }
+    /// A request that has something of this type with it.
+    private func bringing(_ type: String, to path: String, query: [URLQueryItem] = []) -> URLRequest {
+        var made = request(path, query: query)
+        made.httpMethod = "POST"
+        made.setValue(type, forHTTPHeaderField: "content-type")
+        return made
     }
 
     private func data(_ path: String, query: [URLQueryItem] = []) async throws -> Data {

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>app.psst.island</string>
+	<key>CFBundleName</key>
+	<string>Psst</string>
+	<key>CFBundleExecutable</key>
+	<string>Psst</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<!-- What counts is the version of the plugin. Here it would only make every Mac build the app anew when nothing in it is new. -->
+	<key>CFBundleShortVersionString</key>
+	<string>1</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<!-- It lives in the notch and not in the Dock. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Psst listens only while you dictate. The voice service chosen in bb gets the recording.</string>
+</dict>
+</plist>

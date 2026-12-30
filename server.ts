@@ -4,8 +4,8 @@ import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
 import { Macs } from "./lib/macs.ts";
 import { type MacState, NATIVE, nativeAgain, nativeStatus, nativeTurn } from "./lib/native-status.ts";
+import { type HelperCommand, News } from "./lib/news.ts";
 import { nextThread } from "./lib/next.ts";
-import { type HelperCommand, Revisions } from "./lib/revisions.ts";
 import { Router } from "./lib/router.ts";
 import { defineSettings } from "./lib/settings.ts";
 import { State } from "./lib/state.ts";
@@ -35,12 +35,12 @@ export default async function psst(bb: BbPluginApi) {
   const handle = defineSettings(bb);
   let settings = await handle.get();
   let lastSeen: number | null = null;
-  const revisions = new Revisions();
-  const state = new State(bb, () => revisions.bump(), () => settings.allAlerts);
-  const macs = new Macs(bb, { enabled: () => settings.enabled, revisions, changed: () => bb.realtime.publish(NATIVE, macs.told), moved: () => void state.reload() });
+  const news = new News();
+  const state = new State(bb, () => news.bump(), () => settings.allAlerts);
+  const macs = new Macs(bb, { enabled: () => settings.enabled, news, changed: () => bb.realtime.publish(NATIVE, macs.told), moved: () => void state.reload() });
   const speech = new Speech(bb);
-  const usage = new Usage(bb, () => revisions.bump());
-  const updates = new Updates(bb, () => revisions.bump());
+  const usage = new Usage(bb, () => news.bump());
+  const updates = new Updates(bb, () => news.bump());
   const tour = new Tour();
 
   const router = new Router(bb, {
@@ -54,12 +54,12 @@ export default async function psst(bb: BbPluginApi) {
   router.listen();
   handle.onChange((next, previous) => {
     settings = next;
-    revisions.bump();
+    news.bump();
     if (next.enabled !== previous.enabled) void macs.switched();
   });
   registerHttp(bb, {
     state,
-    revisions,
+    news,
     router,
     speech,
     usage,
@@ -89,7 +89,7 @@ export default async function psst(bb: BbPluginApi) {
 
   bb.background.service("island", {
     async start(signal) {
-      revisions.open();
+      news.open();
       let next: NodeJS.Timeout | undefined;
       let wait = RETRY_FIRST;
       const look = async (catalog = false) => {
@@ -103,14 +103,14 @@ export default async function psst(bb: BbPluginApi) {
       } finally {
         clearTimeout(next);
         state.stop();
-        revisions.close();
+        news.close();
         await router.stop();
       }
     },
   });
   bb.onDispose(() => {
     state.stop();
-    revisions.close();
+    news.close();
   });
 
   const status = () => ({
