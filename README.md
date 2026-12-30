@@ -5,7 +5,7 @@ next task. Press it twice again, and you are back where you were.
 
 https://github.com/user-attachments/assets/e91043e5-ede0-4380-9eb0-4410b6614678
 
-- **It is always there.** The notch shows the thread you are in and whether it works, is done or needs you.
+- **It is always there.** The notch shows the thread you had open last, and its dot whether it works, is done or needs you.
 - **It is all of bb you need in between.** Chats with pictures, pages and files, questions to answer, up to four side by side.
 - **Type it or say it.** “In aurora, on Opus, build a landing page, send it.” In any language.
 
@@ -23,12 +23,13 @@ your Mac is among its machines (in bb: Settings → Machines).
 Building needs the Command Line Tools of Apple. If they are missing, bb says so: run `xcode-select --install`, and Psst goes on by
 itself.
 
-**Two permissions, and both can wait.** Everything else works without any.
+**Three permissions, and all of them can wait.** Everything else works without any.
 
 | macOS asks for | What it is for | Without it |
 | --- | --- | --- |
 | Microphone | dictation | you type; a click on the microphone says what is missing |
 | Screen recording | the button that attaches a picture of your screen | files and copied pictures still go along |
+| Accessibility | seeing where the menus of the app in front end, and nothing else | the bb mark beside the notch may cover the last menu of an app that has many |
 
 After you allow the screen, macOS starts Psst again. The gear → **First steps** brings the page back at any time.
 

@@ -16,6 +16,7 @@ Psst is bb in the notch: a small Mac app where the user reads and answers thread
 - The first time Psst starts, its window opens with the first steps: the keys, the microphone, the screen and the folder for new projects. The user brings them back with the gear, First steps, for example to grant a permission. A crossed-out microphone means that macOS does not allow it or that bb has no voice service; a click says which.
 - A new version is announced by a dot at the gear and a line with “Update” on top of the settings in the window; `bb psst status` names it, too. `bb plugin update psst` does the same. Afterwards the app is built anew, which takes one to three minutes. Psst installed from a folder on the disk gets no updates.
 - `bb psst status` also names the voice service that reads dictations. It is the one bb uses for its own microphone button (`bb settings ai-services show`); with voice off there, Psst cannot take dictation. bb cloud counts its questions, so with it the words come in larger pieces.
+- The folded notch has the bb logo on its left and, on its right, the thread that was open last with its dot. It leaves the menu bar alone: the name gets only the room up to the first icon, down to the dot, and the logo goes when the menus of the app in front reach so far. For the menus Psst needs Accessibility; without it the logo always stays.
 - The bb logo in the notch blinks and looks around while threads run. `bb plugin config psst` has the switch, `liveEyes`: off leaves a still logo while the window is folded. The same switch is in the window's settings menu, “Lively eyes”.
 - Where a new thread works is a choice beside the model, for projects with Git: “Project folder” or “New worktree”. It stays as it was chosen last (`workspace` = `folder` or `worktree`). A chat has the branch of a worktree at the top, beside the name of the project.
 - A note drops out of the notch when a thread that stands alone ends, fails or needs an answer; with `allAlerts` off (“Tell about all threads”) only for threads started in Psst.
@@ -45,6 +46,6 @@ Psst is bb in the notch: a small Mac app where the user reads and answers thread
 
 New projects go into the folder in the setting `projectsFolder` (`~/projects` at first; “Projects folder” in the window's settings menu and in the first steps) on the machine of the bb server, under their name; a folder that already exists there is used as it is.
 
-If screen recording is switched on in System Settings and Psst still asks for it, the entry belongs to a build with another signature. `tccutil reset ScreenCapture app.psst.island` followed by `bb psst restart` removes it; the user then allows it once more.
+If screen recording is switched on in System Settings and Psst still asks for it, the entry belongs to a build with another signature. `tccutil reset ScreenCapture app.psst.island` followed by `bb psst restart` removes it; the user then allows it once more. The same goes for `Accessibility`.
 
-Only the user can grant the permissions, in System Settings, Privacy & Security: Microphone, and Screen & System Audio Recording for screenshots.
+Only the user can grant the permissions, in System Settings, Privacy & Security: Microphone, Screen & System Audio Recording for screenshots, and Accessibility, with which Psst reads where the menus of the app in front end.

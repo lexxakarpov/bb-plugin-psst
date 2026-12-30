@@ -4,7 +4,8 @@ import AVFoundation
 /// What macOS lets Psst do only if the user agrees. Everything else, the keys that open the window too, needs no permission.
 @MainActor @Observable
 final class Permissions {
-    enum One: CaseIterable { case microphone, screen }
+    /// `menus`: where those of the app in front end. macOS has no smaller permission for that than Accessibility.
+    enum One: CaseIterable { case microphone, screen, menus }
     enum State { case unasked, allowed, refused }
     private var states: [One: State] = [:]
     subscript(one: One) -> State { states[one] ?? .unasked }
@@ -18,19 +19,22 @@ final class Permissions {
         case .notDetermined: .unasked
         default: .refused
         }
-        // Of the screen it only says whether it is allowed.
-        let next = [One.microphone: microphone, .screen: CGPreflightScreenCaptureAccess() ? .allowed : askedForScreen ? .refused : .unasked]
+        // Of the others it only says whether it is allowed.
+        let next = [One.microphone: microphone, .screen: CGPreflightScreenCaptureAccess() ? .allowed : askedForScreen ? .refused : .unasked, .menus: AXIsProcessTrusted() ? .allowed : askedForMenus ? .refused : .unasked]
         if next != states { states = next }
     }
 
-    /// The window of macOS comes only the first time. That for the screen leads to System Settings, and once Psst is switched
-    /// on there, macOS starts it again.
+    /// The window of macOS comes only the first time. That for the screen and for Accessibility leads to System Settings. Once
+    /// Psst may see the screen, macOS starts it again.
     func ask(_ one: One) async {
         switch one {
         case .microphone: _ = await AVCaptureDevice.requestAccess(for: .audio)
         case .screen:
             askedForScreen = true
             CGRequestScreenCaptureAccess()
+        case .menus:
+            askedForMenus = true
+            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
         look()
     }
@@ -38,9 +42,17 @@ final class Permissions {
         get { UserDefaults.standard.bool(forKey: "askedForScreen") }
         set { UserDefaults.standard.set(newValue, forKey: "askedForScreen") }
     }
+    private var askedForMenus: Bool {
+        get { UserDefaults.standard.bool(forKey: "askedForMenus") }
+        set { UserDefaults.standard.set(newValue, forKey: "askedForMenus") }
+    }
 
     static func openSettings(_ one: One) {
-        let page = one == .microphone ? "Privacy_Microphone" : "Privacy_ScreenCapture"
+        let page = switch one {
+        case .microphone: "Privacy_Microphone"
+        case .screen: "Privacy_ScreenCapture"
+        case .menus: "Privacy_Accessibility"
+        }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + page) { NSWorkspace.shared.open(url) }
     }
 }

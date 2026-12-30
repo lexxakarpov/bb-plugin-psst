@@ -24,7 +24,7 @@ final class StageView: NSView {
     private var holders: [Layer: FlatView] = [:]
     private let beside = FlatView(), drawer = FlatView()
     let board: BoardView
-    private let eyes: NSView, caption: NSView, pinned: NSView, status: NSView, gauge: NSView, buttons: NSView
+    private let eyes: NSView, caption: NSView, folded: NSView, gauge: NSView, buttons: NSView
     private let overlay: Overlay
     let viewer: Viewer
     private let mist = CAGradientLayer()
@@ -55,8 +55,7 @@ final class StageView: NSView {
         }
         eyes = strip(EyesView(geometry: geometry))
         caption = strip(CaptionView(geometry: geometry))
-        pinned = strip(PinnedView())
-        status = strip(StatusView())
+        folded = strip(FoldedView())
         gauge = strip(LiveGauge())
         buttons = strip(BandButtons(geometry: geometry))
         glow = NSHostingView(rootView: AnyView(EmptyView()))
@@ -121,7 +120,7 @@ final class StageView: NSView {
         beside.addSubview(drawer)
         drawer.addSubview(sidebar.view)
         veil.addSubview(beside)
-        for view in [eyes, caption, pinned, status, gauge, buttons, viewer] { clip.addSubview(view) }
+        for view in [eyes, caption, folded, gauge, buttons, viewer] { clip.addSubview(view) }
         model.onView = { [weak self] in self?.view($0) }
         viewer.onSize = { [weak self] in
             guard let self, open else { return }
@@ -168,12 +167,16 @@ final class StageView: NSView {
     }
     /// The words ask for a thread, and the rows of the sidebar have the numbers to choose from.
     private var looking = false
+    /// Where the middle of the notch is in the window; nil: in the middle of it. It counts from the next size on: the window
+    /// and what is in it must move in the same moment.
+    var notch: CGFloat?
+    private var middle: CGFloat { notch ?? (bounds.width / 2).rounded(.down) }
 
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
         now {
             axis.frame = bounds
-            axis.setBoundsOrigin(CGPoint(x: -(size.width / 2).rounded(.down), y: 0))
+            axis.setBoundsOrigin(CGPoint(x: -middle, y: 0))
             overlay.frame = bounds
             geometry.island = seen
         }
@@ -181,17 +184,20 @@ final class StageView: NSView {
 
     // MARK: Sizes
 
-    /// Size of the folded island. Next to the notch both sides stay equally wide, as wide as the words there need.
-    static func restSize(_ model: IslandModel, _ geometry: Geometry) -> CGSize {
-        let pinned = model.pinned
-        if geometry.hasNotch {
-            let side = pinned.map { max(ear + PinnedName.width($0.title), PinnedStatus.width($0)) } ?? ear
-            return CGSize(width: geometry.notchWidth + 2 * (side + shoulder), height: geometry.bandHeight)
+    /// The folded island, counted from the middle of the notch: the bb mark on the left of it, and the thread on the right, each
+    /// only if it hides nothing there. A side with nothing on it ends behind the notch.
+    static func rest(_ model: IslandModel, _ geometry: Geometry) -> CGRect {
+        let words = FoldedView.width(model, geometry), notch = geometry.notchWidth / 2, height = geometry.bandHeight
+        guard geometry.hasNotch else {
+            // It takes the place of a notch.
+            let width = ear + words + 2 * shoulder
+            return CGRect(x: -width / 2, y: 0, width: width, height: height)
         }
-        // On a screen without a notch it takes the place of one, and with nothing to tell there are only the eyes.
-        if let pinned { return CGSize(width: ear + PinnedName.width(pinned.title) + PinnedStatus.width(pinned) + 2 * shoulder, height: geometry.bandHeight) }
-        return CGSize(width: (model.attention == 0 && model.runningCount == 0 ? ear : 2 * ear + 4) + 2 * shoulder, height: geometry.bandHeight)
+        let left = marks(geometry) ? ear + shoulder : -2, right = words > 0 ? words + shoulder : -2
+        return CGRect(x: -notch - left, y: 0, width: left + 2 * notch + right, height: height)
     }
+    /// The last menu ends with some empty space.
+    static func marks(_ geometry: Geometry) -> Bool { !geometry.hasNotch || geometry.free.left >= ear + shoulder - 6 }
     /// With a sidebar the list is as wide as a chat, so that nothing has to widen when it comes and goes.
     private func width(_ layer: Layer) -> CGFloat {
         switch layer {
@@ -219,7 +225,7 @@ final class StageView: NSView {
     /// What is in it needs so much. A picture may lie over that and need more.
     private var own: CGSize {
         if layerNow == .collapsed {
-            guard geometry.hovering, geometry.rest.width > 0 else { return geometry.rest }
+            guard geometry.hovering, geometry.rest.width > 0 else { return geometry.rest.size }
             return CGSize(width: geometry.rest.width + Self.swell.width, height: geometry.rest.height + Self.swell.height)
         }
         return CGSize(width: width(layerNow), height: geometry.bandHeight + (slides ? high.value : height(layerNow)))
@@ -228,18 +234,18 @@ final class StageView: NSView {
     /// Without the shoulders.
     private var shape: CGRect {
         let size = size
-        return CGRect(x: -size.width / 2 + Self.shoulder, y: 0, width: max(0, size.width - 2 * Self.shoulder), height: size.height)
+        return CGRect(x: (layerNow == .collapsed ? geometry.rest.midX : 0) - size.width / 2 + Self.shoulder, y: 0, width: max(0, size.width - 2 * Self.shoulder), height: size.height)
     }
     /// The island in the window, which counts from its top left corner.
-    private var seen: CGRect { shape.insetBy(dx: -Self.shoulder, dy: 0).offsetBy(dx: (bounds.width / 2).rounded(.down), dy: 0) }
+    private var seen: CGRect { shape.insetBy(dx: -Self.shoulder, dy: 0).offsetBy(dx: middle, dy: 0) }
     private var boardPlace: CGRect {
-        let shape = shape, left = shape.minX + aside.value + (bounds.width / 2).rounded(.down)
+        let shape = shape, left = shape.minX + aside.value + middle
         return CGRect(x: left, y: geometry.bandHeight, width: max(0, shape.width - aside.value), height: max(0, geometry.full - board.bar.height))
     }
 
     private var boards: Boards {
         func board(_ width: CGFloat) -> CGRect {
-            let left = -width / 2 + Self.shoulder + model.aside + (bounds.width / 2).rounded(.down)
+            let left = -width / 2 + Self.shoulder + model.aside + middle
             return CGRect(x: left, y: geometry.bandHeight, width: max(0, width - 2 * Self.shoulder - model.aside), height: max(0, geometry.full - self.board.bar.height))
         }
         let narrow = geometry.width(wide: false), wide = geometry.width(wide: true)
@@ -273,8 +279,7 @@ final class StageView: NSView {
         let side = geometry.hasNotch ? max(0, (shape.width - geometry.notchWidth) / 2 - edge - Self.ear) : max(0, shape.width - 2 * edge - Self.ear)
         move(eyes, CGRect(x: left, y: 0, width: Self.ear, height: band), pull)
         move(caption, CGRect(x: left + Self.ear, y: 0, width: max(side, open ? 260 : 0), height: band), pull)
-        move(pinned, CGRect(x: left + Self.ear, y: 0, width: 140, height: band), pull)
-        move(status, CGRect(x: right - 160, y: 0, width: 160, height: band), pull)
+        move(folded, CGRect(x: right - 200, y: 0, width: 200, height: band), pull)
         move(gauge, CGRect(x: right - Self.ear, y: 0, width: Self.ear, height: band), pull)
         move(buttons, CGRect(x: right - 160, y: 0, width: 160, height: band), pull)
 
@@ -372,7 +377,7 @@ final class StageView: NSView {
         now {
             geometry.layer = next
             geometry.hovering = false
-            geometry.rest = Self.restSize(model, geometry)
+            geometry.rest = Self.rest(model, geometry)
             board.shown = next == .chat
             veil.layer?.mask = mist
             place(pull)
@@ -394,8 +399,8 @@ final class StageView: NSView {
         if on { layer.fade(to: 1, 0.24, after: was ? 0 : 0.07) } else if was { layer.fade(to: geometry.asleep ? 0 : 0.002, open ? 0.12 : 0.27, open ? .easeOut : .easeInEaseOut) }
     }
     private func strip(_ time: Double) {
-        let folded = layerNow == .collapsed, covered = viewer.isOpen
-        for (view, on) in [(eyes, !covered), (caption, !folded && layerNow != .toast && !covered), (pinned, folded), (status, folded), (gauge, layerNow == .live), (buttons, open && !covered)] { view.layer?.fade(to: on ? 1 : 0, time) }
+        let rests = layerNow == .collapsed, covered = viewer.isOpen
+        for (view, on) in [(eyes, !covered), (caption, !rests && layerNow != .toast && !covered), (folded, rests), (gauge, layerNow == .live), (buttons, open && !covered)] { view.layer?.fade(to: on ? 1 : 0, time) }
     }
     /// Nothing moves any more. `asleep`: nor is anything seen.
     func rest(asleep: Bool) {
@@ -412,8 +417,8 @@ final class StageView: NSView {
         now { place(.small) }
     }
     /// The folded island has other words beside it.
-    func refit(_ size: CGSize, _ pull: Pull?) {
-        geometry.rest = size
+    func refit(_ rest: CGRect, _ pull: Pull?) {
+        geometry.rest = rest
         now { place(pull) }
     }
     /// Its contents have become taller or shorter.

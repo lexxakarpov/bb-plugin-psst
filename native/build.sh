@@ -36,10 +36,10 @@ was="$(signature "$old")"
 rm -rf "$old"
 mv "$app" "$old"
 
-# macOS ties the screen recording permission to the signature. After a change of it, or when Psst was removed from this Mac and
+# macOS ties the permissions for the screen and for Accessibility to the signature. After a change of it, or when Psst was removed from this Mac and
 # comes back, the entry from before still looks switched on in System Settings and yet allows nothing. So it is removed, and
 # macOS asks anew. tccutil only knows apps that are registered, and a new one is not yet.
 if [ "$was" != "$(signature "$old")" ]; then
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$old" || true
-  tccutil reset ScreenCapture app.psst.island || true
+  for one in ScreenCapture Accessibility; do tccutil reset "$one" app.psst.island || true; done
 fi

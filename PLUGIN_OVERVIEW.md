@@ -2,14 +2,14 @@ Press Option twice, over any app, and bb comes out of the notch of your Mac. Rea
 
 ## What you get
 
-- **The notch.** It shows the thread you are in and whether it works, is done or needs you. When a thread ends or needs an answer, a note drops out of it.
+- **The notch.** It shows the thread you had open last, and its dot whether it works, is done or needs you. It takes only the room that the menu bar leaves. When a thread ends or needs an answer, a note drops out of it.
 - **Threads and chats.** The list of all your threads, chats with pictures, pages and files, questions with their options, side chats, and up to four chats and files side by side.
 - **New tasks.** Choose the project, the model and the effort, and whether the thread works in the project folder or in a new worktree. Drop files on the notch, or capture the screen.
 - **Voice.** Hold the second press and speak in any language. A model finds the project, the model and commands such as “send it” in your words.
 
 ## How it works
 
-Psst is a small Mac app that is built on your Mac when you install the plugin. That takes one to three minutes, and bb tells you when it is ready. Then the window opens with the first steps. The microphone and screen recording are the only permissions it asks for, and it works without both.
+Psst is a small Mac app that is built on your Mac when you install the plugin. That takes one to three minutes, and bb tells you when it is ready. Then the window opens with the first steps. It asks for the microphone, for screen recording and for Accessibility, which only tells it where the menus end, and it works without any of them.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 import PsstCore
 import SwiftUI
 
-/// The first steps: how the window opens, and the two permissions. It stands in the place of a new task until the user starts,
+/// The first steps: how the window opens, and the permissions. It stands in the place of a new task until the user starts,
 /// and comes back from the settings.
 struct WelcomeView: View {
     @Environment(IslandModel.self) private var model
@@ -27,6 +27,9 @@ struct WelcomeView: View {
                 }
                 Step(symbol: "camera.viewfinder", title: "Screen", about: model.permissions[.screen] == .refused ? "Switch Psst on in the list. macOS then starts it again." : "Show an agent what you see.", done: model.permissions[.screen] == .allowed) {
                     Consent(one: .screen)
+                }
+                Step(symbol: "accessibility", title: "Accessibility", about: model.permissions[.menus] == .refused ? "Switch Psst on in the list." : "To see where menus end, and cover none.", done: model.permissions[.menus] == .allowed) {
+                    Consent(one: .menus)
                 }
                 if let folder = model.settings?.projectsFolder {
                     Step(symbol: "folder", title: "Projects folder", about: "New projects get their folders in here.", done: false) { FolderPill(folder: folder, size: 12.5, height: 27) }

@@ -327,5 +327,16 @@ expect([mine[.next], mine[.previous], mine[.sideChat]].map { $0.map(\.text) }, [
 let written = Shortcuts("Wide = command+n\nmodel=command+n, command+v, command+j, command+l, command+p\nnonsense\nstop =\nwide = command+b")
 expect([written[.wide], written[.new], written[.model], written[.stop]].map { $0.map(\.text) }, [["command+n"], [], ["command+j", "command+l"], []], "written by hand: the first one gets the keys, before the usual ones, and what is not allowed is left out")
 
+// The menu bar of a MacBook, with the notch from 663 to 848. The last icon reaches over the edge, as macOS has it.
+func row(_ places: (x: CGFloat, width: CGFloat)..., y: CGFloat = 0, height: CGFloat = 33) -> [CGRect] { places.map { CGRect(x: $0.x, y: y, width: $0.width, height: height) } }
+func free(_ icons: [CGRect], _ menus: [CGRect] = []) -> MenuBar.Free { MenuBar.free(around: 663...848, on: CGRect(x: 0, y: 0, width: 1512, height: 982), bar: 32, icons: icons, menus: menus) }
+let icons = row((1370, 144), (1028, 40), (1068, 38))
+expect(free(icons), .init(right: 180), "up to the first icon")
+expect(free(icons, row((10, 34), (497, 69), (566, 48))), .init(left: 49, right: 180), "and up to the last menu")
+expect(free(icons, row((566, 90), (848, 50))), .init(left: 7, right: 0), "menus go on behind the notch")
+expect(free([], row((566, 90))), .init(), "in a full screen there is no menu bar")
+expect(free(row((-4000, 38), (700, 38), (1100, 38))), .init(right: 252), "hidden icons do not count")
+expect(free(row((900, 600), (1200, 30)) + row((860, 200), height: 300) + row((860, 40), y: 982)), .init(right: 352), "nor do other things, or another screen")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -9,6 +9,7 @@ struct EyesView: View {
     let geometry: Geometry
     var body: some View {
         Eyes(mood: mood, alive: geometry.layer != .collapsed || model.settings?.liveEyes != false).frame(width: StageView.ear, height: geometry.bandHeight)
+            .opacity(geometry.layer == .collapsed && !StageView.marks(geometry) ? 0 : 1).animation(.easeOut(duration: 0.12), value: geometry.free)
             .accessibilityLabel("Psst")
     }
     private var mood: Eyes.Mood {
@@ -59,25 +60,46 @@ struct CaptionView: View {
     }
 }
 
-/// Beside the folded notch: the remembered thread on the left, and what it is doing on the right.
-struct PinnedView: View {
+/// Right of the folded notch: the thread that was open last, as far as there is room for its name.
+struct FoldedView: View {
     @Environment(IslandModel.self) private var model
+    @Environment(Geometry.self) private var geometry
+    private static let gap: CGFloat = 8, near: CGFloat = 9, margin: CGFloat = 13, font = NSFont.systemFont(ofSize: 12, weight: .medium)
+    /// A longer name ends in dots, and one that would have less room is left out.
+    private static let most: CGFloat = 240, least: CGFloat = 34
+
     var body: some View {
-        ZStack(alignment: .leading) { if let pinned = model.pinned { PinnedName(title: pinned.title).frame(width: PinnedName.width(pinned.title)) } }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .animation(.easeOut(duration: 0.2), value: model.pinned?.id)
-    }
-}
-struct StatusView: View {
-    @Environment(IslandModel.self) private var model
-    var body: some View {
-        Group {
-            if let pinned = model.pinned { PinnedStatus(status: pinned.status, background: pinned.background) } else {
-                Badge(attention: model.attention, running: model.runningCount).frame(width: StageView.ear)
+        let words = Self.words(model, geometry)
+        ZStack(alignment: .trailing) {
+            if let pinned = model.pinned, let words {
+                HStack(spacing: words > 0 ? Self.gap : 0) {
+                    Text(pinned.title).font(Font(Self.font)).foregroundStyle(Ink.text).lineLimit(1).frame(width: words, alignment: .trailing).opacity(words > 0 ? 1 : 0)
+                    StatusDot(status: pinned.status, background: pinned.background)
+                }
+                .padding(.trailing, Self.margin)
+                .animation(Motion.small, value: pinned.status)
+                // Two names at once are a mess, so the first is gone before the second comes.
+                .id(pinned.id).transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18).delay(0.1)), removal: .opacity.animation(.easeOut(duration: 0.09))))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .animation(.easeOut(duration: 0.2), value: model.pinned?.id)
+        .animation(.easeOut(duration: 0.2), value: words == nil ? nil : model.pinned?.id)
+    }
+
+    /// So much of the island it takes.
+    static func width(_ model: IslandModel, _ geometry: Geometry) -> CGFloat {
+        guard let words = words(model, geometry) else { return 0 }
+        return near + words + (words > 0 ? gap : 0) + Look.dot + margin
+    }
+    /// The width of the name. 0: there is room for the dot only, nil: not even for that.
+    private static func words(_ model: IslandModel, _ geometry: Geometry) -> CGFloat? {
+        guard let title = model.pinned?.title else { return nil }
+        let clear = StageView.shoulder + 6, sides = geometry.free
+        // Without a notch it stands in the middle, and grows to both sides.
+        let room = (geometry.hasNotch ? sides.right - clear : 2 * (min(sides.left, sides.right) - clear) - StageView.ear) - near - Look.dot - margin
+        guard room >= 0 else { return nil }
+        let wanted = min(most, NSAttributedString(string: title, attributes: [.font: font]).size().width.rounded(.up)), free = (room - gap).rounded(.down)
+        return wanted <= free ? wanted : free >= least ? free : 0
     }
 }
 
@@ -93,58 +115,6 @@ private struct UndoButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-    }
-}
-
-/// The remembered thread beside the notch.
-struct PinnedName: View {
-    let title: String
-    var body: some View {
-        Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.text).lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
-    }
-    static func width(_ title: String) -> CGFloat {
-        min(120, NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).size().width.rounded(.up) + 12)
-    }
-}
-
-struct PinnedStatus: View {
-    let status: ThreadStatus, background: Bool
-    private static func label(_ status: ThreadStatus, _ background: Bool) -> String {
-        switch status {
-        case .needs: "needs you"
-        case .failed: "failed"
-        case .running: "working"
-        case .done: "done"
-        case .idle: background ? "background" : ""
-        }
-    }
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(Self.label(status, background)).font(.system(size: 11.5, weight: .medium)).foregroundStyle(status == .idle ? Ink.soft : Ink.status(status)).contentTransition(.opacity)
-            StatusDot(status: status, background: background)
-        }
-        .lineLimit(1).fixedSize().padding(.trailing, 14)
-        .animation(Motion.small, value: status)
-        .animation(Motion.small, value: background)
-    }
-    static func width(_ thread: ThreadInfo) -> CGFloat {
-        NSAttributedString(string: label(thread.status, thread.background), attributes: [.font: NSFont.systemFont(ofSize: 11.5, weight: .medium)]).size().width.rounded(.up) + 36
-    }
-}
-
-private struct Badge: View {
-    let attention: Int, running: Int
-    var body: some View {
-        // The frame around it must have something to hold, or the whole strip shifts.
-        ZStack {
-            Color.clear
-            if attention > 0 { pill(attention, Ink.status(.needs)) } else if running > 0 { pill(running, Ink.status(.running)) }
-        }
-    }
-    private func pill(_ count: Int, _ color: Color) -> some View {
-        Text("\(count)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(color)
-            .frame(minWidth: 17, minHeight: 16).background(color.opacity(0.2), in: RoundedRectangle(cornerRadius: 5.5, style: .continuous))
     }
 }
 

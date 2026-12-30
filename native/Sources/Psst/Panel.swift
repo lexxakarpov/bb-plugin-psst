@@ -14,9 +14,11 @@ final class Geometry {
     @ObservationIgnored var onStill: ((Bool) -> Void)?
     /// The island is folded, and what stays laid out unseen has nothing to move.
     var asleep = true
-    /// Size of the folded island.
-    @ObservationIgnored var rest = CGSize.zero
+    /// The folded island, counted from the middle of the notch: it reaches further to the right of it than to the left.
+    @ObservationIgnored var rest = CGRect.zero
     var notchWidth: CGFloat = 0
+    /// What the menus and the icons leave of the menu bar.
+    var free = MenuBar.Free()
     var bandHeight: CGFloat = 28
     var maxHeight: CGFloat = 700
     var hasNotch: Bool { notchWidth > 0 }
@@ -141,6 +143,8 @@ final class PanelController {
     /// Folded, and the window is no bigger than the island.
     private var atRest = false
     private var place: (center: CGFloat, screen: NSScreen)?
+    private let neighbours = Neighbours()
+    private var looking = false
     private var shown = Layer.collapsed
     private var observers: [NSObjectProtocol] = []
 
@@ -184,10 +188,37 @@ final class PanelController {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            MainActor.assumeIsolated { self?.left(for: app) }
+            MainActor.assumeIsolated {
+                self?.left(for: app)
+                // Now its menus are there, or a little later.
+                for pause in [0.05, 0.5] { DispatchQueue.main.asyncAfter(deadline: .now() + pause) { self?.lookBeside() } }
+            }
         })
         layout()
         settle()
+        lookBeside()
+        let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.lookBeside() } }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    // MARK: The menu bar
+
+    /// Nobody tells when something comes or goes there.
+    private func lookBeside() {
+        guard model.layer == .collapsed, !looking else { return }
+        looking = true
+        neighbours.look { [weak self] seen in
+            guard let self else { return }
+            looking = false
+            guard let place, let primary = NSScreen.screens.first else { return }
+            // They are counted from the top.
+            let frame = place.screen.frame, screen = CGRect(x: frame.minX, y: primary.frame.maxY - frame.maxY, width: frame.width, height: frame.height), half = geometry.notchWidth / 2
+            let free = MenuBar.free(around: place.center - half...place.center + half, on: screen, bar: geometry.bandHeight, icons: seen.icons, menus: seen.menus)
+            guard free != geometry.free else { return }
+            geometry.free = free
+            if model.layer == .collapsed, geometry.layer == .collapsed { rest() }
+        }
     }
 
     /// Another app has come to the front. One without a window of its own, a menu bar tool or a helper that has just started,
@@ -338,6 +369,7 @@ final class PanelController {
         if next != shown {
             shown = next
             turn(into: next, on: screen)
+            if next == .collapsed { lookBeside() }
         } else if next == .collapsed, geometry.layer == .collapsed { rest() }
     }
 
@@ -368,9 +400,11 @@ final class PanelController {
 
     /// The folded island grew or shrank: another name, a badge.
     private func rest() {
-        let next = StageView.restSize(model, geometry), now = geometry.rest
+        let next = StageView.rest(model, geometry), now = geometry.rest
         guard next != now else { return }
-        grow(to: CGSize(width: max(next.width, now.width) + 40, height: max(next.height, now.height) + 12))
+        let room = Self.room(for: next.union(now), more: CGSize(width: 40, height: 12)), has = atRest ? .zero : panel.frame.size
+        // It may still be on its way from a larger one.
+        grow(to: CGSize(width: max(room.width, has.width), height: max(room.height, has.height)))
         stage.refit(next, .close)
         tidySoon()
     }
@@ -392,7 +426,8 @@ final class PanelController {
         guard let place else { return }
         atRest = false
         let next = frame(size, place)
-        if panel.frame != next { panel.setFrame(next, display: true) }
+        stage.notch = nil
+        set(next)
         panel.orderFrontRegardless()
         watchPointer(true)
     }
@@ -415,11 +450,13 @@ final class PanelController {
     /// Hands the screen around the folded island back.
     private func settle() {
         guard let place, geometry.layer == .collapsed, !geometry.hovering else { return }
-        let size = StageView.restSize(model, geometry)
-        if geometry.rest != size { stage.refit(size, nil) }
-        let small = frame(geometry.rest, place)
+        let rest = StageView.rest(model, geometry)
+        if geometry.rest != rest { stage.refit(rest, nil) }
+        // No wider than it is, or it would lie over the menus beside it.
+        let left = rest.minX.rounded(.down), small = NSRect(x: place.center.rounded() + left, y: place.screen.frame.maxY - rest.height, width: rest.maxX.rounded(.up) - left, height: rest.height)
         watchPointer(false)
-        panel.setFrame(small, display: true)
+        stage.notch = -left
+        set(small)
         panel.ignoresMouseEvents = small.width < 1
         panel.orderFrontRegardless()
         atRest = true
@@ -436,7 +473,7 @@ final class PanelController {
             // Not before the notch has swollen.
             model.approach(after: .milliseconds(220))
             let more = StageView.swell
-            grow(to: CGSize(width: geometry.rest.width + more.width + 24, height: geometry.rest.height + more.height + 12))
+            grow(to: Self.room(for: geometry.rest, more: CGSize(width: more.width + 24, height: more.height + 12)))
             stage.hover(true)
         } else {
             stage.hover(false)
@@ -444,6 +481,15 @@ final class PanelController {
         }
     }
 
+    private func set(_ frame: NSRect) {
+        let same = panel.frame.size == frame.size
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        if same { stage.setFrameSize(frame.size) }
+    }
+    /// A window with the notch in its middle that holds this.
+    private static func room(for island: CGRect, more: CGSize) -> CGSize {
+        CGSize(width: 2 * max(-island.minX, island.maxX) + more.width, height: island.height + more.height)
+    }
     private func frame(_ size: CGSize, _ place: (center: CGFloat, screen: NSScreen)) -> NSRect {
         // The island hangs on the middle of the window. With an even width that is one place on the screen for all sizes.
         let half = (size.width / 2).rounded(.up)
