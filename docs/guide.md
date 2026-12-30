@@ -8,7 +8,7 @@ Everything the window can do. The short version is in the [README](../README.md)
 
 ## Threads and chats
 
-**Threads.** Below the input field are all your threads, grouped by project if you like. Side chats and the threads an agent
+**Threads.** At the left are all your threads, grouped by project if you like. Side chats and the threads an agent
 has started stand below the thread they belong to; the arrow behind its name folds them away. The chat shows pictures and
 inline-vis pages, and you can answer the agent there. Scroll up, and older messages come by themselves, back to the first
 one. **⌘O** opens the thread in bb itself.
@@ -119,13 +119,13 @@ in Claude Code threads Psst takes it from the session log on the machine of the 
 
 ## The window
 
-**Sidebar.** Turn on “Sidebar” in the window's settings, and the list of threads moves from below the field to the left of
-the window, where it stays beside an open chat, too. It is the same list: the same dots, a click opens a thread, holding the
-button down on a name renames it and on a dot marks it unread. **⌥[** or the button beside the logo slides it out and back.
+**Sidebar.** The list of threads stands at the left of the window, beside an open chat, too. Turn off “Sidebar” in the
+window's settings, and it moves below the field of a new thread; the window is smaller then. It is the same list: the same
+dots, a click opens a thread, holding the button down on a name renames it and on a dot marks it unread. **⌥[** or the button beside the logo slides it out and back.
 The window keeps its size, and the lines of the chat are broken anew while the sidebar moves. As long as the window is open
 the threads keep their places, whatever happens in them; a new one comes in at the top of its project, or below the thread
 it belongs to. When you ask for a thread by voice, a hidden sidebar comes out with the numbers to choose from and goes back
-after that. It is off by default. bb can have the same sidebar: that is the plugin [Quiet
+after that. bb can have the same sidebar: that is the plugin [Quiet
 Sidebar](https://github.com/lexxakarpov/bb-quiet-sidebar).
 
 **Limits.** The sidebar ends in a thin line of light: one stretch for each limit of your Claude and ChatGPT accounts, lit as
@@ -220,7 +220,7 @@ is back.
 | ⌥], ⌘E | wide or narrow window |
 | ⌘M | choose the model, of a new thread or of the open one |
 | ⌘R | rename the open thread |
-| ⌥[, ⌘\ | show or hide the sidebar, if it is turned on |
+| ⌥[, ⌘\ | show or hide the sidebar, unless it is turned off |
 | ⌘, | the settings of the window |
 | ⌘U | mark the open thread unread and go back to the list |
 | ⌘. | stop the agent of the open thread; with nothing to send, the send button does it, too |

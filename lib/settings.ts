@@ -20,7 +20,7 @@ export function defineSettings(bb: BbPluginApi) {
     },
     liveEyes: { type: "boolean", label: "Lively eyes", description: "They blink, and look around while threads work.", default: true },
 
-    sidebar: { type: "boolean", label: "Sidebar", description: "Keeps the list of threads at the left, also beside an open chat.", default: false },
+    sidebar: { type: "boolean", label: "Sidebar", description: "Keeps the list of threads at the left, also beside an open chat.", default: true },
     widen: { type: "boolean", label: "Widen for two columns", description: "For as long as chats or files stand side by side.", default: true },
     sideChat: {
       type: "select",

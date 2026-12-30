@@ -94,7 +94,7 @@ more.
 | --- | --- | --- |
 | Darkness | 5 | of the glass, from 0, clear, to 10, almost black |
 | Lively eyes | on | the logo in the notch blinks, and looks around while threads work |
-| Sidebar | off | the list of threads at the left |
+| Sidebar | on | the list of threads at the left; without it, below the field |
 | Widen for two columns | on | for as long as chats or files stand side by side |
 | Side chats and files | below | the thread, or beside it |
 | Tell about all threads | off | a note drops out of the notch for every thread, not only for those started in Psst |
