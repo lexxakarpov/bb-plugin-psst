@@ -1,5 +1,11 @@
 # What is new
 
+## 0.1.4
+
+- The folded notch is equally wide on both sides. Where the menu bar has too little room, only that side gets shorter, while
+  you watch. For the menus on the left that takes Accessibility: the gear → First steps.
+- A pinch really enlarges a picture now. Psst had taken itself for the app in front and so never came there.
+
 ## 0.1.3
 
 - The folded notch is smaller: the bb mark on the left, the thread and its dot on the right.
