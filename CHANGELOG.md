@@ -1,5 +1,11 @@
 # What is new
 
+## 0.1.8
+
+- Gemini can read your words, too. It comes after Sonnet and Luna, if bb has it: through Antigravity CLI with a Google account,
+  or through Gemini CLI with an API key. The guide tells how to add it. The order is still yours to choose: “Models that read
+  your words”.
+
 ## 0.1.7
 
 - A new film and new pictures: capturing the screen, the pictures an agent looked at, and how the folded notch makes room for the
