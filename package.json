@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "description": "Puts bb in your Mac's notch: threads, chat, new tasks and projects over any app.",
   "license": "MIT",
-  "private": true,
   "type": "module",
   "keywords": [
     "bb-plugin",
