@@ -251,6 +251,7 @@ export class Macs {
     if (!body) return;
     let status = 502, sort = "application/json", bytes: Uint8Array = Buffer.from('{"error":"bb did not answer"}');
     try {
+      if (!page && !isRoute(url)) throw new Error("Not a route of Psst");
       const response = page
         ? await fetch(pageAddress(url, this.bb.server.loopbackBaseUrl), { signal })
         : await fetch(this.address(url), {
@@ -280,6 +281,9 @@ export class Macs {
     return found && { bytes: Buffer.from(found.data, "base64"), mimeType: found.mimeType };
   }
 }
+
+/** The app on another Mac may ask what http.ts answers, and nothing else of bb: “/../threads” would lead to all of it. */
+const isRoute = (url: string) => /^\/[a-z]+(\?|$)/.test(url);
 
 /** Pages may read what bb shows of the folder of a thread, and nothing else of bb. */
 export function pageAddress(url: string, base: string) {

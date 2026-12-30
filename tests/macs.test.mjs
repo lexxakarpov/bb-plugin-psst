@@ -197,6 +197,28 @@ test("from the app on a far Mac to the server and back, through the worker there
   assert.equal(far.experimental_getRetainedWorkerLeaseCount(), 0);
 });
 
+test("a far Mac reaches the routes of Psst, and nothing else of bb", async (t) => {
+  const served = [];
+  const server = createServer((request, response) => (served.push(request.url), response.end("{}")));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const { macs, heard, said } = setup({ hosts: [host("laptop")], base: `http://127.0.0.1:${server.address().port}` });
+  await macs.look();
+  const ask = async (url, method = "GET") => {
+    const id = method + url;
+    heard.ask({ hostId: "laptop", payload: { id, at: 0, of: 1, body: "", method, url, type: null, page: false } });
+    const answer = () => said.find(([, name, input]) => name === "answer" && input.id === id);
+    await until(answer);
+    return answer()[2].status;
+  };
+  for (const url of ["/../../../threads", "/../../../../../api/v1/threads", "/%2e%2e/%2e%2e/%2e%2e/threads", "/..%2f..%2fthreads", "/state/../../../../threads", "/\\..\\..\\threads", "//evil.example/state", "/.", "/"]) {
+    for (const method of ["GET", "POST"]) assert.equal(await ask(url, method), 502, url);
+  }
+  assert.deepEqual(served, []);
+  assert.deepEqual([await ask("/state", "POST"), await ask("/chat?id=../../x")], [200, 200]);
+  assert.deepEqual(served, ["/api/v1/plugins/psst/http/state", "/api/v1/plugins/psst/http/chat?id=../../x"]);
+});
+
 test("where it was switched off it does not start again with bb", async () => {
   const { macs } = setup({ hosts: [host("server"), host("laptop")], kept: { "macs.off": ["server", "laptop"] }, platform: "darwin" });
   const asked = [], stop = new AbortController();
