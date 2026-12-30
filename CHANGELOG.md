@@ -1,5 +1,16 @@
 # What is new
 
+## 0.1.10
+
+A security release: please update. Each of the three gaps took a program or an agent that already runs on one of your Macs.
+
+- `bb psst say` takes no picture of the screen anymore, whatever its text asks for. An agent or another program on your Mac could
+  get one that way without a permission of its own. In the window everything stays as it was: the camera and “capture my screen”.
+- The app is signed with the hardened runtime of macOS. Before, another program on your Mac could load its code into Psst, and
+  use the microphone and the screen with the permissions you gave to Psst.
+- With bb on several machines, the app on another Mac reaches only what Psst itself needs. Before, a program on that Mac could
+  get through to all of bb on the server.
+
 ## 0.1.9
 
 - The card in the store begins with a short moving picture: say a task, drop in a file, and open the page beside the chat. Its
