@@ -267,28 +267,25 @@ struct FileChip: View {
     }
 }
 
-/// It widens over its two ways, away from what stands beside it, and closes over them again; they hardly move, so nothing
-/// slides across the paperclip. What is beside it learns of the new width once and not at every step: a text there would wrap
-/// anew each time.
+/// The paperclip moves to the left, and its two ways are there in the room it leaves; what stands to the right stays where
+/// it is. What is to the left learns of the new width once and not at every step: a text there would wrap anew each time.
 struct AttachButton: View {
     @Environment(IslandModel.self) private var model
     let desk: Desk
-    private static let one: CGFloat = 26, all = 3 * one
-    private var edge: Alignment { desk == .composer ? .leading : .trailing }
+    private static let one: CGFloat = 26, ways = 2 * one
     var body: some View {
-        let open = model.menu == .attach(desk), width = open ? Self.all : Self.one
-        Color.clear.frame(width: width, height: Self.one).animation(nil, value: open)
-            .overlay(alignment: edge) {
-                HStack(spacing: 0) {
-                    if desk == .composer { screen; file } else { file; screen }
-                }
-                .padding(desk == .composer ? .leading : .trailing, Self.one).fixedSize()
-                .offset(x: open ? 0 : desk == .composer ? -5 : 5)
-                .opacity(open ? 1 : 0).allowsHitTesting(open).accessibilityHidden(!open)
-                .mask(alignment: edge) { Capsule().frame(width: width) }
-                .background(alignment: edge) { Capsule().fill(Ink.fill).opacity(open ? 1 : 0).frame(width: width) }
-                .overlay(alignment: edge) { IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: open) { model.toggleMenu(.attach(desk)) } }
-                .animation(open ? Motion.small : .spring(response: 0.24, dampingFraction: 1), value: open)
+        let open = model.menu == .attach(desk), room = open ? Self.ways : 0
+        Color.clear.frame(width: Self.one + room, height: Self.one).animation(nil, value: open)
+            .overlay(alignment: .trailing) {
+                HStack(spacing: 0) { screen; file }.fixedSize()
+                    .opacity(open ? 1 : 0).allowsHitTesting(open).accessibilityHidden(!open)
+                    // They come out from below the paperclip, which never lies on top of them.
+                    .mask(alignment: .trailing) { Rectangle().frame(width: room) }
+                    .background(alignment: .trailing) { Capsule().fill(Ink.fill).opacity(open ? 1 : 0).frame(width: Self.one + room) }
+                    .overlay(alignment: .trailing) {
+                        IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: open) { model.toggleMenu(.attach(desk)) }.offset(x: -room)
+                    }
+                    .animation(open ? Motion.small : .spring(response: 0.24, dampingFraction: 1), value: open)
             }
             .opensMenu(.attach(desk))
     }

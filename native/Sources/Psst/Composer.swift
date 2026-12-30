@@ -50,8 +50,8 @@ struct ComposerView: View {
                 if tight { HStack(spacing: 7) { chips }.frame(minHeight: 28) }
                 HStack(spacing: 7) {
                     if !tight { chips }
-                    AttachButton(desk: .composer)
                     Spacer(minLength: 8)
+                    AttachButton(desk: .composer)
                     SendCluster()
                 }
             }
@@ -77,7 +77,8 @@ struct ComposerView: View {
 
     @ViewBuilder private var chips: some View {
         if model.opening { OpeningLabel() } else {
-            ProjectChip()
+            // The room that is left is for the name first.
+            ProjectChip().layoutPriority(1)
             ModelChip()
             if model.project?.repo == true, !model.wantsProject { WorkspaceChip() }
         }

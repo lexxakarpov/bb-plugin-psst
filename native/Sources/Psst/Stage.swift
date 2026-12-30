@@ -198,7 +198,7 @@ final class StageView: NSView {
         case .collapsed: geometry.rest.width
         case .toast: max(400, geometry.notchWidth + 190)
         case .live: max(430, geometry.notchWidth + 230)
-        case .composer: model.makesRoom || geometry.isWide ? wide.value : max(660, geometry.notchWidth + 340)
+        case .composer: model.makesRoom || geometry.isWide ? wide.value : max(680, geometry.notchWidth + 340)
         case .chat: wide.value
         }
     }
