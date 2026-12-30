@@ -1,5 +1,9 @@
 # What is new
 
+## 0.1.5
+
+- When icons shorten the right side of the folded notch, the left side stays as it is. The dot stays with one more icon, too.
+
 ## 0.1.4
 
 - The folded notch is equally wide on both sides. Where the menu bar has too little room, only that side gets shorter, while

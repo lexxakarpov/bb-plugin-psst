@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-psst",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Puts bb in your Mac's notch: threads, chat, new tasks and projects over any app.",
   "license": "MIT",
   "type": "module",
