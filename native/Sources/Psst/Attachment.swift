@@ -267,31 +267,31 @@ struct FileChip: View {
     }
 }
 
-/// A click takes a picture of the screen. Held down, it lets files be chosen.
+/// It widens over its two ways, away from what stands beside it, and closes over them again; they hardly move, so nothing
+/// slides across the paperclip. What is beside it learns of the new width once and not at every step: a text there would wrap
+/// anew each time.
 struct AttachButton: View {
     @Environment(IslandModel.self) private var model
     let desk: Desk
-    /// Its two ways slide out of it, away from what stands beside it.
+    private static let one: CGFloat = 26, all = 3 * one
+    private var edge: Alignment { desk == .composer ? .leading : .trailing }
     var body: some View {
-        let open = model.menu == .attach(desk)
-        HStack(spacing: 0) {
-            if desk == .composer { clip(open) }
-            if open {
-                way("camera.viewfinder", "Screenshot", desk == .composer ? 0 : 1) { model.captureScreen() }
-                way("doc", "Choose files. You can also paste or drop them", desk == .composer ? 1 : 0) { model.onChoose?() }
+        let open = model.menu == .attach(desk), width = open ? Self.all : Self.one
+        Color.clear.frame(width: width, height: Self.one).animation(nil, value: open)
+            .overlay(alignment: edge) {
+                HStack(spacing: 0) {
+                    if desk == .composer { screen; file } else { file; screen }
+                }
+                .padding(desk == .composer ? .leading : .trailing, Self.one).fixedSize()
+                .offset(x: open ? 0 : desk == .composer ? -5 : 5)
+                .opacity(open ? 1 : 0).allowsHitTesting(open).accessibilityHidden(!open)
+                .mask(alignment: edge) { Capsule().frame(width: width) }
+                .background(alignment: edge) { Capsule().fill(Ink.fill).opacity(open ? 1 : 0).frame(width: width) }
+                .overlay(alignment: edge) { IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: open) { model.toggleMenu(.attach(desk)) } }
+                .animation(open ? Motion.small : .spring(response: 0.24, dampingFraction: 1), value: open)
             }
-            if desk == .chat { clip(open) }
-        }
-        .background(open ? Ink.fill : .clear, in: Capsule())
-        .animation(Motion.small, value: open)
-        .opensMenu(.attach(desk))
+            .opensMenu(.attach(desk))
     }
-    private func clip(_ open: Bool) -> some View {
-        IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: open) { model.toggleMenu(.attach(desk)) }.zIndex(1)
-    }
-    private func way(_ symbol: String, _ help: String, _ rank: Int, _ run: @escaping () -> Void) -> some View {
-        let nearest = desk == .composer ? rank == 0 : rank == 1, from: CGFloat = (desk == .composer ? -1 : 1) * (nearest ? 22 : 40)
-        return IconButton(symbol: symbol, help: help) { model.closeMenu(); run() }
-            .transition(.asymmetric(insertion: .offset(x: from).combined(with: .scale(scale: 0.5)).combined(with: .opacity).animation(Motion.small.delay(nearest ? 0 : 0.035)), removal: .opacity.animation(.easeOut(duration: 0.08))))
-    }
+    private var screen: some View { IconButton(symbol: "camera.viewfinder", help: "Screenshot") { model.closeMenu(); model.captureScreen() } }
+    private var file: some View { IconButton(symbol: "doc", help: "Choose files. You can also paste or drop them") { model.closeMenu(); model.onChoose?() } }
 }
