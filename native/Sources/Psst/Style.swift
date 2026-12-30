@@ -90,8 +90,6 @@ struct Chip: View {
     var pending = false
     let open: Bool
     let help: String
-    /// Its title gives way when the line is full.
-    var shrinks = false
     let action: () -> Void
     @State private var hovering = false
     @State private var pop = false
@@ -101,9 +99,8 @@ struct Chip: View {
             HStack(spacing: 5) {
                 Image(systemName: heard ? mark : symbol).font(.system(size: 10.5, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
-                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).contentTransition(.interpolate)
+                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).contentTransition(.interpolate).layoutPriority(1)
                 if let detail { Text(detail).font(.system(size: 12)).opacity(0.62).lineLimit(1).contentTransition(.interpolate) }
-                Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).opacity(0.5).rotationEffect(.degrees(open ? 180 : 0))
             }
             .foregroundStyle(heard ? tint : hovering || open ? Ink.text : Ink.soft)
             .shimmer(pending)
@@ -113,7 +110,6 @@ struct Chip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .fixedSize(horizontal: !shrinks, vertical: true)
         .scaleEffect(pop ? 1.09 : 1)
         .onHover { hovering = $0 }
         .animation(Motion.small, value: heard)

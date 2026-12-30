@@ -11,9 +11,8 @@ struct ComposerView: View {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
     /// What the buttons and the edges take of the height.
-    private var foot: CGFloat { tight ? 71 + 33 : 71 }
-    /// Beside the sidebar the narrow window has no room for all of them in one line. It is the window that decides, not the
-    /// names, so nothing moves while a name is found in the words.
+    private static let foot: CGFloat = 71
+    /// Beside the sidebar the narrow window has just enough room for the buttons.
     private var tight: Bool { model.makesRoom && !geometry.isWide }
 
     private var highlights: [PromptField.Highlight] {
@@ -34,7 +33,7 @@ struct ComposerView: View {
         let long = fold.isLong(model.draft, size: 17, titleOf: model.name(of:))
         VStack(alignment: .leading, spacing: 0) {
             PromptField(text: model.draft, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
-                        focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - foot : 190,
+                        focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot : 190,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
                         titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() })
                 .listsThreads()
@@ -46,14 +45,21 @@ struct ComposerView: View {
                 .frame(maxHeight: model.makesRoom ? .infinity : nil, alignment: .top)
                 .background { if model.makesRoom { Color.clear.contentShape(Rectangle()).onTapGesture(perform: model.focus).pointerStyle(.horizontalText) } }
             AttachmentStrip(attachments: model.draftFiles).padding(.horizontal, 18)
-            VStack(alignment: .leading, spacing: 5) {
-                if tight { HStack(spacing: 7) { chips }.frame(minHeight: 28) }
-                HStack(spacing: 7) {
-                    if !tight { chips }
-                    Spacer(minLength: 8)
-                    AttachButton(desk: .composer)
-                    SendCluster()
+            HStack(spacing: 7) {
+                if model.opening { OpeningLabel() } else {
+                    ChipRow {
+                        ProjectChip()
+                        ModelChip()
+                        if model.project?.repo == true, !model.wantsProject {
+                            // The paperclip needs its place while it is open.
+                            let covered = tight && model.menu == .attach(.composer)
+                            WorkspaceChip(short: tight).opacity(covered ? 0 : 1).allowsHitTesting(!covered).animation(Motion.small, value: covered)
+                        }
+                    }
                 }
+                Spacer(minLength: 0)
+                AttachButton(desk: .composer, covers: tight)
+                SendCluster()
             }
             .padding(.horizontal, 14)
             Notice().padding(.horizontal, 20).padding(.top, 9)
@@ -74,13 +80,31 @@ struct ComposerView: View {
         .animation(Motion.small, value: model.draft)
         .animation(Motion.small, value: model.opening)
     }
+}
 
-    @ViewBuilder private var chips: some View {
-        if model.opening { OpeningLabel() } else {
-            // The room that is left is for the name first.
-            ProjectChip().layoutPriority(1)
-            ModelChip()
-            if model.project?.repo == true, !model.wantsProject { WorkspaceChip() }
+/// The chips in one line. When it is full, the name of the project gives way first, and then the one of the model.
+private struct ChipRow: Layout {
+    private static let gap: CGFloat = 7, least: [CGFloat] = [74, 96]
+    private func widths(_ proposal: ProposedViewSize, _ views: Subviews) -> [CGFloat] {
+        var widths = views.map { $0.sizeThatFits(.unspecified).width }
+        var over = widths.reduce(0, +) + Self.gap * CGFloat(max(0, views.count - 1)) - (proposal.width ?? .infinity)
+        for (i, least) in Self.least.enumerated() where i < widths.count && over > 0 {
+            let less = min(over, max(0, widths[i] - least))
+            if less == 0 { continue }
+            // A name that is cut short ends at a letter, and the next chip follows there.
+            let width = views[i].sizeThatFits(ProposedViewSize(width: widths[i] - less, height: 26)).width
+            over -= widths[i] - width; widths[i] = width
+        }
+        return widths
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: widths(proposal, subviews).reduce(0, +) + Self.gap * CGFloat(max(0, subviews.count - 1)), height: 26)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (view, width) in zip(subviews, widths(ProposedViewSize(bounds.size), subviews)) {
+            view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: 26))
+            x += width + Self.gap
         }
     }
 }
@@ -117,7 +141,7 @@ private struct ProjectChip: View {
     var body: some View {
         Chip(symbol: "folder", title: model.projectTitle, detail: model.wantsProject && model.route?.newProject != nil ? "new" : nil,
              tint: Ink.project, heard: model.projectIsHeard || model.projectIsTagged, mark: model.projectIsTagged ? "at" : model.wantsProject ? "folder.badge.plus" : "sparkles",
-             pending: model.routing && !model.projectIsHeard && !model.projectIsTagged, open: model.menu == .project, help: "Project", shrinks: true) { model.toggleMenu(.project) }
+             pending: model.routing && !model.projectIsHeard && !model.projectIsTagged, open: model.menu == .project, help: "Project") { model.toggleMenu(.project) }
             .opensMenu(.project)
     }
 }
@@ -134,14 +158,16 @@ private struct ModelChip: View {
 
 /// Only Git can make a copy of a project, so without it there is nothing to choose.
 private struct WorkspaceChip: View {
+    let short: Bool
     @Environment(IslandModel.self) private var model
     var body: some View {
-        Chip(symbol: model.workspace.symbol, title: model.workspace.name, tint: Ink.soft, heard: false, open: model.menu == .workspace, help: model.workspace.about) { model.toggleMenu(.workspace) }
+        Chip(symbol: model.workspace.symbol, title: short ? model.workspace.short : model.workspace.name, tint: Ink.soft, heard: false, open: model.menu == .workspace, help: model.workspace.about) { model.toggleMenu(.workspace) }
             .opensMenu(.workspace)
     }
 }
 extension Workspace {
     var name: String { self == .folder ? "Project folder" : "New worktree" }
+    var short: String { self == .folder ? "Folder" : "Worktree" }
     var symbol: String { self == .folder ? "laptopcomputer" : "arrow.triangle.branch" }
     var about: String { self == .folder ? "The thread works right in your files" : "The thread gets a copy of the project on a branch of its own" }
 }

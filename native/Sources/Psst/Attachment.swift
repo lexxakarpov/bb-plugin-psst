@@ -272,10 +272,12 @@ struct FileChip: View {
 struct AttachButton: View {
     @Environment(IslandModel.self) private var model
     let desk: Desk
+    /// What is to the left does not make room, it goes away for as long.
+    var covers = false
     private static let one: CGFloat = 26, ways = 2 * one
     var body: some View {
         let open = model.menu == .attach(desk), room = open ? Self.ways : 0
-        Color.clear.frame(width: Self.one + room, height: Self.one).animation(nil, value: open)
+        Color.clear.frame(width: Self.one + (covers ? 0 : room), height: Self.one).animation(nil, value: open)
             .overlay(alignment: .trailing) {
                 HStack(spacing: 0) { screen; file }.fixedSize()
                     .opacity(open ? 1 : 0).allowsHitTesting(open).accessibilityHidden(!open)
