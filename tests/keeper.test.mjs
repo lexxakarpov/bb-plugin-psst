@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -53,11 +53,8 @@ test("only a process that runs from this folder is Psst, whatever number was wri
   assert.equal(await app.pid(), null, "that is this test");
   note("-1");
   assert.equal(await app.pid(), null);
-  const program = join(folder, "Psst.app/Contents/MacOS/Psst");
-  mkdirSync(join(folder, "Psst.app/Contents/MacOS"), { recursive: true });
-  writeFileSync(program, readFileSync("/bin/sleep"));
-  chmodSync(program, 0o755);
-  const child = spawn(program, ["30"], { stdio: "ignore" }), gone = new Promise((done) => child.on("exit", done));
+  // Only its name: a program of macOS that is copied into a Psst.app brings up a window that calls the app damaged.
+  const child = spawn("/bin/sleep", ["30"], { stdio: "ignore", argv0: join(folder, "Psst.app/Contents/MacOS/Psst") }), gone = new Promise((done) => child.on("exit", done));
   t.after(() => child.kill("SIGKILL"));
   await new Promise((done, fail) => (child.on("spawn", done), child.on("error", fail)));
   note(child.pid);
