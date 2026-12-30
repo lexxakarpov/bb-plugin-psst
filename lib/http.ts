@@ -109,12 +109,12 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
       { auth: "token" },
     );
 
-  const post = <T>(name: string, schema: z.ZodType<T>, run: (body: T) => Promise<unknown>) =>
+  const post = <T>(name: string, schema: z.ZodType<T>, run: (body: T, from: Caller | null) => Promise<unknown>) =>
     route("POST", "/" + name, async (c) => {
       const body = schema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: "Invalid request: " + name }, 400);
       try {
-        return c.json((await run(body.data)) ?? { ok: true });
+        return c.json((await run(body.data, caller(c))) ?? { ok: true });
       } catch (error) {
         bb.log.warn(`${name} failed: ${error instanceof Error ? error.message : String(error)}`);
         return c.json({ error: why(error, "bb could not do this") }, 409);
@@ -122,9 +122,10 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     });
 
   // `order`: what the last answer had, as long as the list is on screen.
-  post("state", z.strictObject({ order: z.array(z.string().max(300)).max(20_000).nullable() }), async ({ order }) =>
-    state.snapshot(revisions.revision, services.settings(), services.speech, services.usage.limits, order),
-  );
+  post("state", z.strictObject({ order: z.array(z.string().max(300)).max(20_000).nullable() }), async ({ order }, from) => ({
+    ...state.snapshot(revisions.revision, services.settings(), services.speech, services.usage.limits, order),
+    here: !from,
+  }));
   route("GET", "/events", (c) => revisions.stream(c.req.raw.signal));
   route("GET", "/chat", async (c) => {
     const threadId = id.safeParse(c.req.query("id"));

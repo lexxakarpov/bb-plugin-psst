@@ -171,6 +171,7 @@ final class PanelController {
         stage.onHover = { [weak self] in self?.hover($0) }
         stage.onFiles = { [weak self] in self?.write() }
         model.onChoose = { [weak self] in self?.choose() }
+        model.onChooseFolder = { [weak self] in self?.chooseFolder() }
         geometry.onStill = { [weak model] in model?.moving = !$0 }
         observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -202,17 +203,34 @@ final class PanelController {
     /// The Mac's own window for choosing files. Like this one, it takes the keyboard without making Psst the active app.
     private var choosing = false
     private func choose() {
+        let thread = model.layer == .chat ? model.pinnedId : nil
+        choose("Attach") { $0.allowsMultipleSelection = true } then: { [self] in model.take($0.map { .file($0) }, for: thread) }
+    }
+    private func chooseFolder() {
+        choose("Choose") { picker in
+            picker.canChooseFiles = false
+            picker.canChooseDirectories = true
+            picker.canCreateDirectories = true
+            picker.message = "New projects get their folders in here."
+            // One that is not there yet: it is made with the first project.
+            let now = URL(filePath: ((model.settings?.projectsFolder ?? "~") as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+            picker.directoryURL = (try? now.checkResourceIsReachable()) == true ? now : .homeDirectory
+        } then: { [self] in
+            if let folder = $0.first { model.set("projectsFolder", (folder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath) }
+        }
+    }
+    private func choose(_ verb: String, _ prepare: (NSOpenPanel) -> Void, then take: @escaping @MainActor ([URL]) -> Void) {
         guard !choosing, model.wide else { return }
         choosing = true
-        let thread = model.layer == .chat ? model.pinnedId : nil, picker = NSOpenPanel()
-        picker.allowsMultipleSelection = true
+        let picker = NSOpenPanel()
         picker.canChooseDirectories = false
-        picker.prompt = "Attach"
+        picker.prompt = verb
+        prepare(picker)
         picker.styleMask.insert(.nonactivatingPanel)
         picker.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
         picker.begin { [self] answer in
             choosing = false
-            if answer == .OK { model.take(picker.urls.map { .file($0) }, for: thread) }
+            if answer == .OK { take(picker.urls) }
             write()
         }
         picker.makeKeyAndOrderFront(nil)

@@ -156,9 +156,9 @@ task, too. A thread that works in a worktree has the name of its branch at the t
 without Git always uses its folder.
 
 **A new project.** “Create a new project called sunflower and build a landing page”, or “New project” in the project picker.
-It gets a folder with its name in `~/projects`, on the machine where bb runs; “Folder for new projects” in the settings of the plugin in bb takes another
-place. A folder that is there already is used as it is. If there is no task, the window creates the project
-and asks what to do in it.
+It gets a folder with its name in `~/projects`, on the machine where bb runs. “Projects folder” in the window's settings and in
+the first steps takes another place, and so does a click on the path below the name of a new project. A folder that is there
+already is used as it is. If there is no task, the window creates the project and asks what to do in it.
 
 ## Files, pictures and voice
 

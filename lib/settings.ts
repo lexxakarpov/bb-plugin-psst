@@ -3,6 +3,7 @@ import { z } from "zod";
 
 const readAfter = z.number().min(0).max(3600);
 const darkness = z.number().int().min(0).max(10);
+const projectsFolder = z.string().trim().max(1000).regex(/^(~|\/)/, "Begin with / or ~");
 /** Read by the window (PsstCore/Shortcuts.swift). */
 const shortcuts = z.string().max(4000);
 
@@ -53,6 +54,13 @@ export function defineSettings(bb: BbPluginApi) {
       experimental_schema: readAfter,
       default: 5,
     },
+    projectsFolder: {
+      type: "string",
+      label: "Projects folder",
+      description: "A project made in Psst gets a folder with its name in here, on the machine of bb.",
+      experimental_schema: projectsFolder,
+      default: "~/projects",
+    },
 
     autoSend: { type: "boolean", label: "Send after a pause", description: "Sends a dictation without waiting for “send it”.", default: false },
     autoSendSeconds: { type: "number", label: "Length of that pause", description: "In seconds.", experimental_schema: z.number().min(1).max(10), default: 2 },
@@ -67,13 +75,6 @@ export function defineSettings(bb: BbPluginApi) {
       default: "",
     },
 
-    projectsFolder: {
-      type: "string",
-      label: "Folder for new projects",
-      description: "A project made in Psst gets a folder with its name in here.",
-      experimental_schema: z.string().trim().max(1000).regex(/^(~|\/)/, "Begin with / or ~"),
-      default: "~/projects",
-    },
     aliases: {
       type: "string",
       label: "Other names of projects",
@@ -109,6 +110,7 @@ export const settingsPatch = z
     darkness,
     liveEyes: z.boolean(),
     sounds: z.boolean(),
+    projectsFolder,
     shortcuts,
   })
   .partial();

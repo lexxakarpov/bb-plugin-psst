@@ -291,6 +291,20 @@ private struct NewProject: View {
         .onAppear { typing = true }
     }
     private func create() { if let ready { model.addProject(ready) } }
+
+    /// Where it will be. A click takes another folder for it, and for those after it.
+    private struct Place: View {
+        @Environment(IslandModel.self) private var model
+        let folder: String, name: String
+        @State private var hovering = false
+        var body: some View {
+            Button { model.onChooseFolder?() } label: {
+                Text(folder + "/" + name).font(.system(size: 11)).foregroundStyle(hovering ? Ink.text : Ink.faint).lineLimit(1).truncationMode(.middle).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(model.snapshot?.here != true)
+            .onHover { hovering = $0 && model.snapshot?.here == true }.help(hovering ? "Choose another folder" : "")
+        }
+    }
 }
 
 private struct ModelMenu: View {
@@ -465,10 +479,11 @@ private struct SettingsMenu: View {
                 row("Sidebar", "sidebar.left", settings.sidebar, "sidebar", "The list of threads stands at the left, beside an open chat, too. Without it the list is below the field of a new thread, and the window is smaller.")
                 row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen", "The window gets wider while chats or files stand side by side, and goes back after that.")
                 SideChats(beside: settings.sideChat == "beside")
-                MenuTitle("Threads")
+                MenuTitle("Threads and projects")
                 row("Tell about all threads", "bell", settings.allAlerts, "allAlerts", "When a thread ends, fails or asks you something, a note drops out of the notch. Turned off, that is only for threads you started in Psst.")
                 row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject", "In the list, the threads of a project stand together below its name.")
                 ReadAfter(seconds: settings.readAfterSeconds)
+                ProjectsFolder(folder: settings.projectsFolder)
                 MenuTitle("Voice and sound")
                 row("Send after a pause", "timer", settings.autoSend, "autoSend", "Sends what you dictate as soon as you stop talking. Turned off, you say “send it” or press Enter.")
                 row("Sounds", "speaker.wave.2", settings.sounds, "sounds", "A quiet sound when something is sent, a screenshot is taken, or a thread ends or needs you.")
@@ -526,6 +541,70 @@ private struct MoreRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+    }
+}
+
+/// Where new projects go.
+private struct ProjectsFolder: View {
+    let folder: String
+    var body: some View {
+        HStack(spacing: 9) {
+            SettingName("Projects folder", "folder", "A project you make in Psst gets a folder with its name in here.")
+            Spacer(minLength: 6)
+            FolderPill(folder: folder)
+        }
+        .padding(.horizontal, 10).frame(height: 34)
+    }
+}
+
+/// The folder for new projects. A click opens the window of macOS for choosing one. If bb runs on another machine, this Mac
+/// does not see its folders, and the path is typed in place.
+struct FolderPill: View {
+    @Environment(IslandModel.self) private var model
+    let folder: String
+    var size: CGFloat = 12, height: CGFloat = 22
+    @State private var text: String?
+    @State private var hovering = false
+    @FocusState private var typing: Bool
+    var body: some View {
+        Group {
+            if let text {
+                TextField("~/projects", text: Binding { text } set: { self.text = $0 }).textFieldStyle(.plain).foregroundStyle(Ink.text).frame(width: 112)
+                    .focused($typing).onSubmit(save)
+                    .onKeyPress(.escape) { self.text = nil; return .handled }
+                    .task {
+                        // Not at once: the click that brought the field here still gives the keyboard to another one.
+                        try? await Task.sleep(for: .milliseconds(120))
+                        typing = true
+                    }
+                    .onChange(of: typing) { if !typing { save() } }
+            } else {
+                Button { if model.snapshot?.here == false { text = folder } else { model.onChooseFolder?() } } label: {
+                    Text(short).foregroundStyle(Ink.text).fixedSize()
+                        .padding(.horizontal, height * 0.42).frame(height: height).contentShape(Capsule())
+                }
+                .buttonStyle(.plain).padding(.horizontal, -height * 0.42)
+            }
+        }
+        .font(.system(size: size))
+        .padding(.horizontal, height * 0.42).frame(height: height)
+        .background(text != nil || hovering ? Ink.hover : Ink.fill, in: Capsule())
+        .onHover { hovering = $0 }
+        .help(short == folder ? "" : folder)
+        .accessibilityLabel("Projects folder: \(folder)")
+    }
+    /// The end of a long path says most: "…/work/clients".
+    private var short: String {
+        guard folder.count > 22 else { return folder }
+        let end = folder.suffix(21)
+        return "…" + (end.dropLast().firstIndex(of: "/").map { end[$0...] } ?? end)
+    }
+    private func save() {
+        guard let typed = text?.trimmingCharacters(in: .whitespaces) else { return }
+        text = nil
+        // A name alone is meant to be at home.
+        let path = typed.hasPrefix("/") || typed.hasPrefix("~") ? typed : "~/" + typed
+        if !typed.isEmpty, path != folder { model.set("projectsFolder", path) }
     }
 }
 

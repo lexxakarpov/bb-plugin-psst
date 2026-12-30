@@ -100,12 +100,12 @@ has the same settings in the same order, and a few more.
 | Tell about all threads | off | a note drops out of the notch for every thread, not only for those started in Psst |
 | Group by project | off | in the list |
 | Mark as read after | 5 s | that a finished thread was open; bb itself marks it at once |
+| Projects folder | `~/projects` | where a project you make in Psst gets its folder |
 | Send after a pause | off | sends a dictation without “send it” |
 | Sounds | on | |
 | Shortcuts | | all of them |
 | *In bb:* New threads work in | the project folder | the same choice as beside the field |
 | *In bb:* Length of that pause | 2 s | |
-| *In bb:* Folder for new projects | `~/projects` | |
 | *In bb:* Other names of projects | | what you call them when you speak |
 | *In bb:* Models that read your words | Sonnet 5.6, then GPT-6 Luna | without either, the default model of a provider you have |
 

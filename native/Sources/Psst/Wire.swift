@@ -26,6 +26,8 @@ struct Snapshot: Decodable {
     let sparing: Bool
     /// How much of their limits the accounts have spent. Empty: nobody knows.
     let limits: [Limits]
+    /// bb runs on this Mac, so its folders can be chosen here.
+    let here: Bool
     let projects: [Project]
     let models: [Model]
     var threads: [ThreadInfo]

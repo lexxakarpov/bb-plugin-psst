@@ -13,7 +13,7 @@ Psst is bb in the notch: a small Mac app where the user reads and answers thread
 - `bb psst route "<text>" --json`: which project, new project, model or existing thread a phrase selects, how many screenshots it asks for, and which model decided. Use it when the wrong project is picked, then suggest a line such as `my shop = webshop` in the `aliases` setting. The phrase may be in any language.
 - `bb psst say "<text>"`: puts text into the window. With `--send` it really sends: a thread is created, and a project too if the text asks for one. Only add it when the user asked for that.
 - A dictation is sent by a closing command in any language, such as “send it” or «отправляй» (then 1.5 s of silence), Enter or the button. A pause alone sends only with the `autoSend` setting on; it is off by default (`bb plugin config psst`).
-- The first time Psst starts, its window opens with the first steps: the keys, the microphone and the screen. The user brings them back with the gear, First steps, for example to grant a permission. A crossed-out microphone means that macOS does not allow it or that bb has no voice service; a click says which.
+- The first time Psst starts, its window opens with the first steps: the keys, the microphone, the screen and the folder for new projects. The user brings them back with the gear, First steps, for example to grant a permission. A crossed-out microphone means that macOS does not allow it or that bb has no voice service; a click says which.
 - `bb psst status` also names the voice service that reads dictations. It is the one bb uses for its own microphone button (`bb settings ai-services show`); with voice off there, Psst cannot take dictation. bb cloud counts its questions, so with it the words come in larger pieces.
 - The bb logo in the notch blinks and looks around while threads run. `bb plugin config psst` has the switch, `liveEyes`: off leaves a still logo while the window is folded. The same switch is in the window's settings menu, “Lively eyes”.
 - Where a new thread works is a choice beside the model, for projects with Git: “Project folder” or “New worktree”. It stays as it was chosen last (`workspace` = `folder` or `worktree`). A chat has the branch of a worktree at the top, beside the name of the project.
@@ -41,7 +41,7 @@ Psst is bb in the notch: a small Mac app where the user reads and answers thread
 - The line at the foot of the sidebar shows the limits of the accounts in use, asked once a minute: from the Account Pooler plugin (`bb pool status --json`) if it is on, otherwise those of the accounts bb is signed in with. No line means that nobody knows them.
 - `bb plugin logs psst`: voice service errors, build failures and models that did not answer.
 
-New projects go into the folder in the setting `projectsFolder` (`~/projects` at first) on the machine of the bb server, under their name; a folder that already exists there is used as it is.
+New projects go into the folder in the setting `projectsFolder` (`~/projects` at first; “Projects folder” in the window's settings menu and in the first steps) on the machine of the bb server, under their name; a folder that already exists there is used as it is.
 
 If screen recording is switched on in System Settings and Psst still asks for it, the entry belongs to a build with another signature. `tccutil reset ScreenCapture app.psst.island` followed by `bb psst restart` removes it; the user then allows it once more.
 

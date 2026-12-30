@@ -15,7 +15,7 @@ export const projectName = z
 /** "~/projects" as a path. */
 export function folderOf(typed: string, home = homedir()) {
   const path = typed.trim().replace(/^~(?=\/|$)/, home);
-  if (!isAbsolute(path)) throw new Error(`The folder for new projects is no full path: ${typed}. Change it in the settings of Psst in bb.`);
+  if (!isAbsolute(path)) throw new Error(`The projects folder is no full path: ${typed}. Change it in the settings of Psst.`);
   return path;
 }
 

@@ -28,10 +28,13 @@ struct WelcomeView: View {
                 Step(symbol: "camera.viewfinder", title: "Screen", about: model.permissions[.screen] == .refused ? "Switch Psst on in the list. macOS then starts it again." : "Show an agent what you see.", done: model.permissions[.screen] == .allowed) {
                     Consent(one: .screen)
                 }
+                if let folder = model.settings?.projectsFolder {
+                    Step(symbol: "folder", title: "Projects folder", about: "New projects get their folders in here.", done: false) { FolderPill(folder: folder, size: 12.5, height: 27) }
+                }
             }
             .padding(.horizontal, -10).padding(.top, 14)
             HStack(spacing: 12) {
-                Text("Both can wait. Psst asks when you need them.").font(.system(size: 12)).foregroundStyle(Ink.faint)
+                Text("All of it can wait. Psst asks when it needs something.").font(.system(size: 12)).foregroundStyle(Ink.faint)
                 Spacer(minLength: 8)
                 Pill(title: "Start", strong: true, action: model.start)
             }

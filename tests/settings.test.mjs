@@ -8,6 +8,8 @@ test("the window may switch the sidebar and set the reading time and its darknes
   assert.equal(settingsPatch.safeParse({ readAfterSeconds: 4000 }).success, false);
   assert.equal(settingsPatch.safeParse({ sidebar: "yes" }).success, false);
   assert.deepEqual(settingsPatch.parse({ widen: false }), { widen: false });
+  for (const projectsFolder of ["~/work", "/Volumes/code"]) assert.deepEqual(settingsPatch.parse({ projectsFolder }), { projectsFolder });
+  for (const projectsFolder of ["", "work", "./work"]) assert.equal(settingsPatch.safeParse({ projectsFolder }).success, false);
   assert.deepEqual(settingsPatch.parse({ darkness: 10 }), { darkness: 10 });
   assert.deepEqual(settingsPatch.parse({ shortcuts: "wide = command+b" }), { shortcuts: "wide = command+b" });
   assert.equal(settingsPatch.safeParse({ shortcuts: "x".repeat(4001) }).success, false);
