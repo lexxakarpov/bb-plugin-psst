@@ -393,7 +393,7 @@ final class ReplyHost: NSView {
         var tail = ReplyHost.narrow
         let fold = Fold()
     }
-    private static let narrow: CGFloat = 98, margin: CGFloat = 12, line: CGFloat = 36
+    private static let narrow: CGFloat = 98, roomy: CGFloat = 260, margin: CGFloat = 12, line: CGFloat = 36
     private let model: IslandModel, state = State(), ground = PlainLayer()
     private let field = Slip(), tail = Slip()
     private(set) var height = BoardView.answer
@@ -447,7 +447,10 @@ final class ReplyHost: NSView {
     private func place(moves: Bool = false) {
         let foot = Self.most - Self.margin
         ground.frame = CGRect(x: Self.margin, y: foot - low, width: max(0, width - 2 * Self.margin), height: low)
-        tail.put(CGRect(x: width - Self.margin - 1 - state.tail, y: foot - Self.line, width: state.tail, height: Self.line), moves: moves)
+        // Its frame stays the same whatever it holds: SwiftUI draws in a new one a frame later, and until then all of it would
+        // stand as far to the side as the width has changed.
+        let room = max(Self.roomy, state.tail)
+        tail.put(CGRect(x: width - Self.margin - 1 - room, y: foot - Self.line, width: room, height: Self.line), moves: moves)
     }
 
     /// `moves`: the next frame brings another width.
@@ -474,7 +477,12 @@ final class ReplyHost: NSView {
         return measured!.2
     }
     private var measured: (String, String?, CGFloat)?
-    override func hitTest(_ point: NSPoint) -> NSView? { convert(point, from: superview).y > bounds.height - height ? super.hitTest(point) : nil }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let inside = convert(point, from: superview)
+        guard inside.y > bounds.height - height else { return nil }
+        // Beside its buttons the tail is empty, and the field is meant.
+        return inside.x < width - Self.margin - 1 - state.tail ? field.hitTest(inside) : super.hitTest(point)
+    }
 }
 
 private struct ReplyField: View {
