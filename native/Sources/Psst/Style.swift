@@ -90,6 +90,8 @@ struct Chip: View {
     var pending = false
     let open: Bool
     let help: String
+    /// Its title gives way when the line is full.
+    var shrinks = false
     let action: () -> Void
     @State private var hovering = false
     @State private var pop = false
@@ -111,7 +113,7 @@ struct Chip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .fixedSize()
+        .fixedSize(horizontal: !shrinks, vertical: true)
         .scaleEffect(pop ? 1.09 : 1)
         .onHover { hovering = $0 }
         .animation(Motion.small, value: heard)

@@ -11,7 +11,10 @@ struct ComposerView: View {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
     /// What the buttons and the edges take of the height.
-    private static let foot: CGFloat = 71
+    private var foot: CGFloat { tight ? 71 + 33 : 71 }
+    /// Beside the sidebar the narrow window has no room for all of them in one line. It is the window that decides, not the
+    /// names, so nothing moves while a name is found in the words.
+    private var tight: Bool { model.makesRoom && !geometry.isWide }
 
     private var highlights: [PromptField.Highlight] {
         func mark(_ words: String?, _ color: Color, _ on: Bool = true) -> PromptField.Highlight? {
@@ -31,7 +34,7 @@ struct ComposerView: View {
         let long = fold.isLong(model.draft, size: 17, titleOf: model.name(of:))
         VStack(alignment: .leading, spacing: 0) {
             PromptField(text: model.draft, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
-                        focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot : 190,
+                        focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - foot : 190,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
                         titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() })
                 .listsThreads()
@@ -43,15 +46,14 @@ struct ComposerView: View {
                 .frame(maxHeight: model.makesRoom ? .infinity : nil, alignment: .top)
                 .background { if model.makesRoom { Color.clear.contentShape(Rectangle()).onTapGesture(perform: model.focus).pointerStyle(.horizontalText) } }
             AttachmentStrip(attachments: model.draftFiles).padding(.horizontal, 18)
-            HStack(spacing: 7) {
-                if model.opening { OpeningLabel() } else {
-                    ProjectChip()
-                    ModelChip()
-                    if model.project?.repo == true, !model.wantsProject { WorkspaceChip() }
+            VStack(alignment: .leading, spacing: 5) {
+                if tight { HStack(spacing: 7) { chips }.frame(minHeight: 28) }
+                HStack(spacing: 7) {
+                    if !tight { chips }
+                    AttachButton(desk: .composer)
+                    Spacer(minLength: 8)
+                    SendCluster()
                 }
-                AttachButton(desk: .composer)
-                Spacer(minLength: 8)
-                SendCluster()
             }
             .padding(.horizontal, 14)
             Notice().padding(.horizontal, 20).padding(.top, 9)
@@ -71,6 +73,14 @@ struct ComposerView: View {
         .animation(Motion.small, value: model.draftFiles)
         .animation(Motion.small, value: model.draft)
         .animation(Motion.small, value: model.opening)
+    }
+
+    @ViewBuilder private var chips: some View {
+        if model.opening { OpeningLabel() } else {
+            ProjectChip()
+            ModelChip()
+            if model.project?.repo == true, !model.wantsProject { WorkspaceChip() }
+        }
     }
 }
 
@@ -106,7 +116,7 @@ private struct ProjectChip: View {
     var body: some View {
         Chip(symbol: "folder", title: model.projectTitle, detail: model.wantsProject && model.route?.newProject != nil ? "new" : nil,
              tint: Ink.project, heard: model.projectIsHeard || model.projectIsTagged, mark: model.projectIsTagged ? "at" : model.wantsProject ? "folder.badge.plus" : "sparkles",
-             pending: model.routing && !model.projectIsHeard && !model.projectIsTagged, open: model.menu == .project, help: "Project") { model.toggleMenu(.project) }
+             pending: model.routing && !model.projectIsHeard && !model.projectIsTagged, open: model.menu == .project, help: "Project", shrinks: true) { model.toggleMenu(.project) }
             .opensMenu(.project)
     }
 }
