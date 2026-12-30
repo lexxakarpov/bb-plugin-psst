@@ -142,6 +142,8 @@ struct ChatItem: Decodable, Identifiable, Equatable {
     var from: Sender?
     /// The number bb knows it by, if the user can still change it.
     var edit: Int?
+    /// It came while the agent was at work, and bb cannot take an agent back to the middle of its turn.
+    var midway: Bool?
     var own: Bool { role == .user && from == nil }
 }
 

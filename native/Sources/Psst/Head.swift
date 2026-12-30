@@ -89,42 +89,59 @@ final class GlyphButton: NSView {
     override func accessibilityPerformPress() -> Bool { if !spins { action() }; return !spins }
 }
 
-/// A word that can be clicked, without a ground of its own.
+/// A word that can be clicked. It lights up while the pointer is on it.
 @MainActor
 final class WordButton: NSView {
-    private let label = LabelLayer(), title: String, action: () -> Void
-    private var area: NSTrackingArea?
-    private var hovering = false { didSet { if hovering != oldValue { paint() } } }
+    static let height: CGFloat = 20
+    private let ground = PlainLayer(), label = LabelLayer(), action: () -> Void
+    private var title = ""
+    /// The pointer is on it. Whoever shows it knows that.
+    var hovering = false { didSet { if hovering != oldValue { paint() } } }
+    /// Otherwise it only says why there is nothing to press.
+    private(set) var live = true
     init(_ title: String, action: @escaping () -> Void) {
-        (self.title, self.action) = (title, action)
+        self.action = action
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
+        ground.cornerRadius = Self.height / 2
+        ground.backgroundColor = Paint.hover
+        ground.opacity = 0
+        layer?.addSublayer(ground)
         layer?.addSublayer(label)
-        paint()
-        frame.size = CGSize(width: label.width + 16, height: 20)
-        now { label.place(CGPoint(x: 8, y: ((20 - label.height) / 2).rounded())) }
         setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(title)
+        name(title)
     }
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    private func paint() { now { label.write(Paint.words(title, .systemFont(ofSize: 11.5), hovering ? Paint.white(0.94) : Paint.faint)) } }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        guard area == nil else { return }
-        let next = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
-        addTrackingArea(next)
-        area = next
+
+    func name(_ title: String) { write(title, live: true) }
+    func tell(_ reason: String) { write(reason, live: false) }
+    private func write(_ next: String, live: Bool) {
+        guard next != title || live != self.live else { return }
+        (title, self.live) = (next, live)
+        setAccessibilityRole(live ? .button : .staticText)
+        setAccessibilityLabel(title)
+        paint()
+        frame.size = CGSize(width: label.width + 16, height: Self.height)
+        now {
+            ground.frame = bounds
+            label.place(CGPoint(x: 8, y: ((Self.height - label.height) / 2).rounded()))
+        }
     }
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
+    private func paint() {
+        let lit = live && hovering
+        now { label.write(Paint.words(title, .systemFont(ofSize: 11.5), lit ? Paint.white(1) : Paint.faint)) }
+        if ground.opacity != (lit ? 1 : 0) { ground.fade(to: lit ? 1 : 0, 0.12) }
+    }
     override func mouseDown(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { action() } }
-    override func accessibilityPerformPress() -> Bool { action(); return true }
+    override func mouseUp(with event: NSEvent) { if live, bounds.contains(convert(event.locationInWindow, from: nil)) { action() } }
+    override func accessibilityPerformPress() -> Bool {
+        if live { action() }
+        return live
+    }
 }
 
 /// What works in a chat. A click offers the others.

@@ -308,15 +308,22 @@ final class LabelLayer: CALayer {
 
     func write(_ next: NSAttributedString) {
         guard next != text else { return }
+        // Only the colour is new, and nobody will place it again for that.
+        let stays = next.string == text?.string ? room : -1
         text = next
         let line = CTLineCreateWithAttributedString(next), font = next.length > 0 ? next.attribute(.font, at: 0, effectiveRange: nil) as! NSFont : .systemFont(ofSize: 13)
         (self.line, shown, room) = (line, nil, -1)
         natural = CTLineGetTypographicBounds(line, nil, nil, nil)
         base = font.ascender.rounded()
         height = base + (-font.descender).rounded(.up)
+        if stays >= 0 { fit(stays) }
     }
     /// Its top left corner, and how much room there is.
     func place(_ point: CGPoint, room next: CGFloat = .infinity) {
+        fit(next)
+        position = CGPoint(x: point.x - 2, y: point.y - 1)
+    }
+    private func fit(_ next: CGFloat) {
         guard let line, let text else { return }
         let next = max(0, min(next, width))
         if next != room {
@@ -329,7 +336,6 @@ final class LabelLayer: CALayer {
             }
             bounds.size = CGSize(width: next + 4, height: height + 2)
         }
-        position = CGPoint(x: point.x - 2, y: point.y - 1)
     }
     override func draw(in context: CGContext) {
         MainActor.assumeIsolated {

@@ -73,8 +73,8 @@ field for the last one. Holding the button down on the message does the same. It
 and what came after it grows dim. Change it and press Enter: the new message takes the place of the old one, everything
 after it is gone, and the agent starts over from there, also if it is still working. Its background tasks are stopped. Files
 it has changed stay changed. Esc or “Cancel” leaves everything as it was, and what you had begun to write is back in the
-field. As in bb, a message you sent while the agent was working cannot be edited, and only Claude Code, Codex and Pi can go
-back.
+field. As in bb, a message you sent while the agent was working cannot be edited; pointed at, it says so. Only Claude Code,
+Codex and Pi can go back.
 
 **Messages from other threads.** When another thread writes into this one, its message stands on the left on a card with the
 name of that thread; a click on the name opens it. When a thread that an agent has started is done, has failed, was stopped or

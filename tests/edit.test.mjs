@@ -18,6 +18,8 @@ test("the messages bb itself lets the user edit can be edited, and no others", (
     { attachments: { imageUrls: ["https://e.com/a.png"], localFileDetails: [] } },
     { text: "a".repeat(64_001) },
   ]) assert.equal(seqOf(rest), undefined, JSON.stringify(rest).slice(0, 80));
+  const [late] = toChatItems([row({ turnRequest: { ...turnRequest, kind: "steer" } })]);
+  assert.deepEqual([late.midway, late.text], [true, "hello"], "the window tells why");
 });
 
 test("a long message comes back whole for editing, though not all of it is drawn", () => {

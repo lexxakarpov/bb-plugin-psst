@@ -20,6 +20,8 @@ export interface ChatItem {
   from?: Sender;
   /** One the user can still change: the number bb knows it by. */
   edit?: number;
+  /** It came while the agent was at work, and bb cannot take an agent back to the middle of its turn. */
+  midway?: true;
 }
 
 const MAX_TEXT = 24_000;
@@ -57,11 +59,13 @@ function open(rows: (Work | System)[], running: boolean): ChatItem[] {
 }
 
 type Said = Extract<Row, { kind: "conversation" }>;
-/** The same ones bb lets the user edit in its own window. */
-function editable(row: Said, text: string) {
-  if (row.role !== "user" || row.initiator !== "user" || row.attachments?.imageUrls.length || text.length > MAX_MESSAGE) return false;
+/** bb lets the user edit the same ones in its own window. All of their text goes back into the field. */
+function changes(row: Said, whole: string): Pick<ChatItem, "edit" | "midway"> & { text?: string } {
+  if (row.role !== "user" || row.initiator !== "user") return {};
   const { kind, status, isGrouped } = row.turnRequest;
-  return kind === "message" && status === "accepted" && !isGrouped;
+  if (kind === "steer") return { midway: true };
+  const can = kind === "message" && status === "accepted" && !isGrouped && !row.attachments?.imageUrls.length && whole.length <= MAX_MESSAGE;
+  return can ? { text: whole, edit: row.sourceSeqStart } : {};
 }
 
 function message(row: Said): ChatItem[] {
@@ -83,8 +87,7 @@ function message(row: Said): ChatItem[] {
   if (text) parts.push(...(row.role === "user" ? [{ kind: "text", text } as const] : splitMessage(text)));
   if (letter) return [{ ...blank, id: row.id, role: "user", text, parts, from: letter.from }];
   if (!parts.length) return [];
-  // All of its text goes back into the field.
-  return [{ ...blank, id: row.id, role: row.role, parts, ...(editable(row, whole) ? { text: whole, edit: row.sourceSeqStart } : { text }) }];
+  return [{ ...blank, id: row.id, role: row.role, text, parts, ...changes(row, whole) }];
 }
 
 /** `end`: whether the last steps are still going on, may be followed by more, or are over for good. */

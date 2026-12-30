@@ -191,11 +191,12 @@ final class PageView: NSView, Shelf {
         model.change(item, in: thread)
         if model.edits[thread]?.seq != item.edit { light(item, false) }
     }
-    /// The message at this place that can be changed, and where it stands. What is free below belongs to it, for the word “Edit”.
-    func editable(at point: CGPoint) -> (item: ChatItem, block: Block, frame: CGRect)? {
+    /// The message at this place that can be changed, or that cannot, for a reason worth a word, and where it stands. What is
+    /// free below belongs to it, for the word “Edit”.
+    func offer(at point: CGPoint) -> (item: ChatItem, block: Block, frame: CGRect)? {
         guard edited == nil else { return nil }
         for entry in entries.reversed() {
-            guard let item = entry.item, item.own, changes(item), let last = entry.blocks.last, entry.blocks.contains(where: \.near) else { continue }
+            guard let item = entry.item, item.own, changes(item) || item.midway == true && chat?.editable == true, let last = entry.blocks.last, entry.blocks.contains(where: \.near) else { continue }
             let all = entry.blocks.reduce(CGRect.null) { $0.union(extent(of: $1)) }
             guard CGRect(x: all.minX, y: all.minY - PageDocument.under, width: all.width, height: all.height + PageDocument.under).contains(point) else { continue }
             return (item, last, extent(of: last))
@@ -771,6 +772,7 @@ final class PageDocument: NSView {
         // A picture lies over it.
         let point = page?.model.viewing == true ? nil : point
         offer(point)
+        edit?.hovering = offered != nil && point.map { edit?.frame.contains($0) == true } == true
         let found = point.flatMap { page?.block(at: $0) }
         now {
             if let hovered, hovered !== found?.block { hovered.point(at: nil) }
@@ -781,6 +783,7 @@ final class PageDocument: NSView {
         let hint = found.flatMap { $0.block.hint(at: $0.place) }
         if toolTip != hint { toolTip = hint }
         guard let found else { return NSCursor.arrow.set() }
+        if let edit, edit.hovering { return edit.live ? NSCursor.pointingHand.set() : NSCursor.arrow.set() }
         if link(found.block, found.place) != nil || found.block.press(at: found.place) != nil { NSCursor.pointingHand.set() } else if words(found.block, found.place) != nil { NSCursor.iBeam.set() } else { NSCursor.arrow.set() }
     }
     private func own(_ found: (block: Block, place: CGPoint)) -> ChatItem? { found.block.extent.contains(found.place) ? page?.own(found.block) : nil }
@@ -909,18 +912,19 @@ final class PageDocument: NSView {
     // MARK: “Edit”
 
     /// Below a message of the user's so much stays free for it.
-    static let under: CGFloat = 21
+    static let under: CGFloat = 24
     private(set) var edit: WordButton?
     private(set) var offered: (item: ChatItem, block: Block)?
     /// Shows it below the message that the pointer is on.
     func offer() { if offered != nil || pointer != nil { offer(pointer) } }
     private func offer(_ point: CGPoint?) {
         let old = offered
-        if let (item, block, frame) = point.flatMap({ page?.editable(at: $0) }) {
+        if let (item, block, frame) = point.flatMap({ page?.offer(at: $0) }) {
             offered = (item, block)
             let edit = edit ?? WordButton("Edit") { [weak self] in self?.takeBack() }
             if self.edit == nil { self.edit = edit; addSubview(edit) }
-            now { edit.setFrameOrigin(CGPoint(x: (frame.maxX - edit.frame.width - 4).rounded(), y: frame.minY - 1 - edit.frame.height)) }
+            if item.edit == nil { edit.tell("Sent while the agent worked, so it can’t be edited") } else { edit.name("Edit") }
+            now { edit.setFrameOrigin(CGPoint(x: (frame.maxX - edit.frame.width - 4).rounded(), y: frame.minY - 2 - edit.frame.height)) }
             if old?.item.id != item.id { edit.isHidden = false; edit.layer?.opacity = 0; edit.layer?.fade(to: 1, 0.14) }
         } else if old != nil {
             offered = nil
@@ -929,7 +933,7 @@ final class PageDocument: NSView {
         }
     }
     private func takeBack() {
-        guard let item = offered?.item else { return }
+        guard let item = offered?.item, item.edit != nil else { return }
         select(nil, nil)
         page?.takeBack(item)
         offer(nil)
