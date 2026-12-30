@@ -55,4 +55,6 @@ mv "$app" "$old"
 if [ "$was" != "$(signature "$old")" ]; then
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$old" || true
   for one in ScreenCapture Accessibility; do tccutil reset "$one" app.psst.island || true; done
+  # Psst has not asked either, then (Permissions.swift).
+  for one in askedForScreen askedForMenus; do defaults delete app.psst.island "$one" 2>/dev/null || true; done
 fi

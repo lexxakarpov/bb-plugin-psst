@@ -48,6 +48,9 @@ final class Permissions {
     }
 
     static func openSettings(_ one: One) {
+        // An app is in the list for the screen only once it has asked, and the entry can be gone since: removed there, or by
+        // build.sh. If it is still there, this does nothing.
+        if one == .screen { CGRequestScreenCaptureAccess() }
         let page = switch one {
         case .microphone: "Privacy_Microphone"
         case .screen: "Privacy_ScreenCapture"
