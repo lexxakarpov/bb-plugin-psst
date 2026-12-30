@@ -476,7 +476,8 @@ private struct SettingsMenu: View {
     @ViewBuilder private var page: some View {
         if model.choosesKeys { ShortcutsPage { withAnimation(Motion.small) { model.choosesKeys = false } }.transition(.opacity) } else if let settings = model.settings {
             VStack(spacing: 0) {
-                MenuTitle("Appearance", first: true)
+                if let update = model.update { NewVersion(update: update) }
+                MenuTitle("Appearance", first: model.update == nil)
                 Darkness()
                 row("Lively eyes", "eyes", settings.liveEyes, "liveEyes", "The logo in the notch blinks, and looks around while threads work.")
                 MenuTitle("Window")
@@ -522,6 +523,33 @@ private struct SettingsMenu: View {
             .onHover { hovering = $0 }
             .accessibilityValue(on ? "on" : "off")
         }
+    }
+}
+
+/// What bb can install, and what has become of it.
+private struct NewVersion: View {
+    @Environment(IslandModel.self) private var model
+    let update: Update
+    @State private var hovering = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 9) {
+                SettingName("Psst \(update.version) is there", "arrow.down.circle", "bb installs it and then builds the app anew on your Mac. Psst leaves the notch for one to three minutes and comes back by itself. Your settings and the permissions stay.")
+                Spacer(minLength: 6)
+                if update.busy { Text("Installing…").font(.system(size: 12)).foregroundStyle(Ink.soft) } else {
+                    Button("Update", action: model.installUpdate).buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.black)
+                        .padding(.horizontal, 10).frame(height: 22).background(hovering ? .white : Ink.text, in: Capsule()).contentShape(Capsule())
+                        .onHover { hovering = $0 }
+                }
+            }
+            .frame(height: 34)
+            if let problem = update.problem, !update.busy {
+                Text(problem).font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(4).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 26).padding(.bottom, 6)
+            }
+        }
+        .padding(.horizontal, 10).padding(.top, 2)
     }
 }
 

@@ -25,6 +25,7 @@ import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, t
 import type { ChatPart } from "./parts.ts";
 import type { Catalog, Inside } from "./route-prompt.ts";
 import { parseAliases, type PsstSettings } from "./settings.ts";
+import type { Update } from "./updates.ts";
 import type { Speech } from "./voice.ts";
 
 export interface ProjectInfo {
@@ -73,6 +74,8 @@ export interface Snapshot {
   sparing: boolean;
   /** How much of their limits the accounts have spent. Empty: nobody knows. */
   limits: Limits[];
+  /** A new version of Psst that bb can install; null: there is none. */
+  update: Update | null;
   projects: ProjectInfo[];
   models: ModelInfo[];
   threads: ThreadInfo[];
@@ -401,7 +404,7 @@ export class State {
   }
 
   /** `order`: of the list on screen, which has to stay as it is. Null: nobody is looking at it. */
-  snapshot(revision: number, settings: PsstSettings, { service, sparing }: Pick<Speech, "service" | "sparing">, limits: Limits[], order: string[] | null = null): Snapshot {
+  snapshot(revision: number, settings: PsstSettings, { service, sparing }: Pick<Speech, "service" | "sparing">, limits: Limits[], update: Update | null = null, order: string[] | null = null): Snapshot {
     const { aliases: _aliases, enabled: _enabled, router: _router, ...visible } = settings;
     const fresh = arrange(this.threads, settings.groupByProject);
     return {
@@ -410,6 +413,7 @@ export class State {
       voice: service,
       sparing,
       limits,
+      update,
       projects: this.projects,
       models: this.models,
       threads: this.threads,

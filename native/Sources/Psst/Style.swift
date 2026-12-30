@@ -54,6 +54,8 @@ struct IconButton: View {
     var active = false
     /// Its menu is open.
     var held = false
+    /// There is something new behind it.
+    var news = false
     var width: CGFloat = 26
     let action: () -> Void
     @State private var hovering = false
@@ -73,6 +75,7 @@ struct IconButton: View {
             .foregroundStyle(active ? Color.black : hovering || held ? Ink.text : Ink.soft)
             .frame(width: width, height: width)
             .background(active ? Color.white : hovering || held ? Ink.hover : .clear, in: Circle())
+            .overlay(alignment: .topTrailing) { if news { Circle().fill(Ink.text).frame(width: 5, height: 5).offset(x: -3, y: 3) } }
             .contentShape(Circle())
     }
 }

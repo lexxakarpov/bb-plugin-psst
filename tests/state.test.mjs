@@ -94,7 +94,7 @@ test("the window gets its list ready to draw, and the next one, too", async () =
   const rows = [thread("a"), thread("b", { projectId: "q", updatedAt: old + 1 })];
   const state = bbWith(rows);
   await state.refresh();
-  const snapshot = (order) => state.snapshot(1, { groupByProject: true }, { service: null, sparing: false }, [], order);
+  const snapshot = (order) => state.snapshot(1, { groupByProject: true }, { service: null, sparing: false }, [], null, order);
   const ids = (sections) => sections.map(({ id, rows }) => id + ":" + rows.map((row) => row.id));
   const { list } = snapshot();
   assert.deepEqual(ids(list.sections), ["q:b", "p:a"]);

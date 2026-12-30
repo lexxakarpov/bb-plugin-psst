@@ -156,7 +156,7 @@ struct BandButtons: View {
             if model.desk == .chat {
                 IconButton(symbol: "square.and.pencil", help: "New thread" + model.hint(.new), action: model.openComposer)
             }
-            IconButton(symbol: "gearshape", help: "Settings" + model.hint(.settings), held: model.menu == .settings) { model.toggleMenu(.settings) }.opensMenu(.settings)
+            IconButton(symbol: "gearshape", help: (model.update.map { "Psst \($0.version) is there. " } ?? "") + "Settings" + model.hint(.settings), held: model.menu == .settings, news: model.update != nil) { model.toggleMenu(.settings) }.opensMenu(.settings)
             IconButton(symbol: "arrow.up.forward.app", help: "Open in bb" + model.hint(.openInBB)) {
                 model.showInBB(model.desk == .chat ? model.pinnedId : nil)
             }

@@ -15,6 +15,7 @@ import type { Revisions } from "./revisions.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { SeenElsewhere } from "./seen.ts";
 import type { State } from "./state.ts";
+import type { Updates } from "./updates.ts";
 import type { Speech } from "./voice.ts";
 
 const id = z.string().trim().min(1).max(256);
@@ -58,6 +59,7 @@ interface Services {
   router: Router;
   speech: Speech;
   usage: Usage;
+  updates: Updates;
   seenElsewhere: SeenElsewhere;
   settings: () => PsstSettings;
   save: (change: z.infer<typeof settingsPatch>) => Promise<unknown>;
@@ -124,7 +126,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
 
   // `order`: what the last answer had, as long as the list is on screen.
   post("state", z.strictObject({ order: z.array(z.string().max(300)).max(20_000).nullable() }), async ({ order }, from) => ({
-    ...state.snapshot(revisions.revision, services.settings(), services.speech, services.usage.limits, order),
+    ...state.snapshot(revisions.revision, services.settings(), services.speech, services.usage.limits, services.updates.update, order),
     here: !from,
   }));
   route("GET", "/events", (c) => revisions.stream(c.req.raw.signal));
@@ -309,4 +311,5 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   post("settings", settingsPatch, async (change) => {
     await services.save(change);
   });
+  post("update", z.strictObject({}), () => services.updates.start());
 }

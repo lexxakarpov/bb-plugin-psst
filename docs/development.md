@@ -30,3 +30,21 @@ npm run check:native
 node tests/router-eval.mjs claude-code claude-sonnet-5-6 low   # 124 phrases on a real model, about a minute
 bb plugin build . && bb plugin reload psst                     # after a change in app.tsx
 ```
+
+## Releasing
+
+A release is a tag `vX.Y.Z` on `main`, and nothing else has to be uploaded. bb's marketplace reads the newest tag about every half
+hour, and every bb that has Psst looks for one every six hours. bb offers it (`lib/updates.ts` puts that into the window) and
+installs it when the user says so.
+
+1. Set the new version in `package.json` and `package-lock.json` (`npm version X.Y.Z --no-git-tag-version`), and tell in
+   `CHANGELOG.md` what is new for the user. A fix is the last number, something new the middle one.
+2. Is something new in the core of Quiet Sidebar? Then release that first, and take its new tag into `dependencies`.
+3. Run the checks above and `bb plugin publish --check`, and commit.
+4. `git tag vX.Y.Z && git push origin main vX.Y.Z`
+
+- **A tag never moves.** A mistake is mended with the next version. bb keeps the version before, and goes back to it by itself if the
+  new one does not start.
+- **Settings may only grow.** bb keeps those of the user, so a new one needs a default, and an old one keeps its meaning.
+- **A newer bb** goes into `engines.bb` in `package.json`. Whoever has an older one stays on the last version that fits.
+- **The app is built anew on every Mac** only if something in `native/` has changed.

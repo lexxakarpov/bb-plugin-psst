@@ -10,6 +10,7 @@ import { Router } from "./lib/router.ts";
 import { defineSettings } from "./lib/settings.ts";
 import { State } from "./lib/state.ts";
 import { Tour } from "./lib/tour.ts";
+import { Updates } from "./lib/updates.ts";
 import { Speech } from "./lib/voice.ts";
 
 const COMMANDS = {
@@ -39,6 +40,7 @@ export default async function psst(bb: BbPluginApi) {
   const macs = new Macs(bb, { enabled: () => settings.enabled, revisions, changed: () => bb.realtime.publish(NATIVE, macs.told), moved: () => void state.reload() });
   const speech = new Speech(bb);
   const usage = new Usage(bb, () => revisions.bump());
+  const updates = new Updates(bb, () => revisions.bump());
   const tour = new Tour();
 
   const router = new Router(bb, {
@@ -61,6 +63,7 @@ export default async function psst(bb: BbPluginApi) {
     router,
     speech,
     usage,
+    updates,
     seenElsewhere: (...picture) => macs.seen(...picture),
     settings: () => settings,
     save: (change) => handle.experimental_set(change),
@@ -90,7 +93,7 @@ export default async function psst(bb: BbPluginApi) {
       let next: NodeJS.Timeout | undefined;
       let wait = RETRY_FIRST;
       const look = async (catalog = false) => {
-        await Promise.all([refresh(catalog), usage.refresh()]);
+        await Promise.all([refresh(catalog), usage.refresh(), updates.refresh()]);
         wait = state.complete && speech.service ? LOOK_EVERY : Math.min(wait * 2, LOOK_EVERY);
         if (!signal.aborted) next = setTimeout(() => void look(), wait);
       };
@@ -119,6 +122,8 @@ export default async function psst(bb: BbPluginApi) {
     threads: state.threads.length,
     /** Who turns a dictation into text; null: bb has none. */
     voice: speech.service,
+    /** A newer version that bb can install; null: there is none. */
+    update: updates.update?.version ?? null,
     lastError: state.lastError ?? speech.lastError,
   });
 
@@ -195,6 +200,7 @@ export default async function psst(bb: BbPluginApi) {
           (now.macs.map((mac) => `${mac.name}: ${how(mac)}\n`).join("") || `${now.problem ?? "bb is still looking for its machines"}\n`) +
           `${now.projects} projects, ${now.models} models, ${now.threads} threads\n` +
           `Dictation: ${now.voice ? `${now.voice}, as in bb` : "off, bb has no voice service"}` +
+          (now.update ? `\nVersion ${now.update} is there. To install it: bb plugin update psst` : "") +
           (now.lastError ? `\nLast error: ${now.lastError}` : ""),
       };
     },

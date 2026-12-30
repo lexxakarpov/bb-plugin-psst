@@ -150,6 +150,12 @@ has the same settings in the same order, and a few more.
 
 It takes about 330 MB, nearly all of it what the compiler keeps for the next update.
 
+## Updates
+
+A small dot at the gear means that there is a new version: open the settings and press **Update**. bb installs it, Psst builds itself
+anew, and in one to three minutes it is back in the notch, with your settings and permissions. If a version does not start, bb puts
+the old one back. In the Terminal: `bb plugin update psst`. Nothing is installed without you.
+
 ## In the Terminal
 
 ```sh

@@ -502,4 +502,7 @@ extension IslandModel {
     func set(_ setting: String, _ value: Any) {
         perform { [self] in try await client.post("settings", [setting: value]) }
     }
+    func installUpdate() {
+        perform { [self] in try await client.post("update", [:]) }
+    }
 }

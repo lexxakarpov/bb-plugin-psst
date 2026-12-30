@@ -330,6 +330,7 @@ final class IslandModel {
     /// The window is shared.
     var several: Bool { (tiles?.ids.count ?? 0) > 1 }
     var limits: [Limits] { snapshot?.limits ?? [] }
+    var update: Update? { snapshot?.update }
     var wide: Bool { layer == .composer || layer == .chat }
     /// The steps from thread to thread are meant for the window: it has the keyboard, or is about to.
     var takesArrows: Bool { wide ? takesKeyboard : pressed || entering != nil }

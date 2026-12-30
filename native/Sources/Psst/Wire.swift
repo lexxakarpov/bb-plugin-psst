@@ -26,6 +26,8 @@ struct Snapshot: Decodable {
     let sparing: Bool
     /// How much of their limits the accounts have spent. Empty: nobody knows.
     let limits: [Limits]
+    /// A new version of Psst that bb can install; nil: there is none.
+    let update: Update?
     /// bb runs on this Mac, so its folders can be chosen here.
     let here: Bool
     let projects: [Project]
@@ -49,6 +51,14 @@ struct ThreadLines: Decodable {
     /// Handed back with the next question, it keeps everything where it is.
     let order: [String]
     var ids: [String] { sections.flatMap { $0.rows.map(\.id) } }
+}
+
+struct Update: Decodable, Equatable {
+    let version: String
+    /// bb is at it. When it is done, it ends this app and builds the new one.
+    let busy: Bool
+    /// Why the last attempt came to nothing.
+    let problem: String?
 }
 
 struct Limits: Decodable, Identifiable, Equatable {
