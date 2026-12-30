@@ -18,6 +18,9 @@ that is the answer; or write one of your own and press Enter. Several questions 
 back. ✕ dismisses them all. A request for permission has the same buttons as in bb, such as “Allow”, “Allow for session” and
 “Deny”.
 
+**Plans.** A plan that waits for your yes stands above its buttons “Reject” and “Approve”. A long one opens beside the chat, the
+window gets wider for it, and it closes when you have decided. Closed too early, “Read” brings it back.
+
 **Secrets.** When an agent needs a key or a password, it asks for it with bb's own form, and that form stands in the chat too.
 What you type goes only into the file named below the fields. The agent does not see it, and Psst does not keep it.
 

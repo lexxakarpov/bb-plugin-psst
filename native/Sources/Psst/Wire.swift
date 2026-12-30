@@ -186,6 +186,7 @@ struct ChatPart: Decodable, Equatable {
     var name: String?, size: Int?
     /// Where a click on the picture leads, if not to the picture itself.
     var link: String?
+    init(_ text: String) { (kind, self.text, source, path, alt, html, height, seq) = (.text, text, nil, nil, nil, nil, nil, nil) }
     /// A page for a browser, and not a Markdown file.
     var isWeb: Bool { kind == .page && !["md", "markdown"].contains(((path ?? "") as NSString).pathExtension.lowercased()) }
 }
@@ -234,6 +235,11 @@ struct Ask: Decodable, Identifiable, Equatable {
     let id: String, kind: Kind, title: String, about: String, detail: String, plan: String
     /// `partial`: there is more to it than is shown here.
     let choices: [Choice], questions: [Question], dismissible: Bool, partial: Bool
+    /// A plan that takes more than the window has room for is read beside the chat.
+    var long: Bool {
+        guard kind == .plan else { return false }
+        return plan.utf8.count > 6000 || plan.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + 1 + $1.count / 90 } > 26
+    }
 }
 
 /// Something that goes on in a thread beside its agent, and often long after the agent has finished its turn.

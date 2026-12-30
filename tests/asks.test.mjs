@@ -128,8 +128,8 @@ test("access is told in words and granted as it was asked for, and changes to fi
 });
 
 test("a plan is approved or rejected, and a very long one is not sent whole", () => {
-  const card = askOf(approval({ kind: "plan", plan: "x".repeat(30_000), planFilePath: null }, { availableDecisions: ["allow_once", "deny"] }));
-  assert.deepEqual([card.kind, card.choices.map(({ label }) => label), card.partial, card.plan.length], ["plan", ["Approve", "Reject"], true, 24_001]);
+  const card = askOf(approval({ kind: "plan", plan: "x".repeat(230_000), planFilePath: null }, { availableDecisions: ["allow_once", "deny"] }));
+  assert.deepEqual([card.kind, card.choices.map(({ label }) => label), card.partial, card.plan.length], ["plan", ["Approve", "Reject"], true, 200_001]);
 });
 
 test("a server gets each field of its form in the type it wants, within its limits", async () => {

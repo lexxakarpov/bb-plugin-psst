@@ -61,7 +61,7 @@ final class BoardView: FlatView {
                 guard let sheet = model.sheets[owner] else { continue }
                 tile.head.show(.init(
                     thread: owner, title: sheet.name, project: sheet.place, front: owner == front, several: several, first: false, movable: movable, keys: keys,
-                    file: .init(path: sheet.path, name: sheet.name, icon: sheet.isPicture ? "photo" : sheet.page != nil ? "doc.richtext" : "doc.text", here: sheet.here, attached: sheet.attached, back: !sheet.trail.isEmpty, page: sheet.page)))
+                    file: .init(path: sheet.plan ? "" : sheet.path, name: sheet.name, icon: sheet.plan ? "checklist" : sheet.isPicture ? "photo" : sheet.page != nil ? "doc.richtext" : "doc.text", here: sheet.here, attached: sheet.attached, back: !sheet.trail.isEmpty, page: sheet.page)))
                 tile.stand(front: !several || owner == front, waits: owner == front && model.pinnedId != front, taken: model.carriedId == id, shown)
                 tile.page.show(sheet, pull)
                 continue

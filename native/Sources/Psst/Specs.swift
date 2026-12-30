@@ -49,6 +49,11 @@ struct Reader {
             return specs
         }
     }
+    /// What an agent asks. A short plan is read in the chat, right above the buttons.
+    func read(_ ask: Ask) -> [Spec] {
+        let key = "ask " + ask.id, plan = ask.kind == .plan && !ask.long ? ask.plan : ""
+        return read([ChatPart(plan)], key + " plan", inset: 0, gap: 13, most: 300) + [Spec(key: key, what: .ask(ask))]
+    }
     /// A file. Its blocks are known by what is written in them: when it changes, those that nobody has touched stay.
     func sheet(_ item: ChatItem) -> [Spec] {
         if item.parts.count == 1, item.parts[0].isWeb { return [Spec(key: item.id, what: .page(item.parts[0], whole: true))] }

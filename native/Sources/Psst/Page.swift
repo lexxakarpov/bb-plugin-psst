@@ -264,7 +264,7 @@ final class PageView: NSView, Shelf {
         var specs: [Spec] = []
         if let chat {
             if chat.status == .running, chat.items.last?.pending != true { specs.append(Spec(key: "thinking", what: .thinking)) }
-            specs += chat.asks.map { Spec(key: "ask " + $0.id, what: .ask($0)) }
+            specs += chat.asks.flatMap(reader.read)
             if chat.items.isEmpty, chat.status != .running, model.info(chat.id)?.side == true { specs.append(Spec(key: "hint", what: .hint)) }
             if isFile, chat.items.allSatisfy(\.parts.isEmpty) { specs.append(Spec(key: "empty", what: .small("This file is empty", failed: false))) }
         } else { specs.append(Spec(key: "skeleton", what: .skeleton)) }
@@ -851,6 +851,15 @@ final class PageDocument: NSView {
         click?()
     }
 
+    /// What scrolls in itself, a long printout or a wide table, gets the wheel as long as it can go that way. Otherwise the
+    /// chat goes on, whatever is under the pointer.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard let hit, let event = NSApp.currentEvent, event.type == .scrollWheel else { return hit }
+        let inside = sequence(first: hit, next: \.superview).prefix { $0 !== self }.compactMap { $0 as? NSScrollView }
+        return inside.isEmpty || inside.contains { $0.goes(event.scrollingDeltaX, event.scrollingDeltaY) } ? hit : self
+    }
+
     // MARK: The selection
 
     func select(_ from: Spot?, _ to: Spot?) {
@@ -970,6 +979,17 @@ final class Spoken: NSAccessibilityElement {
         setAccessibilityParent(parent)
     }
     override func accessibilityPerformPress() -> Bool { press?(); return press != nil }
+}
+
+private extension NSScrollView {
+    /// Whether there is more to see that way. Two fingers that only lie there may go up or down.
+    func goes(_ x: CGFloat, _ y: CGFloat) -> Bool {
+        guard let all = documentView?.frame else { return false }
+        let seen = contentView.bounds
+        if abs(x) > abs(y) { return x > 0 ? seen.minX > all.minX + 1 : seen.maxX < all.maxX - 1 }
+        if y == 0 { return seen.height < all.height - 1 }
+        return (y > 0) == contentView.isFlipped ? seen.minY > all.minY + 1 : seen.maxY < all.maxY - 1
+    }
 }
 
 @MainActor

@@ -111,6 +111,8 @@ final class IslandModel {
     var tiled: [String: Chat] = [:]
     /// The files that are open, by the thread each was opened from.
     var sheets: [String: Sheet] = [:]
+    /// The plans that have been opened.
+    @ObservationIgnored var unrolled: Set<String> = []
     /// The thread whose file was opened or clicked last. Esc and ⌘W are for the file then.
     var reading: String?
     /// Counts what is opened. Only the last link counts.

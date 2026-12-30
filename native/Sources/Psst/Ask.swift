@@ -16,15 +16,14 @@ struct AskCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             switch ask.kind {
-            case .permission: permission
-            case .plan: plan
+            case .permission, .plan: permission
             case .questions: question
             case .secrets: SecretsForm(ask: ask, thread: thread, send: answer, dismiss: dismiss)
             case .elsewhere: AskHead(title: ask.title) { AskButton("Open in bb") { model.showInBB(thread) } }
             }
         }
         .padding(.leading, 12).padding(.trailing, 9).padding(.vertical, 9)
-        .frame(maxWidth: ask.kind == .plan ? .infinity : 520, alignment: .leading)
+        .frame(maxWidth: 520, alignment: .leading)
         .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .disabled(sent).opacity(sent ? 0.55 : 1)
         .animation(.easeOut(duration: 0.14), value: sent)
@@ -40,7 +39,7 @@ struct AskCard: View {
     }
     private func dismiss() { answer(["dismiss": true]) }
 
-    // MARK: Permissions and plans
+    // MARK: Permissions, and plans that are read above or beside
 
     /// What allows no more than is needed now.
     private var leading: String? { ["allow_once", "allow_for_session"].first { id in ask.choices.contains { $0.id == id } } }
@@ -50,6 +49,7 @@ struct AskCard: View {
         return ask.choices.sorted { rank($0) < rank($1) }
     }
     @ViewBuilder private var buttons: some View {
+        if ask.long, model.sheets[thread]?.path != ask.id { AskButton("Read") { model.open(ask, in: thread) } }
         if ask.partial { AskButton("Open in bb") { model.showInBB(thread) } }
         ForEach(decisions) { option in
             AskButton(option.label, strong: option.id == leading) { answer(["choose": option.id]) }
@@ -76,11 +76,6 @@ struct AskCard: View {
         .padding(.leading, AskHead<EmptyView>.inset)
         // However long they are, they say nothing about the room for the buttons.
         .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
-    }
-    @ViewBuilder private var plan: some View {
-        AskHead(title: ask.title)
-        Markdown(source: ask.plan).padding(.leading, AskHead<EmptyView>.inset)
-        Flow(gap: 5, trailing: true) { buttons }.frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     // MARK: Questions

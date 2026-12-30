@@ -150,7 +150,7 @@ extension IslandModel {
             let from = file ? sheets[thread] : nil
             // A place in the message itself.
             if from == nil, text.hasPrefix("#") { return }
-            openFile(text, in: thread, from: from?.path, trail: from.map { $0.trail + [$0.path] } ?? [])
+            openFile(text, in: thread, from: from.flatMap { $0.plan ? nil : $0.path }, trail: from.map { $0.trail + [$0.path] } ?? [])
         }
     }
     /// Opens what was sent with a message.
@@ -169,6 +169,7 @@ extension IslandModel {
     /// Back to the file it was opened from. The first one is closed.
     func leaveFile(of thread: String) {
         guard let last = sheets[thread]?.trail.last else { return close(Tiles.file(of: thread)) }
+        if let plan = chat(of: thread)?.asks.first(where: { $0.id == last }) { return open(plan, in: thread, back: true) }
         openFile(Link.to(last), in: thread, trail: sheets[thread]!.trail.dropLast(), back: true)
     }
     private func openFile(_ link: String, in thread: String, from: String? = nil, trail: [String], back: Bool = false, attached: String? = nil) {
@@ -201,6 +202,25 @@ extension IslandModel {
             try spread(next, in: thread)
         }
     }
+    /// Opens a plan to read it beside its chat.
+    func open(_ plan: Ask, in thread: String, back: Bool = false) {
+        visits += 1
+        let visit = visits
+        perform(in: thread) { [self] in
+            await Markdown.prepare([.init(text: plan.plan, typed: false)])
+            guard visit == visits else { return }
+            try spread(Sheet(plan, visit: visit, back: back), in: thread)
+        }
+    }
+    /// A long plan opens by itself, once, and goes when it has been decided on.
+    private func unroll(_ chat: Chat) {
+        let id = Tiles.file(of: chat.id), sheet = tiles?.contains(id) == true ? sheets[chat.id] : nil
+        if let plan = chat.asks.last(where: \.long) {
+            // What else is being read there stays.
+            guard unrolled.insert(plan.id).inserted, sheet?.plan != false, sheet != nil || (tiles?.ids.count ?? 0) < Tiles.most else { return }
+            open(plan, in: chat.id)
+        } else if sheet?.plan == true { close(id) }
+    }
     /// Gives it the place for the file of this thread.
     private func spread(_ next: Sheet, in thread: String) throws {
         let id = Tiles.file(of: thread)
@@ -209,14 +229,16 @@ extension IslandModel {
         sheets[thread] = next
         if thread == pinnedId { reading = thread }
         guard !tiles.contains(id) else { return }
-        shift(to: tiles.placing(id, at: .beside(thread, settings?.sideChat == "beside" ? .right : .bottom)), fresh: [id])
+        // A plan has much to read, and the window gets wider for it.
+        let right = settings?.sideChat == "beside" || next.plan && settings?.widen == true && tiles.columns == 1
+        shift(to: tiles.placing(id, at: .beside(thread, right ? .right : .bottom)), fresh: [id])
         follow()
     }
     /// Reads an open file again and again: often an agent is just writing it.
     private func watcher(of thread: String) -> Task<Void, Never> {
         Task { [weak self] in
             while !Task.isCancelled, let self {
-                if let sheet = sheets[thread], sheet.page == nil, let file = try? await client.file(Link.to(sheet.path), in: thread, known: sheet.mark), let parts = file.parts, file.path == sheet.path {
+                if let sheet = sheets[thread], sheet.page == nil, !sheet.plan, let file = try? await client.file(Link.to(sheet.path), in: thread, known: sheet.mark), let parts = file.parts, file.path == sheet.path {
                     await Markdown.prepare(parts.compactMap { $0.text.map { .init(text: $0, typed: false) } })
                     while moving, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(30)) }
                     if !Task.isCancelled, sheets[thread]?.visit == sheet.visit { sheets[thread]?.take(file) }
@@ -351,6 +373,7 @@ extension IslandModel {
     private func put(_ next: Chat) {
         if next.id == pinnedId { if next != chat { chat = next } } else if next != tiled[next.id] { tiled[next.id] = next }
         missEdit(in: next)
+        unroll(next)
     }
     /// The messages before those that are there. A chat asks for them long before anyone has read that far back.
     func dig(_ id: String) {

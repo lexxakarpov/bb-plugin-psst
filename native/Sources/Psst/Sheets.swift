@@ -19,6 +19,8 @@ struct Sheet: Equatable {
     let here: Bool, attached: Bool
     /// Another number each time something is opened.
     let visit: Int
+    /// It is the plan of an agent that waits for a yes. Its path is the number of that question.
+    let plan: Bool
     /// The files that led to it.
     var trail: [String]
     private(set) var mark: String, chat: Chat
@@ -29,7 +31,7 @@ struct Sheet: Equatable {
     init?(_ file: LinkedFile, visit: Int, trail: [String], back: Bool) {
         guard let parts = file.parts else { return nil }
         (path, name, place, here, attached, mark) = (file.path, file.name, file.place, file.here, file.attached, file.mark)
-        (self.visit, self.trail) = (visit, trail)
+        (self.visit, self.trail, plan) = (visit, trail, false)
         goal = if back { .back } else if let line = file.at?.line { .line(line) } else if let heading = file.at?.heading { .heading(heading) } else if let text = file.at?.text { .text(text) } else { .top }
         chat = Self.chat(file.path, parts, visit)
     }
@@ -40,8 +42,13 @@ struct Sheet: Equatable {
         part.mark = String(page.mark)
         name = part.html == nil ? file.lastPathComponent : page.title ?? "Page"
         (path, place, here, attached, mark) = (page.path ?? "", file.deletingLastPathComponent, page.here, false, "")
-        (self.visit, trail, goal) = (visit, [], .top)
+        (self.visit, trail, goal, plan) = (visit, [], .top, false)
         chat = Self.chat(page.path ?? "page \(page.mark)", [part], visit)
+    }
+    init(_ ask: Ask, visit: Int, back: Bool) {
+        (path, name, place, here, attached, mark, plan) = (ask.id, "Plan", "", false, false, "", true)
+        (self.visit, trail, goal) = (visit, [], back ? .back : .top)
+        chat = Self.chat(ask.id, [ChatPart(ask.plan)], visit)
     }
     /// It has changed while it is open.
     mutating func take(_ file: LinkedFile) {
