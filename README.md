@@ -85,8 +85,8 @@ Hold the second press of ⌥⌥ and speak. The words appear as you go, and a mod
 
 ## Settings
 
-The gear in the window has all you need day to day. The page of the plugin in bb has the same settings in the same order, and a few
-more.
+The gear in the window has all you need day to day, and the ⓘ beside a setting tells what it is for. The page of the plugin in bb
+has the same settings in the same order, and a few more.
 
 <img src="screenshots/settings.jpg" alt="The settings in the window" width="720">
 

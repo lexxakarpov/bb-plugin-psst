@@ -39,7 +39,6 @@ final class BoardView: FlatView {
         bar.onHeight = { [weak self] in self?.answered() }
         model.onTiles = { [weak self] in self?.turn($0) }
         geometry.anchors[.runs] = { [weak self] in self.flatMap { $0.tiles[model.front ?? ""]?.head.choice } }
-        geometry.anchors[.chat] = { [weak self] in self.flatMap { $0.tiles[model.front ?? ""]?.head.deeds } }
         watch = Watch { [weak self] in self?.sync() }
     }
     required init?(coder: NSCoder) { nil }
@@ -69,12 +68,12 @@ final class BoardView: FlatView {
             }
             // The name is there before the messages are.
             let thread = id == front ? model.pinnedId ?? id : id, chat = model.chat(of: thread), info = model.info(thread), runs = model.runs(of: thread)
-            let project = chat?.projectName ?? info?.projectName ?? "", place = [project == "Personal" ? "" : project, info?.worktree ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            let project = chat?.projectName ?? info?.projectName ?? ""
             tile.head.show(.init(
-                thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", project: place,
+                thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", project: project == "Personal" ? "" : project, worktree: info?.worktree ?? "",
                 model: runs?.model ?? "", effort: runs?.effort.map(Effort.name) ?? "", status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
                 forking: model.forking == thread, typed: model.renaming.flatMap { $0.id == thread ? $0.name : nil },
-                front: id == front, several: several, first: id == first, movable: movable, keys: keys, open: thread == model.pinnedId ? model.menu : nil))
+                front: id == front, several: several, first: id == first, movable: movable, keys: keys, choosing: model.menu == .runs && thread == model.pinnedId))
             tile.stand(front: !several || id == front, waits: thread != id, taken: model.carriedId == thread, shown)
             tile.tasks.show(model.chat(of: id)?.background)
             tile.page.show(model.chat(of: id), pull)

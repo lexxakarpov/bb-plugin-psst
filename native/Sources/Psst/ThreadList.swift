@@ -101,7 +101,14 @@ struct ThreadList: View {
             .background(open ? front ? Ink.hover : Ink.fill : hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(alignment: .trailing) {
                 if pointed {
-                    IconButton(symbol: "arrow.up.forward.app", help: "Open in bb") { model.showInBB(thread.id) }.padding(.trailing, 5)
+                    HStack(spacing: 0) {
+                        if model.forking == thread.id { Spinner(size: 11).frame(width: Self.button, height: Self.button) } else {
+                            IconButton(symbol: "plus.bubble", help: "Side chat. It knows this thread and says nothing in it", width: Self.button) { model.sideChat(of: thread.id) }
+                        }
+                        IconButton(symbol: "archivebox", help: "Archive", width: Self.button, action: archive)
+                        IconButton(symbol: "arrow.up.forward.app", help: "Open in bb", width: Self.button) { model.showInBB(thread.id) }
+                    }
+                    .padding(.trailing, 5)
                 }
             }
             // When the row moves, all of it moves, also what has just changed.
@@ -112,6 +119,7 @@ struct ThreadList: View {
             .accessibilityAction(.default, enter).accessibilityAction(named: "Rename", rename)
             .accessibilityAction(named: thread.status.unread == true ? "Mark read" : "Mark unread", turn).accessibilityAction(named: "Archive", archive)
         }
+        private static let button: CGFloat = 25
         private func enter() { model.enter(thread) }
         private func rename() { model.rename(thread.id) }
         private func archive() { model.archive(thread.id) }
@@ -144,7 +152,7 @@ struct ThreadList: View {
                 }
                 Text(age).fixedSize().font(.system(size: Look.note)).foregroundStyle(Ink.faint).monospacedDigit().opacity(pointed ? 0 : 1)
                     // A long name ends before the buttons.
-                    .frame(minWidth: pointed ? 18 : nil)
+                    .frame(minWidth: pointed ? 3 * Self.button - 8 : nil)
             }
             .padding(.leading, CGFloat(depth) * Look.indent).padding(.horizontal, beside ? 9 : 11).frame(height: 32)
         }

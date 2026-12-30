@@ -9,8 +9,6 @@ final class GlyphButton: NSView {
     private var spinner: SpinLayer?, area: NSTrackingArea?, down = false
     private let symbol: String, action: () -> Void
     private(set) var hovering = false { didSet { if hovering != oldValue { paint() } } }
-    /// Its menu is open.
-    var held = false { didSet { if held != oldValue { paint() } } }
     /// It stands on a ground of its own, over a picture.
     var stands = false { didSet { ground.backgroundColor = stands ? CGColor(gray: 0.16, alpha: 0.82) : Paint.hover; paint() } }
     /// Says for a moment that it is done.
@@ -65,8 +63,8 @@ final class GlyphButton: NSView {
 
     private func paint() {
         now {
-            glyph.opacity = spins ? 0 : hovering || held ? 0.94 : 0.70
-            ground.opacity = stands || (hovering || held) && !spins ? down ? 1.6 : 1 : 0
+            glyph.opacity = spins ? 0 : hovering ? 0.94 : 0.70
+            ground.opacity = stands || hovering && !spins ? down ? 1.6 : 1 : 0
         }
     }
     override func updateTrackingAreas() {
@@ -203,14 +201,56 @@ final class RunsButton: NSView {
     override func accessibilityPerformPress() -> Bool { action(); return true }
 }
 
+/// The branch a thread works on, when it has a copy of the project for itself. It looks like the button of the same choice
+/// below a new task, and is part of the head it stands in.
+@MainActor
+private final class BranchTag: NSView {
+    private static let height: CGFloat = 20, lead: CGFloat = 23, tail: CGFloat = 9
+    private let ground = PlainLayer(), glyph = GlyphLayer(), name = LabelLayer()
+    private var branch = ""
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        ground.cornerRadius = Self.height / 2
+        ground.backgroundColor = Paint.fill
+        glyph.show(Workspace.worktree.symbol, 9.5, .semibold)
+        glyph.opacity = 0.62
+        glyph.position = CGPoint(x: 14, y: Self.height / 2)
+        for next in [ground, glyph, name] { layer?.addSublayer(next) }
+        isHidden = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+    func show(_ next: String) {
+        guard next != branch else { return }
+        branch = next
+        name.write(Paint.words(next, .systemFont(ofSize: 11.5, weight: .medium), Paint.soft))
+        toolTip = "It works in a worktree, a copy of the project on the branch \(next)"
+        setAccessibilityLabel(toolTip)
+    }
+    func put(left: CGFloat, middle: CGFloat, room: CGFloat) {
+        // Of a name cut down to a few letters nothing can be read, but the sign alone says enough.
+        let words = min(name.width, 170, room - Self.lead - Self.tail), shown = words >= min(name.width, 40)
+        isHidden = branch.isEmpty || room < 28
+        name.isHidden = !shown
+        frame = CGRect(x: left, y: middle - Self.height / 2, width: shown ? Self.lead + words + Self.tail : 28, height: Self.height)
+        ground.frame = bounds
+        name.place(CGPoint(x: Self.lead, y: Self.height / 2 - 7), room: max(0, words))
+    }
+}
+
 /// The name of a chat or of a file, and what can be done with it. All of it that is no button is there to take it by.
 @MainActor
 final class HeadView: NSView {
     static let height: CGFloat = 30
     private let model: IslandModel, geometry: Geometry, id: String
-    private var back: GlyphButton!, more: GlyphButton!, outside: GlyphButton!, close: GlyphButton!
+    private var back: GlyphButton!, outside: GlyphButton!, close: GlyphButton!
     private let buttons = NSView()
-    private let name = LabelLayer(), project = LabelLayer(), icon = GlyphLayer()
+    private let name = LabelLayer(), project = LabelLayer(), icon = GlyphLayer(), branch = BranchTag(), spinner = SpinLayer(10)
     private var runs: RunsButton!
     private let dot: NSHostingView<AnyView>
     private var field: NSHostingView<AnyView>?
@@ -219,7 +259,8 @@ final class HeadView: NSView {
 
     /// What it shows.
     struct Face: Equatable {
-        var thread = "", title = "", project = "", model = "", effort = ""
+        /// `worktree`: the branch of the copy of the project it works in.
+        var thread = "", title = "", project = "", worktree = "", model = "", effort = ""
         var status = ThreadStatus.idle, background = false, unread = false, forking = false
         /// The new name so far, while it is being changed.
         var typed: String?
@@ -227,8 +268,8 @@ final class HeadView: NSView {
         var front = true, several = false, first = true, movable = false
         /// What its buttons say of their keys.
         var keys = Shortcuts()
-        /// The menu that is open for it.
-        var open: MenuKind?
+        /// The list of models is open for it.
+        var choosing = false
         /// `back`: it was opened from another file. `page`: it is a page out of a message.
         struct File: Equatable { let path: String, name: String, icon: String, here: Bool, attached: Bool, back: Bool, page: ChatPart? }
         /// It is a file. Its folder stands in the place of the project.
@@ -247,7 +288,6 @@ final class HeadView: NSView {
             guard let self else { return }
             if isFile { self.model.leaveFile(of: face.thread) } else { self.model.openComposer() }
         }
-        more = GlyphButton("ellipsis", "Side chat, rename, archive and more") { [weak self] in self?.offer(at: nil) }
         outside = GlyphButton("arrow.up.right", "Open in \(isFile ? Link.browserName : "the browser")") { [weak self] in if let self, let page = face.file?.page { self.model.browse(page, in: face.thread) } }
         close = GlyphButton("xmark", "Close") { [weak self] in if let self { self.model.close(tile) } }
         runs = RunsButton { [weak self] in
@@ -255,19 +295,19 @@ final class HeadView: NSView {
             self.model.focus(face.thread, keyboard: false)
             self.model.toggleMenu(.runs)
         }
-        for label in [name, project, icon] { layer?.addSublayer(label) }
+        for label in [name, project, icon, spinner] { layer?.addSublayer(label) }
         icon.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         icon.opacity = 0.70
         dot.isHidden = isFile
-        more.isHidden = isFile
         dot.sizingOptions = []
         dot.safeAreaRegions = []
         dot.frame.size = CGSize(width: 33, height: 33)
         addSubview(back)
         addSubview(dot)
         addSubview(runs)
+        addSubview(branch)
         buttons.wantsLayer = true
-        [more, outside, close].forEach { buttons.addSubview($0!) }
+        [outside, close].forEach { buttons.addSubview($0!) }
         addSubview(buttons)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -286,14 +326,14 @@ final class HeadView: NSView {
             name.write(Paint.words(next.typed.map { $0.isEmpty ? NameField.empty : $0 } ?? next.title, .systemFont(ofSize: 13, weight: .semibold), Paint.white(1)))
             project.write(Paint.words(next.project, .systemFont(ofSize: 12), Paint.faint))
             runs.show(next.model, next.effort)
-            runs.held = next.open == .runs
-            more.held = next.open == .chat
+            runs.held = next.choosing
             back.isHidden = !goesBack
             close.isHidden = !next.several && next.file == nil
             if let file = next.file { icon.show(file.icon, 12.5) }
             toolTip = next.file.flatMap { $0.path.isEmpty ? nil : $0.path }
             outside.isHidden = next.file?.page == nil
-            more.spins = next.forking
+            (spinner.isHidden, dot.isHidden) = (!next.forking, next.forking || next.file != nil)
+            branch.show(next.worktree)
             place()
         }
         if first || old.keys != next.keys {
@@ -335,16 +375,17 @@ final class HeadView: NSView {
     private var armed: Bool { !face.several || hovering || face.front }
     private var roomy: Bool { bounds.width > 300 }
     private func place() {
-        let middle: CGFloat = 17, row: [GlyphButton] = face.file == nil ? [more, close] : outside.isHidden ? [close] : [outside, close]
-        let count = CGFloat(face.file == nil && !face.several ? 1 : row.count), right = bounds.width - 10
+        let middle: CGFloat = 17, row: [GlyphButton] = face.file == nil ? [close] : outside.isHidden ? [close] : [outside, close]
+        let count = CGFloat(face.file == nil && !face.several ? 0 : row.count), right = bounds.width - 10
         var left: CGFloat = goesBack ? 10 : 18
         if goesBack { back.setFrameOrigin(CGPoint(x: left, y: middle - 13)); left += 34 }
         dot.setFrameOrigin(CGPoint(x: left + 3.5 - 16.5, y: middle - 16.5))
         icon.position = CGPoint(x: left + 5, y: middle)
+        spinner.position = CGPoint(x: left + 3.5, y: middle)
         left += face.file == nil ? 15 : 19
         buttons.frame = CGRect(x: right - 26 * count, y: middle - 13, width: 26 * count, height: 26)
         for (at, button) in row.enumerated() { button.setFrameOrigin(CGPoint(x: CGFloat(at) * 26, y: 0)) }
-        var end = roomy || armed ? buttons.frame.minX - 8 : right
+        var end = count == 0 ? right - 4 : roomy || armed ? buttons.frame.minX - 8 : right
         project.isHidden = !wide
         runs.isHidden = !wide || face.model.isEmpty
         if !runs.isHidden {
@@ -358,7 +399,9 @@ final class HeadView: NSView {
         // It gives way to the name, also while that is being typed, and goes before only a letter or two are left of it.
         let rest = max(0, room - name.width - 8)
         project.place(CGPoint(x: left + min(room, name.width) + 8, y: middle - 7.5), room: rest)
-        project.fade(to: rest >= min(project.width, 36) ? 1 : 0, face.typed == nil ? 0 : 0.12)
+        let named = rest >= min(project.width, 36)
+        project.fade(to: named ? 1 : 0, face.typed == nil ? 0 : 0.12)
+        branch.put(left: left + min(room, name.width) + 8 + (named && project.width > 0 ? project.width + 8 : 0), middle: middle, room: wide && named ? rest - project.width - 8 : 0)
     }
     /// Where the list of models hangs from, in the window: below the model, or without room for that below the name, where it
     /// begins.
@@ -366,19 +409,6 @@ final class HeadView: NSView {
         guard let window else { return nil }
         let place = runs.isHidden ? convert(CGRect(x: name.frame.minX + MenuKind.modelsWidth, y: 6, width: 0, height: 22), to: nil) : runs.convert(runs.bounds, to: nil)
         return CGRect(x: place.minX, y: window.frame.height - place.maxY, width: place.width, height: place.height)
-    }
-    /// Where its menu hangs from: the button, or where the right button of the mouse was pressed.
-    var deeds: CGRect? {
-        guard let window else { return nil }
-        let place = clicked.map { CGRect(x: $0.x + MenuKind.chatWidth, y: $0.y, width: 0, height: 0) } ?? more.convert(more.bounds, to: nil)
-        return CGRect(x: place.minX, y: window.frame.height - place.maxY, width: place.width, height: place.height)
-    }
-    private var clicked: CGPoint?
-    private func offer(at point: CGPoint?) {
-        model.focus(face.thread, keyboard: false)
-        if point != nil { model.menu = nil }
-        clicked = point
-        model.toggleMenu(.chat)
     }
     private func paint(_ time: Double) {
         buttons.layer?.fade(to: armed ? 1 : 0, time)
@@ -399,7 +429,7 @@ final class HeadView: NSView {
     override func mouseExited(with event: NSEvent) { hovering = false }
     func look() {
         hovering = window.map { bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
-        [back, more, outside, close].forEach { $0?.look() }
+        [back, outside, close].forEach { $0?.look() }
         runs.look()
     }
     /// Buttons that are out of sight are not there to be hit.
@@ -443,8 +473,7 @@ final class HeadView: NSView {
         }
     }
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let file = face.file else { offer(at: event.locationInWindow); return nil }
-        guard !file.path.isEmpty else { return nil }
+        guard let file = face.file, !file.path.isEmpty else { return nil }
         let menu = NSMenu(), url = file.attached && file.here ? Link.copy(file.path, named: file.name) : URL(filePath: file.path)
         if file.here {
             if let app = NSWorkspace.shared.urlForApplication(toOpen: url) {

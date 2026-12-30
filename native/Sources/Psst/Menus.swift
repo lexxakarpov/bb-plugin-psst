@@ -47,20 +47,17 @@ struct MenuLayer: View {
     var body: some View {
         let _ = geometry.nudges
         ZStack(alignment: .topLeading) {
-            if let kind = model.menu, let anchor = kind == .thread ? model.tagSearch?.place() : geometry.anchors[kind]?() {
+            if let kind = model.menu, !kind.slidesOut, let anchor = kind == .thread ? model.tagSearch?.place() : geometry.anchors[kind]?() {
                 let width: CGFloat = switch kind {
-                case .chat: MenuKind.chatWidth
-                case .attach: 236
                 case .project: 232
                 case .model, .runs: MenuKind.modelsWidth
                 case .workspace: 292
                 case .thread: 300
-                case .settings: 318
+                case .settings: 334
+                case .attach: 0
                 }
-                // At the foot of a tall window there is no room for it below the button. What is attached comes out of the field.
-                let up = kind == .attach(.chat) || geometry.maxHeight + 50 - anchor.maxY < Self.tallest, middle = kind == .attach(.chat) || kind == .attach(.composer)
-                let ends = kind == .settings || kind == .runs || kind == .chat, last = geometry.island.maxX - 20
-                let x = kind == .settings ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, last) - width) : middle ? min(anchor.midX - width / 2, last - width) : min(anchor.minX, last - width)
+                // At the foot of a tall window there is no room for it below the button.
+                let up = geometry.maxHeight + 50 - anchor.maxY < Self.tallest, ends = kind == .settings || kind == .runs
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
@@ -69,8 +66,7 @@ struct MenuLayer: View {
                     case .workspace: WorkspaceMenu()
                     case .settings: SettingsMenu()
                     case .thread: TagMenu()
-                    case .chat: ChatMenu()
-                    case .attach: AttachMenu()
+                    case .attach: EmptyView()
                     }
                 }
                 .padding(6)
@@ -78,9 +74,9 @@ struct MenuLayer: View {
                 .background { Card(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { geometry.card = $0 }
                 .onDisappear { geometry.card = .zero }
-                .transition(.scale(scale: middle ? 0.86 : 0.93, anchor: middle ? up ? .bottom : .top : ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
+                .transition(.scale(scale: 0.93, anchor: ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
                 .frame(height: up ? max(0, anchor.minY - 7) : nil, alignment: .bottom)
-                .offset(x: x, y: up ? 0 : anchor.maxY + 7)
+                .offset(x: kind == .settings ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7)
                 .id(kind)
             }
         }
@@ -268,104 +264,6 @@ private struct WorkspaceMenu: View {
     }
 }
 
-/// What can be done with the open thread, and with which keys.
-private struct ChatMenu: View {
-    @Environment(IslandModel.self) private var model
-    @FocusState private var ready: Bool
-    @State private var cursor: String?
-    private struct Deed: Identifiable {
-        let id: String, symbol: String
-        var keys: Shortcuts.Action?
-        let run: () -> Void
-    }
-    private var deeds: [Deed] {
-        guard let id = model.pinnedId else { return [] }
-        var deeds: [Deed] = []
-        if model.canFork { deeds.append(Deed(id: "Side chat", symbol: "plus.bubble", keys: .sideChat) { model.closeMenu(); model.sideChat(of: id) }) }
-        // The name takes the keyboard, so the field below must not ask for it.
-        deeds.append(Deed(id: "Rename", symbol: "character.cursor.ibeam", keys: .rename) { model.rename(id) })
-        if model.chat(of: id)?.status.unread != nil { deeds.append(Deed(id: "Mark unread", symbol: "circle.fill", keys: .unread) { model.closeMenu(); model.setAside(id) }) }
-        deeds.append(Deed(id: "Open in bb", symbol: "arrow.up.right", keys: .openInBB) { model.closeMenu(); model.showInBB(id) })
-        deeds.append(Deed(id: "Archive", symbol: "archivebox") { model.closeMenu(); model.archive(id) })
-        return deeds
-    }
-    var body: some View {
-        let deeds = deeds
-        VStack(spacing: 0) {
-            ForEach(deeds) { deed in
-                if deed.id == "Archive" { Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4) }
-                row(deed)
-            }
-        }
-        .focusable().focusEffectDisabled().focused($ready)
-        .onAppear { ready = true }
-        .onKeyPress(.downArrow) { move(1, deeds) }
-        .onKeyPress(.upArrow) { move(-1, deeds) }
-        .onKeyPress(.return) { deeds.first { $0.id == cursor }?.run(); return .handled }
-        .onKeyPress(.escape) { model.closeMenu(); return .handled }
-    }
-    private func move(_ step: Int, _ deeds: [Deed]) -> KeyPress.Result {
-        let next = (deeds.firstIndex { $0.id == cursor } ?? (step > 0 ? -1 : deeds.count)) + step
-        if deeds.indices.contains(next) { cursor = deeds[next].id }
-        return .handled
-    }
-    private func row(_ deed: Deed) -> some View {
-        Button(action: deed.run) {
-            HStack(spacing: 9) {
-                Image(systemName: deed.symbol).font(.system(size: deed.symbol == "circle.fill" ? 7.5 : 11.5)).foregroundStyle(Ink.soft).frame(width: 16)
-                Text(deed.id).font(.system(size: 12.5)).foregroundStyle(Ink.text)
-                Spacer(minLength: 6)
-                if let keys = deed.keys.flatMap({ model.shortcuts[$0].first?.shown }) { Text(keys).font(.system(size: 11.5)).foregroundStyle(Ink.faint) }
-            }
-            .padding(.horizontal, 10).frame(height: 29)
-            .background(cursor == deed.id ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { if $0 { cursor = deed.id } else if cursor == deed.id { cursor = nil } }
-    }
-}
-
-/// Comes out of the field: a picture of the screen, or files.
-private struct AttachMenu: View {
-    @Environment(IslandModel.self) private var model
-    var body: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 6) {
-                Tile(symbol: "camera.viewfinder", name: "Screenshot", help: "Attach a picture of the screen the pointer is on", at: 0) { model.captureScreen() }
-                Tile(symbol: "doc", name: "Files", help: "Choose files", at: 1) { model.onChoose?() }
-            }
-            Text("You can also paste or drop them").font(.system(size: 11)).foregroundStyle(Ink.faint)
-        }
-        .padding(.bottom, 4)
-    }
-    private struct Tile: View {
-        @Environment(IslandModel.self) private var model
-        @Environment(\.accessibilityReduceMotion) private var still
-        let symbol: String, name: String, help: String, at: Double
-        let run: () -> Void
-        @State private var hovering = false
-        @State private var out = false
-        var body: some View {
-            Button { model.closeMenu(); run() } label: {
-                VStack(spacing: 8) {
-                    Image(systemName: symbol).font(.system(size: 20, weight: .light)).frame(height: 24)
-                        .scaleEffect(hovering && !still ? 1.08 : 1)
-                    Text(name).font(.system(size: 12, weight: .medium))
-                }
-                .foregroundStyle(hovering ? Color.white : Ink.text)
-                .frame(maxWidth: .infinity).frame(height: 78)
-                .background(hovering ? Ink.hover : Ink.fill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(help).onHover { hovering = $0 }
-            .animation(Motion.small, value: hovering)
-            .offset(y: out || still ? 0 : 12).opacity(out ? 1 : 0)
-            .onAppear { withAnimation(Motion.open.delay(at * 0.045)) { out = true } }
-        }
-    }
-}
-
 /// Only the name is asked for. The folder is the one in the settings.
 private struct NewProject: View {
     @Environment(IslandModel.self) private var model
@@ -505,25 +403,75 @@ struct MenuTitle: View {
     }
 }
 
+/// What a setting is for. The words stand beside the menu for as long as the pointer is on the sign.
+private struct Info: View {
+    struct Said: Equatable, Sendable { let text: String, at: CGFloat }
+    static let space = "settings", width: CGFloat = 216
+    let text: String
+    @Environment(\.explain) private var explain
+    @State private var hovering = false
+    @State private var at: CGFloat = 0
+    var body: some View {
+        Image(systemName: "info.circle").font(.system(size: 10.5)).foregroundStyle(hovering ? Ink.text : Ink.faint).opacity(hovering ? 1 : 0.7)
+            .frame(width: 20, height: 26).contentShape(Rectangle())
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).midY } action: { at = $0 }
+            .onHover { hovering = $0; explain($0 ? Said(text: text, at: at) : nil) }
+            .padding(.leading, -5)
+            .accessibilityLabel(text)
+    }
+}
+private struct ExplainKey: EnvironmentKey { static let defaultValue: @MainActor @Sendable (Info.Said?) -> Void = { _ in } }
+private extension EnvironmentValues {
+    var explain: @MainActor @Sendable (Info.Said?) -> Void { get { self[ExplainKey.self] } set { self[ExplainKey.self] = newValue } }
+}
+/// The sign, the name and the words of a setting.
+private struct SettingName: View {
+    let title: String, symbol: String, info: String
+    init(_ title: String, _ symbol: String, _ info: String) { (self.title, self.symbol, self.info) = (title, symbol, info) }
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol).font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
+            Text(title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
+            Info(text: info)
+        }
+    }
+}
+
 private struct SettingsMenu: View {
     @Environment(IslandModel.self) private var model
+    @State private var said: Info.Said?
     var body: some View {
+        page.coordinateSpace(name: Info.space)
+            .environment(\.explain) { next in withAnimation(.easeOut(duration: 0.12)) { said = next } }
+            .overlay(alignment: .topLeading) {
+                if let said, !model.choosesKeys {
+                    Text(said.text).font(.system(size: 12)).foregroundStyle(Ink.text).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 13).padding(.vertical, 10)
+                        .frame(width: Info.width, alignment: .leading)
+                        .background { Card(shape: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
+                        // Beside its line, however many lines there are.
+                        .frame(height: 0).offset(x: -Info.width - 14, y: max(said.at, 30))
+                        .allowsHitTesting(false).transition(.opacity.combined(with: .offset(x: 6))).id(said.text)
+                }
+            }
+    }
+    @ViewBuilder private var page: some View {
         if model.choosesKeys { ShortcutsPage { withAnimation(Motion.small) { model.choosesKeys = false } }.transition(.opacity) } else if let settings = model.settings {
             VStack(spacing: 0) {
                 MenuTitle("Appearance", first: true)
                 Darkness()
-                row("Lively eyes", "eyes", settings.liveEyes, "liveEyes")
+                row("Lively eyes", "eyes", settings.liveEyes, "liveEyes", "The logo in the notch blinks, and looks around while threads work.")
                 MenuTitle("Window")
-                row("Sidebar", "sidebar.left", settings.sidebar, "sidebar")
-                row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen")
+                row("Sidebar", "sidebar.left", settings.sidebar, "sidebar", "The list of threads stands at the left, beside an open chat, too. Without it the list is below the field of a new thread, and the window is smaller.")
+                row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen", "The window gets wider while chats or files stand side by side, and goes back after that.")
                 SideChats(beside: settings.sideChat == "beside")
                 MenuTitle("Threads")
-                row("Tell about all threads", "bell", settings.allAlerts, "allAlerts")
-                row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject")
+                row("Tell about all threads", "bell", settings.allAlerts, "allAlerts", "When a thread ends, fails or asks you something, a note drops out of the notch. Turned off, that is only for threads you started in Psst.")
+                row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject", "In the list, the threads of a project stand together below its name.")
                 ReadAfter(seconds: settings.readAfterSeconds)
                 MenuTitle("Voice and sound")
-                row("Send after a pause", "timer", settings.autoSend, "autoSend")
-                row("Sounds", "speaker.wave.2", settings.sounds, "sounds")
+                row("Send after a pause", "timer", settings.autoSend, "autoSend", "Sends what you dictate as soon as you stop talking. Turned off, you say “send it” or press Enter.")
+                row("Sounds", "speaker.wave.2", settings.sounds, "sounds", "A quiet sound when something is sent, a screenshot is taken, or a thread ends or needs you.")
                 Text(model.snapshot?.voice.map { "Dictation is read by \($0), as in bb" } ?? "No dictation: voice is off in bb")
                     .font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
@@ -534,17 +482,16 @@ private struct SettingsMenu: View {
             .transition(.opacity)
         }
     }
-    private func row(_ title: String, _ symbol: String, _ on: Bool, _ key: String) -> some View { Row(title: title, symbol: symbol, on: on) { model.set(key, !on) } }
+    private func row(_ title: String, _ symbol: String, _ on: Bool, _ key: String, _ info: String) -> some View { Row(name: SettingName(title, symbol, info), on: on) { model.set(key, !on) } }
 
     private struct Row: View {
-        let title: String, symbol: String, on: Bool
+        let name: SettingName, on: Bool
         let flip: () -> Void
         @State private var hovering = false
         var body: some View {
             Button(action: flip) {
                 HStack(spacing: 9) {
-                    Image(systemName: symbol).font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
-                    Text(title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
+                    name
                     Spacer(minLength: 6)
                     Switch(on: on)
                 }
@@ -590,8 +537,7 @@ private struct SideChats: View {
     var body: some View {
         Button { model.set("sideChat", beside ? "below" : "beside") } label: {
             HStack(spacing: 9) {
-                Image(systemName: "plus.bubble").font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
-                Text("Side chats and files").font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
+                SettingName("Side chats and files", "plus.bubble", "Where they open: below their thread, or beside it. A side chat knows what was said in its thread, and says nothing there.")
                 Spacer(minLength: 6)
                 HStack(spacing: 0) {
                     side("Below", !beside)
@@ -622,8 +568,7 @@ private struct Darkness: View {
     var body: some View {
         let step = model.darkness, reach = (Self.track - Self.knob) * CGFloat(step) / CGFloat(IslandModel.darkest)
         HStack(spacing: 9) {
-            Image(systemName: "circle.lefthalf.filled").font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
-            Text("Darkness").font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
+            SettingName("Darkness", "circle.lefthalf.filled", "How dark the glass of the window is.")
             Spacer(minLength: 6)
             ZStack(alignment: .leading) {
                 Capsule().fill(Ink.hover).frame(height: 4)
@@ -658,8 +603,7 @@ private struct ReadAfter: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: "eye").font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
-            Text("Mark as read after").font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
+            SettingName("Mark as read after", "eye", "So long a finished thread has to stay open to count as read. One that you leave sooner stays unread.")
             Spacer(minLength: 6)
             HStack(spacing: 3) {
                 TextField("0", text: $text).textFieldStyle(.plain).multilineTextAlignment(.trailing).fixedSize()
@@ -679,7 +623,6 @@ private struct ReadAfter: View {
         .contentShape(Rectangle())
         .onTapGesture { typing = true }
         .onHover { hovering = $0 }
-        .help("A thread left sooner stays unread")
         .onAppear { text = Self.shown(seconds) }
         .onChange(of: seconds) { if !typing { text = Self.shown(seconds) } }
         .onChange(of: typing) { if !typing { save() } }

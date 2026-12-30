@@ -54,10 +54,12 @@ struct IconButton: View {
     var active = false
     /// Its menu is open.
     var held = false
+    var width: CGFloat = 26
     let action: () -> Void
     @State private var hovering = false
-    /// A symbol is centred together with what sticks out of it, so the body of this one hangs a point below its neighbours.
-    private static let hanging = "square.and.pencil"
+    /// A symbol is centred together with what sticks out of it: a pencil at the top, a tail at the foot. So the bodies of these
+    /// stand a point off their neighbours.
+    private static let shifts: [String: CGFloat] = ["square.and.pencil": -1, "plus.bubble": 1]
     var body: some View {
         Button(action: action) { face }.buttonStyle(.plain)
             .onHover { hovering = $0 }
@@ -67,9 +69,9 @@ struct IconButton: View {
     private var face: some View {
         Image(systemName: symbol)
             .font(.system(size: 12.5, weight: .medium))
-            .offset(y: symbol == Self.hanging ? -1 : 0)
+            .offset(y: Self.shifts[symbol] ?? 0)
             .foregroundStyle(active ? Color.black : hovering || held ? Ink.text : Ink.soft)
-            .frame(width: 26, height: 26)
+            .frame(width: width, height: width)
             .background(active ? Color.white : hovering || held ? Ink.hover : .clear, in: Circle())
             .contentShape(Circle())
     }

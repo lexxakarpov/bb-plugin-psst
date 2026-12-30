@@ -42,9 +42,9 @@ again, pinch or turn the wheel of the mouse to see it closer, and drag it or scr
 fingers, lead to the other pictures of the chat. At the top right you copy it (**⌘C**) or open it in Preview. Esc, the space
 bar or a click beside it puts it back. The pictures you are about to send open the same way.
 
-**Side chats.** “Side chat” in the menu of a thread, or **⌘S**, opens one below it. It knows what was
-said in the thread so far, and nothing you say there goes back. It is named after your first message; one you never wrote in
-is gone when you close it. “Side chats and files” in the window's settings puts both beside the thread instead.
+**Side chats.** Point at a thread in the list and click the bubble, or press **⌘S** in an open one, and a side chat opens below
+it. It knows what was said in the thread so far, and nothing you say there goes back. It is named after your first message; one
+you never wrote in is gone when you close it. “Side chats and files” in the window's settings puts both beside the thread instead.
 
 **Several chats at once.** Up to four chats and files share the window: in a row, one above the other, two by two, or two on
 top and one below. Drag a thread from the sidebar into the window, or an open chat by its name. The place it will take
@@ -100,10 +100,9 @@ piece in the text, green for a thread and blue for a project, and the agent gets
 leaves the “@” as it is. A new thread goes into the first project you have tagged, unless you choose another one below the
 text.
 
-**The menu of a thread.** “…” at the right of its name, or a right click on the name, offers a side chat, a new name,
-“Mark unread”, “Open in bb” and “Archive”, each with its keys.
+**Beside a thread in the list.** Point at it, and three buttons appear: a side chat, “Archive” and “Open in bb”.
 
-**Archiving.** “Archive” in that menu takes the thread away at once, and with it the threads below it, as in bb.
+**Archiving.** The box beside a thread in the list takes it away at once, and with it the threads below it, as in bb.
 For ten seconds “Undo” beside the logo brings it back to its place. The window goes back to the list, or to the other chats.
 When the open thread is archived elsewhere, for example because you asked its agent to do it, the chat folds back into the
 list by itself. If you were just writing to it, it stays open, so that your words are not lost.
@@ -153,7 +152,7 @@ If you choose by hand and then say something else, the last word wins.
 
 **Project folder or worktree.** For a project with Git the window also shows where the thread will work: in the project folder,
 right in your files, or in a new worktree, a copy of the project on a branch of its own. What you choose stays for the next
-task, too. In a thread that works in a worktree, the name of the branch stands beside the name of the project. A project
+task, too. A thread that works in a worktree has the name of its branch at the top, beside the name of the project. A project
 without Git always uses its folder.
 
 **A new project.** “Create a new project called sunflower and build a landing page”, or “New project” in the project picker.
@@ -167,12 +166,12 @@ and asks what to do in it.
 
 - Drag it to the notch. The folded notch opens for it, and the chat it would go to lights up.
 - Copy it, in Finder for example, and paste it with **⌘V**. A copied picture works, too.
-- Click the paperclip, then “Files”.
+- Click the paperclip, then the sheet of paper that slides out beside it.
 
 It is sent as it was when you attached it. In the chat it stands above your message with its name and size: click it, and text,
 Markdown and pictures open in the window, everything else in its own app.
 
-**Screenshots.** The paperclip, then “Screenshot”, attaches a picture of the screen the pointer is on, without the Psst
+**Screenshots.** The paperclip, then the camera, attaches a picture of the screen the pointer is on, without the Psst
 window. So does “capture my screen”, said or typed. There can be several.
 
 **Dictation.** Press ⌥⌥ and hold the second press: the window opens and already listens. In an open window ⌘D or the

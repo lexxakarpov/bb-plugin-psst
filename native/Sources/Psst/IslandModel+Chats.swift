@@ -226,18 +226,22 @@ extension IslandModel {
         }
     }
 
-    /// Whether there is room for a side chat beside this one.
-    var canFork: Bool { forking == nil && (tiles?.ids.count ?? 0) < Tiles.most }
-    /// Opens a side chat: it knows what was said in the thread so far, and says nothing there.
+    /// Opens a side chat: it knows what was said in the thread so far, and says nothing there. From the list, the thread is
+    /// opened first.
     func sideChat(of id: String) {
-        guard canFork, layer == .chat, let thread = info(id) else { return }
+        let open = { [self] in layer == .chat && tiles?.contains(id) == true }
+        guard forking == nil, let thread = info(id) else { return }
+        guard !open() || tiles!.ids.count < Tiles.most else { return fail("There is no room for a side chat. Close a chat first.", in: id) }
+        if !open() { openChat(id) }
         forking = id
         perform(in: id) { [self] in
             defer { forking = nil }
             struct Created: Decodable { let threadId: String }
             let side = try JSONDecoder().decode(Created.self, from: try await client.post("side", ["threadId": id])).threadId
             newborns.append(ThreadInfo(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, updatedAt: Date.now.timeIntervalSince1970 * 1000, parentId: id, side: true))
-            guard layer == .chat, tiles?.contains(id) == true else { return }
+            let patience = ContinuousClock.now + .seconds(3)
+            while !open(), pinnedId == id, ContinuousClock.now < patience { try? await Task.sleep(for: .milliseconds(20)) }
+            guard open() else { return }
             foldedThreads.remove(id)
             tiled[side] = Chat(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, runs: chat(of: id)?.runs, editable: chat(of: id)?.editable == true, items: [], before: nil, thinking: false, background: [], interactions: [])
             place(side, at: .beside(id, settings?.sideChat == "beside" ? .right : .bottom))

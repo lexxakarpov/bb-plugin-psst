@@ -271,8 +271,27 @@ struct FileChip: View {
 struct AttachButton: View {
     @Environment(IslandModel.self) private var model
     let desk: Desk
+    /// Its two ways slide out of it, away from what stands beside it.
     var body: some View {
-        IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: model.menu == .attach(desk)) { model.toggleMenu(.attach(desk)) }
-            .opensMenu(.attach(desk))
+        let open = model.menu == .attach(desk)
+        HStack(spacing: 0) {
+            if desk == .composer { clip(open) }
+            if open {
+                way("camera.viewfinder", "Screenshot", desk == .composer ? 0 : 1) { model.captureScreen() }
+                way("doc", "Choose files. You can also paste or drop them", desk == .composer ? 1 : 0) { model.onChoose?() }
+            }
+            if desk == .chat { clip(open) }
+        }
+        .background(open ? Ink.fill : .clear, in: Capsule())
+        .animation(Motion.small, value: open)
+        .opensMenu(.attach(desk))
+    }
+    private func clip(_ open: Bool) -> some View {
+        IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: open) { model.toggleMenu(.attach(desk)) }.zIndex(1)
+    }
+    private func way(_ symbol: String, _ help: String, _ rank: Int, _ run: @escaping () -> Void) -> some View {
+        let nearest = desk == .composer ? rank == 0 : rank == 1, from: CGFloat = (desk == .composer ? -1 : 1) * (nearest ? 22 : 40)
+        return IconButton(symbol: symbol, help: help) { model.closeMenu(); run() }
+            .transition(.asymmetric(insertion: .offset(x: from).combined(with: .scale(scale: 0.5)).combined(with: .opacity).animation(Motion.small.delay(nearest ? 0 : 0.035)), removal: .opacity.animation(.easeOut(duration: 0.08))))
     }
 }
