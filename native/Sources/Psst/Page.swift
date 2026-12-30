@@ -191,8 +191,16 @@ final class PageView: NSView, Shelf {
         model.change(item, in: thread)
         if model.edits[thread]?.seq != item.edit { light(item, false) }
     }
-    func hint(for item: ChatItem) -> String? {
-        changes(item) ? "Hold to edit" + (items.last(where: \.own)?.id == item.id ? " (↑)" : "") : nil
+    /// The message at this place that can be changed, and where it stands. What is free at its left belongs to it, for the pencil.
+    func editable(at point: CGPoint) -> (item: ChatItem, block: Block, frame: CGRect, last: Bool)? {
+        guard edited == nil else { return nil }
+        for entry in entries.reversed() {
+            guard let item = entry.item, item.own, changes(item), let last = entry.blocks.last, entry.blocks.contains(where: \.near) else { continue }
+            let all = entry.blocks.reduce(CGRect.null) { $0.union(extent(of: $1)) }
+            guard CGRect(x: all.minX - PageDocument.beside, y: all.minY, width: all.width + PageDocument.beside, height: all.height).contains(point) else { continue }
+            return (item, last, extent(of: last), items.last(where: \.own)?.id == item.id)
+        }
+        return nil
     }
 
     // MARK: A file
@@ -411,12 +419,14 @@ final class PageView: NSView, Shelf {
             for block in shown where !left.contains(ObjectIdentifier(block)) { leave(block, at: before[ObjectIdentifier(block)] ?? 0, pull != nil) }
             see()
         }
+        doc.offer()
         guard let pull else { return }
         var way: CGFloat = 0
         for block in blocks where block.near {
             let old = before[ObjectIdentifier(block)]
             if let old { way = old - top(of: block) }
             block.root.glide(by: CGPoint(x: 0, y: -way), pull)
+            if block === doc.offered?.block { doc.pencil?.layer?.glide(by: CGPoint(x: 0, y: -way), pull) }
             if old == nil, top(of: block) < clip.bounds.height {
                 let seen = block.root.opacity
                 block.root.opacity = 0
@@ -469,6 +479,7 @@ final class PageView: NSView, Shelf {
         following = !isFile && origin <= 20
         (revealing, attending) = (nil, false)
         now { see() }
+        doc.offer()
         lookBack()
     }
 
@@ -688,6 +699,10 @@ final class PageView: NSView, Shelf {
         return (block, inside(block, point))
     }
     func inside(_ block: Block, _ point: CGPoint) -> CGPoint { CGPoint(x: point.x - margin - block.inset, y: block.y + lift + block.height - point.y) }
+    private func extent(of block: Block) -> CGRect {
+        let part = block.extent, whole = frame(of: block)
+        return CGRect(x: whole.minX + part.minX, y: whole.maxY - part.maxY, width: part.width, height: part.height)
+    }
     func frame(of block: Block) -> CGRect { CGRect(x: margin + block.inset, y: block.y + lift, width: block.width, height: block.height) }
     /// The nearest place between two letters.
     func spot(at point: CGPoint) -> PageDocument.Spot? {
@@ -738,9 +753,11 @@ final class PageDocument: NSView {
     private func point(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
     override func mouseMoved(with event: NSEvent) { hover(point(event)) }
     override func mouseExited(with event: NSEvent) { hover(nil) }
+    private var pointer: CGPoint? { window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }.flatMap { visibleRect.contains($0) ? $0 : nil } }
     /// Something has moved under the pointer.
-    func look() { hover(window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }.flatMap { visibleRect.contains($0) ? $0 : nil }) }
+    func look() { hover(pointer) }
     private func hover(_ point: CGPoint?) {
+        offer(point)
         let found = point.flatMap { page?.block(at: $0) }
         now {
             if let hovered, hovered !== found?.block { hovered.point(at: nil) }
@@ -748,12 +765,12 @@ final class PageDocument: NSView {
             found?.block.point(at: found?.place)
         }
         guard point != nil else { return toolTip = nil }
-        let hint = found.flatMap { found in found.block.hint(at: found.place) ?? own(found).flatMap { page?.hint(for: $0) } }
+        let hint = found.flatMap { $0.block.hint(at: $0.place) }
         if toolTip != hint { toolTip = hint }
         guard let found else { return NSCursor.arrow.set() }
         if link(found.block, found.place) != nil || found.block.press(at: found.place) != nil { NSCursor.pointingHand.set() } else if words(found.block, found.place) != nil { NSCursor.iBeam.set() } else { NSCursor.arrow.set() }
     }
-    private func own(_ found: (block: Block, place: CGPoint)) -> ChatItem? { found.block.covers(found.place) ? page?.own(found.block) : nil }
+    private func own(_ found: (block: Block, place: CGPoint)) -> ChatItem? { found.block.extent.contains(found.place) ? page?.own(found.block) : nil }
     private func words(_ block: Block, _ place: CGPoint) -> Block.Leaf? {
         block.leaves.first { CGRect(x: $0.at.x - 4, y: $0.at.y, width: $0.words.widest + 8, height: $0.words.height).contains(place) }
     }
@@ -862,16 +879,8 @@ final class PageDocument: NSView {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(link.absoluteString, forType: .string)
     }
-    private var asked: ChatItem?
-    @objc private func editAsked() {
-        guard let asked else { return }
-        select(nil, nil)
-        page?.takeBack(asked)
-    }
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = point(event), menu = NSMenu()
-        asked = page?.block(at: point).flatMap(own).flatMap { page?.changes($0) == true ? $0 : nil }
-        if asked != nil { menu.addItem(withTitle: "Edit Message", action: #selector(editAsked), keyEquivalent: "") }
         if let found = page?.block(at: point), let link = link(found.block, found.place), link.scheme != Markdown.threadScheme {
             menu.addItem(withTitle: "Copy Link", action: #selector(copyLink), keyEquivalent: "").representedObject = link
         }
@@ -882,6 +891,37 @@ final class PageDocument: NSView {
         if selected != nil { menu.addItem(withTitle: "Copy", action: #selector(copySelected), keyEquivalent: "") }
         menu.items.forEach { $0.target = self }
         return menu.items.isEmpty ? nil : menu
+    }
+
+    // MARK: The pencil
+
+    /// Beside a message of the user's so much stays free for it.
+    static let beside: CGFloat = 32
+    private(set) var pencil: GlyphButton?
+    private(set) var offered: (item: ChatItem, block: Block)?
+    /// Shows it at the left of the message that the pointer is on. Of a tall one it stays in sight.
+    func offer() { if offered != nil || pointer != nil { offer(pointer) } }
+    private func offer(_ point: CGPoint?) {
+        let old = offered
+        if let (item, block, frame, last) = point.flatMap({ page?.editable(at: $0) }) {
+            offered = (item, block)
+            let pencil = pencil ?? GlyphButton("pencil", "", size: 14.5) { [weak self] in self?.edit() }, seen = visibleRect
+            let y = max(frame.minY + min(frame.height / 2, 17), min(frame.maxY - min(frame.height / 2, 40), seen.maxY - 29))
+            if self.pencil == nil { self.pencil = pencil; addSubview(pencil) }
+            pencil.hint(last ? "Edit (↑)" : "Edit")
+            now { pencil.setFrameOrigin(CGPoint(x: frame.minX - Self.beside, y: (y - 13).rounded())) }
+            if old?.item.id != item.id { pencil.isHidden = false; pencil.layer?.opacity = 0; pencil.layer?.fade(to: 1, 0.14) }
+        } else if old != nil {
+            offered = nil
+            pencil?.layer?.fade(to: 0, 0.1)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) { [weak self] in if let self, offered == nil { pencil?.isHidden = true } }
+        }
+    }
+    private func edit() {
+        guard let item = offered?.item else { return }
+        select(nil, nil)
+        page?.takeBack(item)
+        offer(nil)
     }
 
     // MARK: For VoiceOver

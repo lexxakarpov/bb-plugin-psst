@@ -70,8 +70,8 @@ class Block {
     /// What a click there does.
     func press(at place: CGPoint) -> (() -> Void)? { nil }
     func hint(at place: CGPoint) -> String? { nil }
-    /// It may be narrower than its place.
-    func covers(_ place: CGPoint) -> Bool { true }
+    /// What it fills. It may be narrower than its place.
+    var extent: CGRect { CGRect(x: 0, y: 0, width: width, height: height) }
     /// A fine line round it: this one is meant.
     func rim(_ on: Bool, _ time: Double) {}
     /// Scrolls sideways. Returns whether there is anything to scroll.
@@ -325,8 +325,8 @@ final class TableBlock: Block {
 final class StackBlock: Block {
     struct Look {
         var gap: CGFloat = 8, side: CGFloat = 0, edge: CGFloat = 0, lead: CGFloat = 0
-        /// Never wider than this.
-        var most = CGFloat.infinity
+        /// Never wider than this, and so much stays free beside it.
+        var most = CGFloat.infinity, free: CGFloat = 0
         /// No wider than what is in it.
         var hugs = false
         var right = false
@@ -362,7 +362,7 @@ final class StackBlock: Block {
         }
     }
     override func measure(_ width: CGFloat) -> CGFloat {
-        let room = min(width, look.most), inside = max(20, room - look.lead - 2 * look.side)
+        let room = min(width - look.free, look.most), inside = max(20, room - look.lead - 2 * look.side)
         for child in children { child.fit(inside) }
         let share = look.hugs ? min(inside, children.map(\.used).max() ?? 0) : inside
         var y: CGFloat = 0
@@ -395,7 +395,7 @@ final class StackBlock: Block {
         if look.bar { bar.frame = CGRect(x: 0, y: 0, width: 2.5, height: shown) }
         return shown + 2 * look.edge
     }
-    override func covers(_ place: CGPoint) -> Bool { ground.frame.contains(place) }
+    override var extent: CGRect { ground.frame }
     override func rim(_ on: Bool, _ time: Double) {
         guard on || edge != nil else { return }
         let edge = edge ?? PlainLayer()
@@ -819,7 +819,7 @@ final class SentBlock: Block {
         }
     }
     override func measure(_ width: CGFloat) -> CGFloat {
-        let room = min(440, width), high = Thumb.height
+        let room = min(440, width - PageDocument.beside), high = Thumb.height
         var rows: [[Stamp]] = [], wide: CGFloat = .infinity, y: CGFloat = 0
         for stamp in stamps {
             let next = stamp.width
@@ -840,7 +840,7 @@ final class SentBlock: Block {
         guard let part = stamps.first(where: { $0.ready && $0.frame.contains(place) })?.part else { return nil }
         return { [weak shelf] in if let shelf { if part.kind == .file { shelf.model.open(part, in: shelf.thread) } else { shelf.model.media.openOriginal(part, in: shelf.thread) } } }
     }
-    override func covers(_ place: CGPoint) -> Bool { stamps.contains { $0.frame.contains(place) } }
+    override var extent: CGRect { stamps.reduce(.null) { $0.union($1.frame) } }
     override func hint(at place: CGPoint) -> String? { stamps.first { $0.ready && $0.frame.contains(place) }.map { $0.part.kind == .file ? "Open \($0.part.name ?? "")" : "Open in Preview" } }
 }
 

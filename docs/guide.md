@@ -58,12 +58,13 @@ columns” in the window's settings turns this off.
 **Long messages.** When what you write takes more than three lines, the arrow at the top right of the field folds it down to
 its last line and leaves the room to the chat. Scroll in it to read the other lines, and click it to unfold it.
 
-**Editing a message.** Hold the button down on a message of yours, or press **↑** in the empty field for the last one, or
-right-click it and choose “Edit Message”. It goes back into the field with its files, and what came after it grows dim. Change
-it and press Enter: the new message takes the place of the old one, everything after it is gone, and the agent starts over
-from there, also if it is still working. Its background tasks are stopped. Files it has changed stay changed. Esc or “Cancel”
-leaves everything as it was, and what you had begun to write is back in the field. As in bb, a message you sent while the
-agent was working cannot be edited, and only Claude Code, Codex and Pi can go back.
+**Editing a message.** Point at a message of yours and click the pencil that appears beside it, or press **↑** in the empty
+field for the last one. Holding the button down on the message does the same. It goes back into the field with its files,
+and what came after it grows dim. Change it and press Enter: the new message takes the place of the old one, everything
+after it is gone, and the agent starts over from there, also if it is still working. Its background tasks are stopped. Files
+it has changed stay changed. Esc or “Cancel” leaves everything as it was, and what you had begun to write is back in the
+field. As in bb, a message you sent while the agent was working cannot be edited, and only Claude Code, Codex and Pi can go
+back.
 
 **Messages from other threads.** When another thread writes into this one, its message stands on the left on a card with the
 name of that thread; a click on the name opens it. When a thread that an agent has started is done, has failed, was stopped or

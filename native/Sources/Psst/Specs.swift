@@ -123,7 +123,7 @@ struct Reader {
         switch what {
         case .words(let block): return words(block, Paint.text)
         case .quote(let blocks): return StackBlock(blocks.map { words($0, Paint.soft) }, .init(lead: 11, bar: true))
-        case .bubble(let passages): return StackBlock(all(passages, Paint.text), .init(side: 13, edge: 9, most: 440, hugs: true, right: true, fill: Paint.hover, corner: 16))
+        case .bubble(let passages): return StackBlock(all(passages, Paint.text), .init(side: 13, edge: 9, most: 440, free: PageDocument.beside, hugs: true, right: true, fill: Paint.hover, corner: 16))
         case .event(let sender): return SenderBlock(sender, on: shelf)
         case .letter(let sender, let passages, let open): return LetterBlock(sender, passages, open: open, key, on: shelf)
         case .sent(let parts): return SentBlock(parts, on: shelf)

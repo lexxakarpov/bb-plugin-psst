@@ -31,7 +31,7 @@ final class GlyphButton: NSView {
         toolTip = help
         setAccessibilityLabel(help)
     }
-    init(_ symbol: String, _ help: String, action: @escaping () -> Void) {
+    init(_ symbol: String, _ help: String, size: CGFloat = 12.5, action: @escaping () -> Void) {
         (self.symbol, self.action) = (symbol, action)
         super.init(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
         wantsLayer = true
@@ -40,7 +40,7 @@ final class GlyphButton: NSView {
         ground.cornerRadius = 13
         ground.backgroundColor = Paint.hover
         ground.opacity = 0
-        glyph.show(symbol, 12.5, .medium)
+        glyph.show(symbol, size, .medium)
         glyph.position = CGPoint(x: 13, y: 13)
         layer?.addSublayer(ground)
         layer?.addSublayer(glyph)
