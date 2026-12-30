@@ -1,5 +1,15 @@
 # What is new
 
+## 0.1.2
+
+- The camera and the file beside the paperclip work again in a new task with the sidebar.
+- The window stays open after you have allowed the microphone.
+- “Turn Psst off” in the settings of the window.
+- After Psst was removed and installed again, macOS asks for the screen anew. Before, the old entry in System Settings looked
+  switched on and allowed nothing.
+- At first the list is grouped by project, and notes come for all threads. What you have chosen yourself stays.
+- A new icon.
+
 ## 0.1.1
 
 - Enlarge a picture with a pinch on the trackpad or by scrolling, at the place you point at. Scroll sideways to move an
