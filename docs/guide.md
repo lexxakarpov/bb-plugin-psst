@@ -184,7 +184,7 @@ It is sent as it was when you attached it. In the chat it stands above your mess
 Markdown and pictures open in the window, everything else in its own app.
 
 **Screenshots.** The paperclip, then the camera, attaches a picture of the screen the pointer is on, without the Psst
-window. So does “capture my screen”, said or typed. There can be several.
+window. So does “capture my screen”, said or typed there, but not in the text of `bb psst say`. There can be several.
 
 **Dictation.** Press ⌥⌥ and hold the second press: the window opens and already listens. In an open window ⌘D or the
 microphone button does the same. To send, finish with “send it” or press Enter. Pauses send nothing, so take your time to

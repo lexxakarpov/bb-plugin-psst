@@ -32,6 +32,9 @@ extension IslandModel {
         case "listen": openComposer(); startDictation()
         case "say":
             openComposer()
+            // Any program can run a command, but not every program may see the screen. So no words of a command take a
+            // picture of it, nor what is added to them, until the field is empty again.
+            screensTaken[desk] = .max
             edit(command.text ?? "")
             if command.send == true { submit() }
         default: break
