@@ -1,12 +1,12 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
+import { answer, answerAsk } from "./asks.ts";
 import { attach, attachment, type Attachment } from "./attachments.ts";
 import { MAX_MESSAGE, pageBefore, readStep } from "./chat.ts";
 import { editMessage } from "./edit.ts";
 import { explain, stopAgent } from "./errors.ts";
 import { fileQuery, placeQuery, readBytes, readFile } from "./files.ts";
-import { respondToInteraction } from "./interactions.ts";
 import { openInBB } from "./open.ts";
 import { createProject, folderOf, projectName } from "./projects.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
@@ -300,14 +300,10 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     await threads().update(change);
     state.schedule(0);
   });
-  post(
-    "respond",
-    z.strictObject({ threadId: id, interactionId: id, payload: z.json() }),
-    async ({ threadId, interactionId, payload }) => {
-      await respondToInteraction(bb, threadId, interactionId, payload);
-      state.schedule();
-    },
-  );
+  post("answer", z.strictObject({ threadId: id, askId: id, answer }), async ({ threadId, askId, answer }) => {
+    await answerAsk(bb, threadId, askId, answer);
+    state.schedule();
+  });
   post("settings", settingsPatch, async (change) => {
     await services.save(change);
   });

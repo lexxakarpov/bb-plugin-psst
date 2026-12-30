@@ -2,9 +2,9 @@ import SwiftUI
 
 /// What an agent waits for: a permission, a plan, questions or secrets. It takes as little room as it can: one line says
 /// what it is about, one question is seen at a time, and one click answers it.
-struct InteractionCard: View {
+struct AskCard: View {
     @Environment(IslandModel.self) private var model
-    let interaction: Interaction
+    let ask: Ask
     let thread: String
     /// The question that is seen now.
     @State private var at = 0
@@ -15,55 +15,54 @@ struct InteractionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            switch interaction.kind {
-            case .approval: approval
+            switch ask.kind {
+            case .permission: permission
             case .plan: plan
-            case .question: question
-            case .secrets: SecretsForm(interaction: interaction, thread: thread, send: respond, cancel: cancel)
-            case .generic: AskHead(title: interaction.title) { AskButton("Open in bb") { model.showInBB(thread) } }
+            case .questions: question
+            case .secrets: SecretsForm(ask: ask, thread: thread, send: answer, dismiss: dismiss)
+            case .elsewhere: AskHead(title: ask.title) { AskButton("Open in bb") { model.showInBB(thread) } }
             }
         }
         .padding(.leading, 12).padding(.trailing, 9).padding(.vertical, 9)
-        .frame(maxWidth: interaction.kind == .plan ? .infinity : 520, alignment: .leading)
+        .frame(maxWidth: ask.kind == .plan ? .infinity : 520, alignment: .leading)
         .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .disabled(sent).opacity(sent ? 0.55 : 1)
         .animation(.easeOut(duration: 0.14), value: sent)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func respond(_ answer: [String: Any]) {
+    private func answer(_ answer: [String: Any]) {
         sent = true
         Task {
             // Whoever goes on typing means the agent again.
-            if await model.respond(interaction, in: thread, answer) { if model.front == thread { model.focus() } } else { sent = false }
+            if await model.answer(ask, in: thread, answer) { if model.front == thread { model.focus() } } else { sent = false }
         }
     }
-    private func cancel() { respond(["action": "cancel"]) }
+    private func dismiss() { answer(["dismiss": true]) }
 
     // MARK: Permissions and plans
 
     /// What allows no more than is needed now.
-    private var leading: String? { ["allow_once", "allow_for_session"].first { id in interaction.options.contains { $0.id == id } } }
+    private var leading: String? { ["allow_once", "allow_for_session"].first { id in ask.choices.contains { $0.id == id } } }
     /// Refusing first, and at the end what is meant most often, as on every Mac.
     private var decisions: [Choice] {
         func rank(_ option: Choice) -> Int { option.id == "deny" ? 0 : option.id == leading ? 2 : 1 }
-        return interaction.options.sorted { rank($0) < rank($1) }
+        return ask.choices.sorted { rank($0) < rank($1) }
     }
     @ViewBuilder private var buttons: some View {
-        if interaction.previewTruncated { AskButton("Open in bb") { model.showInBB(thread) } }
+        if ask.partial { AskButton("Open in bb") { model.showInBB(thread) } }
         ForEach(decisions) { option in
-            AskButton(option.label, strong: option.id == leading) { respond(["action": "decision", "optionId": option.id]) }
+            AskButton(option.label, strong: option.id == leading) { answer(["choose": option.id]) }
         }
     }
-    private var subject: String { interaction.toolName.isEmpty ? interaction.title : interaction.toolName }
-    private var approval: some View {
+    private var permission: some View {
         ViewThatFits(in: .horizontal) {
             VStack(alignment: .leading, spacing: 4) {
-                AskHead(title: subject, wraps: false) { HStack(spacing: 5) { buttons } }
+                AskHead(title: ask.title, wraps: false) { HStack(spacing: 5) { buttons } }
                 details
             }
             VStack(alignment: .leading, spacing: 7) {
-                AskHead(title: subject)
+                AskHead(title: ask.title)
                 details
                 Flow(gap: 5, trailing: true) { buttons }.frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -71,37 +70,37 @@ struct InteractionCard: View {
     }
     private var details: some View {
         VStack(alignment: .leading, spacing: 5) {
-            if !interaction.message.isEmpty { AskWords(interaction.message, Ink.soft) }
-            if !interaction.subtitle.isEmpty { AskCode(interaction.subtitle) }
+            if !ask.about.isEmpty { AskWords(ask.about, Ink.soft) }
+            if !ask.detail.isEmpty { AskCode(ask.detail) }
         }
         .padding(.leading, AskHead<EmptyView>.inset)
         // However long they are, they say nothing about the room for the buttons.
         .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
     @ViewBuilder private var plan: some View {
-        AskHead(title: interaction.title)
-        Markdown(source: interaction.plan).padding(.leading, AskHead<EmptyView>.inset)
+        AskHead(title: ask.title)
+        Markdown(source: ask.plan).padding(.leading, AskHead<EmptyView>.inset)
         Flow(gap: 5, trailing: true) { buttons }.frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     // MARK: Questions
 
     @ViewBuilder private var question: some View {
-        let count = interaction.questions.count
-        if let now = interaction.questions.indices.contains(at) ? interaction.questions[at] : nil {
-            if interaction.title != "Question", !interaction.title.isEmpty, interaction.title != now.prompt, at == 0 { AskWords(interaction.title, Ink.faint).padding(.leading, AskHead<EmptyView>.inset) }
-            AskHead(title: now.prompt) {
+        let count = ask.questions.count
+        if let now = ask.questions.indices.contains(at) ? ask.questions[at] : nil {
+            if !ask.title.isEmpty, ask.title != now.text, at == 0 { AskWords(ask.title, Ink.faint).padding(.leading, AskHead<EmptyView>.inset) }
+            AskHead(title: now.text) {
                 HStack(spacing: 2) {
                     if count > 1 {
                         if at > 0 { AskGlyph("chevron.left", "Previous question") { go(to: at - 1) } }
                         Text("\(at + 1) of \(count)").font(.system(size: 11.5)).monospacedDigit().foregroundStyle(Ink.faint).padding(.horizontal, 3)
                     }
-                    if interaction.canCancel { AskGlyph("xmark", "Dismiss", action: cancel) }
+                    if ask.dismissible { AskGlyph("xmark", "Dismiss", action: dismiss) }
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
                 options(of: now)
-                if now.allowOther || !direct(now) { foot(of: now) }
+                if now.open || !direct(now) { foot(of: now) }
             }
             .padding(.leading, AskHead<EmptyView>.inset - 8)
             .id(now.id)
@@ -109,73 +108,73 @@ struct InteractionCard: View {
         }
     }
     /// One click says it all.
-    private func direct(_ question: Question) -> Bool { !question.multiSelect && question.required && !question.options.isEmpty }
+    private func direct(_ question: Question) -> Bool { !question.several && !question.optional && !question.choices.isEmpty }
     private func typed(_ question: Question) -> String { (texts[question.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     private func answered(_ question: Question) -> Bool { !(selected[question.id] ?? []).isEmpty || !typed(question).isEmpty }
 
     @ViewBuilder private func options(of question: Question) -> some View {
         // Short ones without a word of explanation stand in a line.
-        if question.options.allSatisfy({ $0.description.isEmpty && $0.label.count <= 26 }) {
-            Flow(gap: 4) { ForEach(question.options) { option($0, of: question, wide: false) } }
+        if question.choices.allSatisfy({ $0.note.isEmpty && $0.label.count <= 26 }) {
+            Flow(gap: 4) { ForEach(question.choices) { option($0, of: question, wide: false) } }
         } else {
-            VStack(spacing: 3) { ForEach(question.options) { option($0, of: question, wide: true) } }
+            VStack(spacing: 3) { ForEach(question.choices) { option($0, of: question, wide: true) } }
         }
     }
     private func option(_ option: Choice, of question: Question, wide: Bool) -> some View {
-        AskOption(option: option, on: selected[question.id]?.contains(option.id) == true, box: question.multiSelect, wide: wide) {
-            var set = question.multiSelect ? selected[question.id] ?? [] : []
-            if question.multiSelect, set.contains(option.id) { set.remove(option.id) } else { set.insert(option.id) }
+        AskOption(option: option, on: selected[question.id]?.contains(option.id) == true, box: question.several, wide: wide) {
+            var set = question.several ? selected[question.id] ?? [] : []
+            if question.several, set.contains(option.id) { set.remove(option.id) } else { set.insert(option.id) }
             selected[question.id] = set
-            if !question.multiSelect { texts[question.id] = "" }
+            if !question.several { texts[question.id] = "" }
             if direct(question) { next() }
         }
     }
     private func foot(of question: Question) -> some View {
         HStack(spacing: 5) {
-            if question.allowOther {
-                TextField(question.options.isEmpty ? "Your answer" : "Your own answer", text: Binding(get: { texts[question.id] ?? "" }, set: {
+            if question.open {
+                TextField(question.choices.isEmpty ? "Your answer" : "Your own answer", text: Binding(get: { texts[question.id] ?? "" }, set: {
                     texts[question.id] = $0
-                    if !question.multiSelect, !$0.isEmpty { selected[question.id] = [] }
+                    if !question.several, !$0.isEmpty { selected[question.id] = [] }
                 }), axis: .vertical)
                 .lineLimit(1...6).onSubmit { if answered(question) { next() } }
                 .askField()
             } else { Spacer(minLength: 0) }
             if !direct(question) || !typed(question).isEmpty {
-                let last = at == interaction.questions.count - 1, empty = !answered(question)
-                AskButton(empty && !question.required ? "Skip" : last ? "Answer" : "Next", strong: !empty) { next() }.disabled(empty && question.required).opacity(empty && question.required ? 0.45 : 1)
+                let last = at == ask.questions.count - 1, empty = !answered(question)
+                AskButton(empty && question.optional ? "Skip" : last ? "Answer" : "Next", strong: !empty) { next() }.disabled(empty && !question.optional).opacity(empty && !question.optional ? 0.45 : 1)
             }
         }
     }
     private func go(to next: Int) { withAnimation(.easeOut(duration: 0.14)) { at = next } }
     private func next() {
-        guard at == interaction.questions.count - 1 else { return go(to: at + 1) }
+        guard at == ask.questions.count - 1 else { return go(to: at + 1) }
         var answers: [String: Any] = [:]
-        for question in interaction.questions {
-            var answer: [String: Any] = ["selected": Array(selected[question.id] ?? [])]
-            if !typed(question).isEmpty { answer["freeText"] = typed(question) }
+        for question in ask.questions {
+            var answer: [String: Any] = ["picked": Array(selected[question.id] ?? [])]
+            if !typed(question).isEmpty { answer["words"] = typed(question) }
             answers[question.id] = answer
         }
-        respond(["action": "answers", "answers": answers])
+        answer(["answers": answers])
     }
 }
 
 /// Keys and passwords an agent asks for. They go to bb, which writes them into the file; neither the agent nor Psst keeps them.
 private struct SecretsForm: View {
     @Environment(IslandModel.self) private var model
-    let interaction: Interaction, thread: String
-    let send: ([String: Any]) -> Void, cancel: () -> Void
+    let ask: Ask, thread: String
+    let send: ([String: Any]) -> Void, dismiss: () -> Void
     @State private var values: [String: String] = [:]
     @State private var shown: Set<String> = []
     @FocusState private var typing: String?
-    private var complete: Bool { interaction.questions.allSatisfy { !(values[$0.id] ?? "").isEmpty } }
+    private var complete: Bool { ask.questions.allSatisfy { !(values[$0.id] ?? "").isEmpty } }
 
     var body: some View {
-        AskHead(title: interaction.title, symbol: "lock.fill") { AskGlyph("xmark", "Dismiss", action: cancel) }
+        AskHead(title: ask.title, symbol: "lock.fill") { AskGlyph("xmark", "Dismiss", action: dismiss) }
         VStack(alignment: .leading, spacing: 4) {
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) { ForEach(interaction.questions) { field($0) } }
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) { ForEach(ask.questions) { field($0) } }
             HStack(spacing: 6) {
-                (Text("Goes only into ") + Text(interaction.subtitle).font(.system(size: 11, design: .monospaced)))
-                    .font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1).truncationMode(.middle).help(interaction.subtitle)
+                (Text("Goes only into ") + Text(ask.detail).font(.system(size: 11, design: .monospaced)))
+                    .font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1).truncationMode(.middle).help(ask.detail)
                 Spacer(minLength: 6)
                 AskButton("Add", strong: complete, action: add).disabled(!complete).opacity(complete ? 1 : 0.45)
             }
@@ -186,18 +185,18 @@ private struct SecretsForm: View {
         .task(id: model.focusRequest) {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled, model.front == thread, model.reply.isEmpty else { return }
-            typing = interaction.questions.first { (values[$0.id] ?? "").isEmpty }?.id
+            typing = ask.questions.first { (values[$0.id] ?? "").isEmpty }?.id
         }
     }
     private func field(_ wanted: Question) -> some View {
         let value = Binding(get: { values[wanted.id] ?? "" }, set: { values[wanted.id] = $0.components(separatedBy: .newlines).joined() }), open = shown.contains(wanted.id)
         return GridRow {
             Text(wanted.id).font(.system(size: 11.5, weight: .medium, design: .monospaced)).foregroundStyle(Ink.text).lineLimit(1).truncationMode(.middle)
-                .frame(maxWidth: min(200, CGFloat(interaction.questions.map(\.id.count).max() ?? 0) * 7 + 2), alignment: .leading).padding(.leading, 8).help([wanted.id, wanted.prompt].filter { !$0.isEmpty }.joined(separator: ": "))
+                .frame(maxWidth: min(200, CGFloat(ask.questions.map(\.id.count).max() ?? 0) * 7 + 2), alignment: .leading).padding(.leading, 8).help([wanted.id, wanted.text].filter { !$0.isEmpty }.joined(separator: ": "))
             HStack(spacing: 0) {
-                Group { if open { TextField(wanted.prompt, text: value) } else { SecureField(wanted.prompt, text: value) } }
+                Group { if open { TextField(wanted.text, text: value) } else { SecureField(wanted.text, text: value) } }
                     .focused($typing, equals: wanted.id)
-                    .onSubmit { if let empty = interaction.questions.first(where: { (values[$0.id] ?? "").isEmpty }) { typing = empty.id } else { add() } }
+                    .onSubmit { if let empty = ask.questions.first(where: { (values[$0.id] ?? "").isEmpty }) { typing = empty.id } else { add() } }
                     .textFieldStyle(.plain).font(.system(size: 12, design: open ? .monospaced : .default)).accessibilityLabel(wanted.id)
                 AskGlyph(open ? "eye.slash" : "eye", open ? "Hide" : "Show") { if open { shown.remove(wanted.id) } else { shown.insert(wanted.id) }; typing = wanted.id }
             }
@@ -207,7 +206,7 @@ private struct SecretsForm: View {
     }
     private func add() {
         guard complete else { return }
-        send(["action": "secrets", "values": values])
+        send(["secrets": values])
     }
 }
 
@@ -290,7 +289,7 @@ private struct AskOption: View {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 if box { Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 11.5)).foregroundStyle(on ? Ink.text : Ink.faint) }
                 (Text(option.label).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.text)
-                    + Text(option.description.isEmpty ? "" : "   " + option.description).font(.system(size: 12)).foregroundStyle(Ink.soft))
+                    + Text(option.note.isEmpty ? "" : "   " + option.note).font(.system(size: 12)).foregroundStyle(Ink.soft))
                     .lineSpacing(1).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 if wide { Spacer(minLength: 0) }
             }

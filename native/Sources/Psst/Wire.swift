@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirrors core/threads.ts, core/arrange.ts and core/limits.ts of the plugin Quiet Sidebar, and here lib/state.ts, lib/background.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/interactions.ts.
+// Mirrors core/threads.ts, core/arrange.ts and core/limits.ts of the plugin Quiet Sidebar, and here lib/state.ts, lib/background.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/asks.ts.
 
 enum ThreadStatus: String, Decodable {
     case needs, failed, running, done, idle
@@ -216,19 +216,22 @@ struct PageContent: Decodable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(mark) }
 }
 
-struct Choice: Decodable, Identifiable, Equatable { let id: String, label: String, description: String }
+struct Choice: Decodable, Identifiable, Equatable { let id: String, label: String, note: String }
 
 struct Question: Decodable, Identifiable, Equatable {
-    let id: String, prompt: String, header: String
-    let multiSelect: Bool, required: Bool, allowOther: Bool
-    let options: [Choice]
+    let id: String, text: String, choices: [Choice]
+    /// `several`: more than one choice can be true. `open`: words of one's own are an answer, too.
+    let several: Bool, optional: Bool, open: Bool
 }
 
-struct Interaction: Decodable, Identifiable, Equatable {
-    enum Kind: String, Decodable { case approval, plan, question, secrets, generic }
-    /// `message`: what there is to know before deciding.
-    let id: String, kind: Kind, title: String, subtitle: String, toolName: String, message: String, plan: String
-    let options: [Choice], questions: [Question], canCancel: Bool, previewTruncated: Bool
+/// What an agent wants from the user.
+struct Ask: Decodable, Identifiable, Equatable {
+    /// `elsewhere`: only bb can show it.
+    enum Kind: String, Decodable { case permission, plan, questions, secrets, elsewhere }
+    /// `about`: what there is to know before deciding. `detail`: the command, the files, or whatever else it comes down to.
+    let id: String, kind: Kind, title: String, about: String, detail: String, plan: String
+    /// `partial`: there is more to it than is shown here.
+    let choices: [Choice], questions: [Question], dismissible: Bool, partial: Bool
 }
 
 /// Something that goes on in a thread beside its agent, and often long after the agent has finished its turn.
@@ -252,7 +255,7 @@ struct Chat: Decodable, Equatable {
     var items: [ChatItem]
     /// Where the messages before these are. Nil: these are all.
     var before: PageBefore?
-    let thinking: Bool, background: [Background], interactions: [Interaction]
+    let thinking: Bool, background: [Background], asks: [Ask]
 
     /// The same chat read again. bb tells only its last part, and what was read of it further back stays.
     func following(_ old: Chat?) -> Chat {

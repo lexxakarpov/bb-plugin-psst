@@ -264,7 +264,7 @@ final class PageView: NSView, Shelf {
         var specs: [Spec] = []
         if let chat {
             if chat.status == .running, chat.items.last?.pending != true { specs.append(Spec(key: "thinking", what: .thinking)) }
-            specs += chat.interactions.map { Spec(key: "ask " + $0.id, what: .interaction($0)) }
+            specs += chat.asks.map { Spec(key: "ask " + $0.id, what: .ask($0)) }
             if chat.items.isEmpty, chat.status != .running, model.info(chat.id)?.side == true { specs.append(Spec(key: "hint", what: .hint)) }
             if isFile, chat.items.allSatisfy(\.parts.isEmpty) { specs.append(Spec(key: "empty", what: .small("This file is empty", failed: false))) }
         } else { specs.append(Spec(key: "skeleton", what: .skeleton)) }
@@ -782,8 +782,8 @@ final class PageDocument: NSView {
         guard point != nil else { return toolTip = nil }
         let hint = found.flatMap { $0.block.hint(at: $0.place) }
         if toolTip != hint { toolTip = hint }
-        guard let found else { return NSCursor.arrow.set() }
         if let edit, edit.hovering { return edit.live ? NSCursor.pointingHand.set() : NSCursor.arrow.set() }
+        guard let found else { return NSCursor.arrow.set() }
         if link(found.block, found.place) != nil || found.block.press(at: found.place) != nil { NSCursor.pointingHand.set() } else if words(found.block, found.place) != nil { NSCursor.iBeam.set() } else { NSCursor.arrow.set() }
     }
     private func own(_ found: (block: Block, place: CGPoint)) -> ChatItem? { found.block.extent.contains(found.place) ? page?.own(found.block) : nil }

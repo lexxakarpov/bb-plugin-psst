@@ -8,7 +8,7 @@ struct Spec {
         case letter(Sender, [Markdown.Passage], open: Bool), event(Sender)
         case sent([ChatPart]), picture(ChatPart, most: CGFloat), page(ChatPart, whole: Bool)
         case line(LineBlock.Line), printout(StepDetail), small(String, failed: Bool), error(String), spinner
-        case thinking, skeleton, hint, interaction(Interaction)
+        case thinking, skeleton, hint, ask(Ask)
     }
     var key: String
     var gap: CGFloat = 13, inset: CGFloat = 0
@@ -137,14 +137,14 @@ struct Reader {
         case .thinking: return HostBlock(Thinking(), fixed: 15, on: shelf)
         case .skeleton: return HostBlock(Skeleton(), fixed: 85, on: shelf)
         case .hint: return TextBlock(Paint.words("Ask anything on the side. This chat knows the thread it came from, and nothing said here goes back there.", .systemFont(ofSize: 12.5), Paint.faint))
-        case .interaction(let interaction): return HostBlock(InteractionCard(interaction: interaction, thread: shelf.thread), on: shelf)
+        case .ask(let ask): return HostBlock(AskCard(ask: ask, thread: shelf.thread), on: shelf)
         }
     }
     /// Some blocks go on living while what they show changes.
     static func change(_ block: Block, to what: Spec.What, on shelf: Shelf) -> Bool {
         switch (block, what) {
         case (let block as LineBlock, .line(let line)): block.take(line)
-        case (let block as HostBlock, .interaction(let interaction)): block.take(InteractionCard(interaction: interaction, thread: shelf.thread))
+        case (let block as HostBlock, .ask(let ask)): block.take(AskCard(ask: ask, thread: shelf.thread))
         case (let block as HostBlock, .printout(let detail)): block.take(Printout(detail: detail))
         case (let block as CodeBlock, .words(let code)) where code.kind == .code && code.depth == 0: block.take(Self.code(code, Paint.text))
         case (let block as LetterBlock, .letter(let sender, let passages, let open)): return block.take(sender, passages, open)

@@ -243,7 +243,7 @@ extension IslandModel {
             while !open(), pinnedId == id, ContinuousClock.now < patience { try? await Task.sleep(for: .milliseconds(20)) }
             guard open() else { return }
             foldedThreads.remove(id)
-            tiled[side] = Chat(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, runs: chat(of: id)?.runs, editable: chat(of: id)?.editable == true, items: [], before: nil, thinking: false, background: [], interactions: [])
+            tiled[side] = Chat(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, runs: chat(of: id)?.runs, editable: chat(of: id)?.editable == true, items: [], before: nil, thinking: false, background: [], asks: [])
             place(side, at: .beside(id, settings?.sideChat == "beside" ? .right : .bottom))
         }
     }
@@ -370,9 +370,9 @@ extension IslandModel {
     }
 
     /// Whether bb has taken the answer.
-    func respond(_ interaction: Interaction, in id: String, _ payload: [String: Any]) async -> Bool {
+    func answer(_ ask: Ask, in id: String, _ answer: [String: Any]) async -> Bool {
         failures[id] = nil
-        do { try await client.post("respond", ["threadId": id, "interactionId": interaction.id, "payload": payload]) } catch {
+        do { try await client.post("answer", ["threadId": id, "askId": ask.id, "answer": answer]) } catch {
             fail(error.localizedDescription, in: id)
             return false
         }

@@ -18,9 +18,9 @@ import {
   toThreads,
   UNNAMED,
 } from "bb-plugin-quiet-sidebar/core";
+import { type Ask, askOf } from "./asks.ts";
 import { type Background, inBackground } from "./background.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
-import { normalizeInteraction, type PsstInteraction } from "./interactions.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
 import type { ChatPart } from "./parts.ts";
 import type { Catalog, Inside } from "./route-prompt.ts";
@@ -100,7 +100,7 @@ export interface Chat {
   thinking: boolean;
   /** What goes on in it beside its agent, the oldest first. */
   background: Background[];
-  interactions: PsstInteraction[];
+  asks: Ask[];
 }
 /** Messages further back. */
 export type Page = Pick<Chat, "items" | "before">;
@@ -469,7 +469,7 @@ export class State {
       before: "timelinePage" in timeline ? timeline.timelinePage.olderCursor : null,
       thinking: "activeThinking" in timeline && timeline.activeThinking != null,
       background: inBackground(timeline),
-      interactions: cards.map((row) => normalizeInteraction(row)),
+      asks: cards.map(askOf),
     };
   }
 
