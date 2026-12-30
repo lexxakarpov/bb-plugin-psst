@@ -10,6 +10,8 @@ import SwiftUI
 @MainActor
 final class StageView: NSView {
     static let ear: CGFloat = 36, shoulder: CGFloat = 8, swell = CGSize(width: 26, height: 8)
+    /// Kept between the folded island and what is beside it. Icons and menus have empty edges of their own.
+    static let clear = shoulder + 2
     private static let dissolve: CGFloat = 30
     /// The gap between the sidebar and the edge while it is away.
     private static let away: CGFloat = 8
@@ -188,13 +190,13 @@ final class StageView: NSView {
     /// sides are equally wide. Where the menu bar has less room, that side alone is shorter, and one with no room at all ends
     /// behind the notch.
     static func rest(_ model: IslandModel, _ geometry: Geometry) -> CGRect {
-        let words = FoldedView.width(model, geometry), notch = geometry.notchWidth / 2, height = geometry.bandHeight, side = max(ear, words)
+        let words = FoldedView.width(model, geometry), notch = geometry.notchWidth / 2, height = geometry.bandHeight
         guard geometry.hasNotch else {
             // It takes the place of a notch.
             let width = ear + words + 2 * shoulder
             return CGRect(x: -width / 2, y: 0, width: width, height: height)
         }
-        let free = geometry.free, clear = shoulder + 4, behind: CGFloat = -2
+        let free = geometry.free, side = max(ear, FoldedView.whole(model)), behind: CGFloat = -2
         // Not knowing about the menus, it takes no more than the mark needs.
         let left = marks(geometry) ? max(ear, min(side, (free.left ?? 0) - clear)) + shoulder : behind
         let right = words > 0 || model.pinned == nil && free.right >= ear + clear ? max(words, min(side, free.right - clear)) + shoulder : behind

@@ -87,18 +87,19 @@ struct FoldedView: View {
     }
 
     /// So much of the island it takes.
-    static func width(_ model: IslandModel, _ geometry: Geometry) -> CGFloat {
-        guard let words = words(model, geometry) else { return 0 }
-        return near + words + (words > 0 ? gap : 0) + Look.dot + margin
-    }
+    static func width(_ model: IslandModel, _ geometry: Geometry) -> CGFloat { words(model, geometry).map(width) ?? 0 }
+    /// So much it would take with all the room it wants.
+    static func whole(_ model: IslandModel) -> CGFloat { model.pinned.map { width(wanted($0.title)) } ?? 0 }
+    private static func width(_ words: CGFloat) -> CGFloat { near + words + (words > 0 ? gap : 0) + Look.dot + margin }
+    private static func wanted(_ title: String) -> CGFloat { min(most, NSAttributedString(string: title, attributes: [.font: font]).size().width.rounded(.up)) }
     /// The width of the name. 0: there is room for the dot only, nil: not even for that.
     private static func words(_ model: IslandModel, _ geometry: Geometry) -> CGFloat? {
         guard let title = model.pinned?.title else { return nil }
-        let clear = StageView.shoulder + 6, sides = geometry.free
+        let clear = StageView.clear, sides = geometry.free
         // Without a notch it stands in the middle, and grows to both sides.
         let room = (geometry.hasNotch ? sides.right - clear : 2 * (min(sides.left ?? .infinity, sides.right) - clear) - StageView.ear) - near - Look.dot - margin
         guard room >= 0 else { return nil }
-        let wanted = min(most, NSAttributedString(string: title, attributes: [.font: font]).size().width.rounded(.up)), free = (room - gap).rounded(.down)
+        let wanted = wanted(title), free = (room - gap).rounded(.down)
         return wanted <= free ? wanted : free >= least ? free : 0
     }
 }
