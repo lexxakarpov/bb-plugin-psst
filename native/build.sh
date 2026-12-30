@@ -19,9 +19,22 @@ mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/"
 cp "$made" "$app/Contents/MacOS/"
 
+# With the hardened runtime no other program can load code of its own into the app, and use the permissions of Psst that way.
+# Of all that it forbids, the app needs only the microphone.
+cat > "$new/entitlements.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+</dict>
+</plist>
+PLIST
+
 # With a certificate of its own every build is the same app to macOS, and its permissions stay (certificate.sh). In the
 # background, codesign ends together with this script.
-sign() { codesign --force --timestamp=none --sign "$1" "$app" & wait $!; }
+sign() { codesign --force --timestamp=none --options runtime --entitlements "$new/entitlements.plist" --sign "$1" "$app" & wait $!; }
 own="$out/signing"
 if identity="$(./certificate.sh "$own")" && [ -n "$identity" ] && HOME="$own" sign "$identity"; then :
 else

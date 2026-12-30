@@ -159,7 +159,7 @@ has the same settings in the same order, and a few more.
 - **Pictures an agent looked at** come from the log of Claude Code on the machine where the agent runs (`~/.claude/projects`), which
   Psst only reads.
 - **The app** is signed with a certificate made on your Mac, in a keychain of its own. Your keychains are not touched, and nothing
-  else trusts it.
+  else trusts it. It runs with the hardened runtime of macOS, so no other program can load code into it.
 
 It takes about 330 MB, nearly all of it what the compiler keeps for the next update.
 
