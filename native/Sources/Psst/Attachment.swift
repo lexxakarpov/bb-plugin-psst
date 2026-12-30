@@ -291,7 +291,8 @@ struct AttachButton: View {
                     }
                     .animation(open ? Motion.small : .spring(response: 0.24, dampingFraction: 1), value: open)
             }
-            .opensMenu(.attach(desk))
+            // A click past an open menu closes it, and the ways belong to this one also where they cover something.
+            .background(alignment: .trailing) { Color.clear.frame(width: Self.one + room).opensMenu(.attach(desk)) }
     }
     private var screen: some View { IconButton(symbol: "camera.viewfinder", help: "Screenshot") { model.closeMenu(); model.captureScreen() } }
     private var file: some View { IconButton(symbol: "doc", help: "Choose files. You can also paste or drop them") { model.closeMenu(); model.onChoose?() } }
