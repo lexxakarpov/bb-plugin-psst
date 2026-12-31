@@ -29,7 +29,7 @@ After half an hour without a word it ends the app.
 npm run typecheck
 npm test
 npm run check:native
-node tests/router-eval.mjs claude-code claude-sonnet-5-6 low   # 124 phrases on a real model, about a minute
+node tests/router-eval.mjs claude-code claude-sonnet-5-6 low   # 163 phrases on a real model, about a minute
 node tests/router-eval.mjs acp-antigravity gemini-4-hydrogen low   # the same on Gemini
 bb plugin build . && bb plugin reload psst                     # after a change in app.tsx
 ```
