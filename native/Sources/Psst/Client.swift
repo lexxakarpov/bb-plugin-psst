@@ -99,14 +99,16 @@ final class Client {
     }
 
     /// `inside`: the words are said in a thread where this works.
-    func route(_ text: String, inside: Chat.Runs?) async throws -> Answer<Route> {
+    /// `asked`: a name in the words, and the threads the user is asked to choose from.
+    func route(_ text: String, inside: Chat.Runs?, asked: (name: String, shown: [String])?) async throws -> Answer<Route> {
         var body: [String: Any] = ["text": text]
         if let inside { body["inside"] = ["providerId": inside.providerId, "model": inside.model, "effort": inside.effort ?? NSNull()] as [String: Any] }
+        if let asked { body["asked"] = ["name": asked.name, "shown": asked.shown] as [String: Any] }
         return try JSONDecoder().decode(Answer<Route>.self, from: try await post("route", body))
     }
     /// `shown`: the threads the user is choosing from right now.
-    func find(_ text: String, for route: Route, shown: [String]) async throws -> Answer<[String]> {
-        let body: [String: Any] = ["text": text, "threadWords": route.threadWords ?? NSNull(), "projectId": route.projectId ?? NSNull(), "shown": shown]
+    func find(_ text: String, named name: String?, in projectId: String?, shown: [String] = []) async throws -> Answer<[String]> {
+        let body: [String: Any] = ["text": text, "threadWords": name ?? NSNull(), "projectId": projectId ?? NSNull(), "shown": shown]
         return try JSONDecoder().decode(Answer<[String]>.self, from: try await post("find", body))
     }
 

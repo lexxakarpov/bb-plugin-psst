@@ -204,10 +204,16 @@ microphone closes by itself. Sending after a pause can be turned on in the windo
 window with ⌥⌥ and go on working: the notch shows your last words and what was understood from them.
 
 The words appear a moment after you say them and then stay as they are. Only what was really misheard is put right later. Once
-the project or the model is understood, a chip with its name takes the place of the words.
+the project, the model or a thread is understood, a chip with its name takes the place of the words.
 
 **An existing thread by voice.** “Open the mint thread”. If there are several, the window asks for the project: say it, say a
 number, or click the right one. After that the microphone listens to the message for that thread.
+
+**Threads in what you say.** “Send to the mint thread: the header is broken” starts no new thread, the message goes to that one.
+“Look at what the mint thread did and do the same in loop” is a new task, and the agent gets a link to the thread, as after an
+“@”. In an open chat, the agent there always gets the link. If several threads fit, a list opens below the name while you go on
+talking: say a number or a project, click one, or press Enter. Your answer does not stay in the text. Several unclear names are
+asked about one after another, and nothing is sent until all of them are clear. “None” or Esc leaves the words as they are.
 
 **Commands in a thread.** Dictation understands them in an open chat, too. “Go to the mint thread” leads to another thread;
 “switch to Sonnet” or “set effort to high” changes the model of this one, from its next answer on. You can say it together

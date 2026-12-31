@@ -20,10 +20,10 @@ struct ComposerView: View {
             on ? words.map { .init(words: $0, color: NSColor(color), chip: title.map { .init(symbol: symbol, title: $0) }) } : nil
         }
         let screen = mark(model.route?.screenWords, Ink.screen)
-        if model.opening { return [mark(model.route?.threadWords, Ink.thread), screen].compactMap { $0 } }
+        if model.opening { return [mark(model.route?.threadWords, Ink.thread, true, "text.bubble.fill", model.candidates.count == 1 && !model.finding ? model.candidates[0].title : nil), screen].compactMap { $0 } }
         // A new project has no chip before it has a name.
         let project = model.wantsProject ? mark(model.route?.newProjectWords, Ink.project, true, "folder.badge.plus", model.route?.newProject) : mark(model.route?.projectWords, Ink.project, model.projectIsHeard, "sparkles", model.projectTitle)
-        return [project, mark(model.route?.modelWords, Ink.model, model.modelIsHeard, "sparkles", model.model?.name), screen].compactMap { $0 }
+        return model.marks(on: .composer) + [project, mark(model.route?.modelWords, Ink.model, model.modelIsHeard, "sparkles", model.model?.name), screen].compactMap { $0 }
     }
 
     /// With a sidebar the threads are there and nowhere else.
@@ -36,7 +36,7 @@ struct ComposerView: View {
             PromptField(text: model.draft, spoken: model.isSpoken(on: .composer), dictating: model.dictating, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
                         focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot : 190,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
-                        titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() })
+                        titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.composer] = $0 })
                 .listsThreads()
                 .measured(by: fold)
                 .padding(.leading, 20).padding(.trailing, 38).padding(.top, 10).padding(.bottom, 14)
@@ -47,7 +47,7 @@ struct ComposerView: View {
                 .background { if model.makesRoom { Color.clear.contentShape(Rectangle()).onTapGesture(perform: model.focus).pointerStyle(.horizontalText) } }
             AttachmentStrip(attachments: model.draftFiles).padding(.horizontal, 18)
             HStack(spacing: 7) {
-                if model.opening { OpeningLabel() } else {
+                if model.opening { OpeningLabel() } else if model.delivers { RecipientLabel() } else {
                     ChipRow {
                         ProjectChip()
                         ModelChip()
@@ -71,7 +71,7 @@ struct ComposerView: View {
                 ThreadList(sections: model.opening ? model.found : model.sections, numbered: model.opening && model.listed.count > 1,
                            // They take their room from the list, and the window stays as it is.
                            less: model.draftFiles.isEmpty ? 0 : AttachmentStrip.height)
-                    .opacity(model.finding ? 0.45 : 1).animation(.easeOut(duration: 0.2), value: model.finding)
+                    .opacity(model.finding && model.opening ? 0.45 : 1).animation(.easeOut(duration: 0.2), value: model.finding)
                     // It takes the place of the sidebar, and what was in the way goes first.
                     .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.2)), removal: .identity))
             }
@@ -81,6 +81,7 @@ struct ComposerView: View {
         .animation(Motion.small, value: model.draft)
         .animation(Motion.small, value: highlights)
         .animation(Motion.small, value: model.opening)
+        .animation(Motion.small, value: model.delivers)
     }
 }
 
@@ -138,6 +139,30 @@ private struct OpeningLabel: View {
     }
 }
 
+/// Takes the place of the project and the model while the words are a message for a thread that already exists.
+private struct RecipientLabel: View {
+    @Environment(IslandModel.self) private var model
+    var body: some View {
+        let known = model.recipients.compactMap(model.thread(for:)), all = known.count == model.recipients.count
+        HStack(spacing: 7) {
+            ZStack { if model.finding { Spinner(size: 11, color: Ink.thread) } else { Image(systemName: "arrow.turn.down.right").font(.system(size: 11, weight: .semibold)) } }.frame(width: 14)
+            Text(title(known, all)).lineLimit(1).contentTransition(.opacity)
+            if all, known.count == 1, known[0].projectName != "Personal" { Text(known[0].projectName).foregroundStyle(Ink.faint).lineLimit(1) }
+        }
+        .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.thread).frame(minHeight: 26)
+        .animation(Motion.small, value: title(known, all))
+        if !model.dictating {
+            Button("It’s a new task", action: model.treatAsTask).buttonStyle(.plain)
+                .font(.system(size: 12)).foregroundStyle(Ink.soft).help("Start a new thread with this text")
+        }
+    }
+    private func title(_ known: [ThreadInfo], _ all: Bool) -> String {
+        if let question = model.question { return question }
+        if let stranger = model.stranger { return "No thread is called “\(stranger.name)”" }
+        return all ? "To " + known.map { "“\($0.title)”" }.joined(separator: " and ") : "To a thread"
+    }
+}
+
 private struct ProjectChip: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
@@ -185,7 +210,7 @@ struct SendCluster: View {
     @Environment(IslandModel.self) private var model
     private var stops: Bool { model.working && !model.canSend && !model.busy && !model.dictating }
     private var anywhere: String { model.shortcuts[.talk].first.map { ". From any app: \(ShortcutRow.shown($0, .talk))" } ?? "" }
-    private var title: String { stops ? "Stop" : model.desk == .chat ? "Send" : model.opening ? "Open the thread" : "Create a thread" }
+    private var title: String { stops ? "Stop" : model.desk == .chat ? "Send" : model.opening ? "Open the thread" : model.delivers ? "Send to the thread" : "Create a thread" }
     var body: some View {
         HStack(spacing: 6) {
             // What does not work is still there: the click says why, and what to do about it.
@@ -210,7 +235,7 @@ struct SendCluster: View {
             }
             .buttonStyle(.plain).disabled(!model.canSend && !stops)
             .animation(Motion.small, value: stops)
-            .help(stops ? "Stop" + model.hint(.stop) : model.desk == .composer && !model.opening ? "Create a thread (Enter), or create it and open it in bb" + model.hint(.sendAndOpen) : title + " (Enter)")
+            .help(stops ? "Stop" + model.hint(.stop) : model.desk == .composer && !model.opening && !model.delivers ? "Create a thread (Enter), or create it and open it in bb" + model.hint(.sendAndOpen) : title + " (Enter)")
             .accessibilityLabel(title)
         }
     }
@@ -238,7 +263,7 @@ struct Notice: View {
                     action("Try again", model.readAgain)
                 }
             }
-        } else if let question = model.question, !model.opening, model.desk == .composer {
+        } else if let question = model.question, !model.opening, !model.delivers, model.desk == .composer {
             Label(question, systemImage: "folder.badge.plus").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.project)
         } else if let problem = model.routerProblem, model.desk == .composer {
             line("Choose the project and the model yourself. \(problem)", "sparkles", .needs)

@@ -41,6 +41,7 @@ extension IslandModel {
     }
     /// The keys that belong to the list while it is open. The caret stays in the text.
     func steer(_ key: Selector) -> Bool {
+        if shownMenu == .which { return steerChoice(key) }
         guard menu == .thread else { return key == #selector(NSResponder.moveUp(_:)) && takeBack() }
         let rows = taggable, at = rows.firstIndex { $0.id == tagRow } ?? 0
         switch key {
@@ -59,7 +60,7 @@ extension IslandModel {
     func edit(_ text: String) {
         if desk == .chat {
             reply = text
-            if trimmed(.chat).isEmpty { routedReply = ""; replyRoute = nil; screensTaken[.chat] = 0 }
+            if trimmed(.chat).isEmpty { routedReply = ""; replyRoute = nil; screensTaken[.chat] = 0; forget(.chat) }
         } else { write(text) }
         understandSoon()
     }
@@ -71,6 +72,7 @@ extension IslandModel {
         pickedProject = nil; pickedModel = nil; pickedEffort = nil
         route = nil; routedDraft = ""; routerProblem = nil
         foundIds = []; answeredText = ""; insistsOnTask = false
+        forget(.composer)
         screensTaken[.composer] = 0
     }
     /// Empties the composer once it is out of sight: words that vanish while it folds would catch the eye.
@@ -88,12 +90,12 @@ extension IslandModel {
         forgetDictation()
         if menu == .thread { menu = nil }
         plainAt = nil
-        if let addressee, !reply.isEmpty || !replyFiles.isEmpty { unsent[addressee] = (reply, replyFiles) }
+        if let addressee, !reply.isEmpty || !replyFiles.isEmpty { unsent[addressee] = (linked(reply, on: .chat), replyFiles) }
         clearReply()
         addressee = id
         if let left = unsent.removeValue(forKey: id) { (reply, replyFiles) = left }
     }
-    func clearReply() { reply = ""; replyFiles = []; routedReply = ""; replyRoute = nil; replyIsSpoken = false; screensTaken[.chat] = 0 }
+    func clearReply() { reply = ""; replyFiles = []; routedReply = ""; replyRoute = nil; replyIsSpoken = false; screensTaken[.chat] = 0; forget(.chat) }
 
     // MARK: Changing a message
 
@@ -186,25 +188,39 @@ extension IslandModel {
 
     private func understand(_ text: String, on desk: Desk) async {
         routing = true
-        let said = said
-        let answer = try? await client.route(text, inside: desk == .chat ? chat.flatMap { next(of: $0.id) } : nil)
+        let said = said, asked = asking, shown = choices.map(\.id), here = pinnedId
+        let answer = try? await client.route(text, inside: desk == .chat ? chat.flatMap { next(of: $0.id) } : nil, asked: asked.map { ($0.name, shown) })
         routing = false
-        let current = !trimmed(desk).isEmpty
+        let current = !trimmed(desk).isEmpty && (desk == .composer || pinnedId == here)
+        if current, let route = answer?.value, let asked, let pick = route.pick, let words = route.pickWords, pick <= shown.count {
+            choice = Answered(mention: asked, id: pick == 0 ? nil : shown[pick - 1], words: words, text: text, desk: desk)
+            takeChoice()
+            // Without the answer the words are read once more.
+            if choice == nil { return }
+        } else { choice = nil }
         if desk == .chat {
+            if current, let route = answer?.value {
+                replyRoute = route
+                takeScreens(route, for: .chat)
+                await take(route, from: text, on: .chat)
+                guard pinnedId == here else { return }
+                askWhich()
+            }
             routedReply = text
-            if current, let route = answer?.value { replyRoute = route; takeScreens(route, for: .chat) }
             return
         }
         var problem = answer?.value == nil ? answer?.reason ?? "bb did not answer" : nil
         // A failure keeps the last labels: they were right for most of the sentence.
         if current, let route = answer?.value {
-            let shown = opening ? listed.prefix(20).map(\.id) : []
+            let listed = opening ? listed.prefix(20).map(\.id) : []
             self.route = route
             if pickedProject?.stands(against: route.newProjectWords ?? route.projectWords, meaning: route.projectMeant, said: said) == false { pickedProject = nil }
             if pickedModel?.stands(against: route.modelWords, meaning: route.modelMeant, said: said) == false { pickedModel = nil }
+            await take(route, from: text, on: .composer)
+            askWhich()
             if opening {
                 finding = true
-                let found = try? await client.find(text, for: route, shown: shown)
+                let found = try? await client.find(text, named: route.threadWords, in: route.projectId, shown: listed)
                 finding = false
                 if let ids = found?.value { if !trimmed(.composer).isEmpty { foundIds = ids } } else { problem = found?.reason ?? "bb did not answer" }
             } else { foundIds = [] }
@@ -223,8 +239,8 @@ extension IslandModel {
     /// "…send it" and "…cancel" are at the end of what was said so far. In a chat, the words may also be nothing but
     /// a request to go to another thread or to go on with another model.
     var ordered: Bool {
-        guard let command else { return false }
-        let empty = message(without: command).isEmpty && files.isEmpty
+        guard let command, asking == nil else { return false }
+        let message = message(without: command), empty = (desk == .composer && delivers ? letter(in: message) : message).isEmpty && files.isEmpty
         if desk == .chat {
             if command.action == .open { return command.threadWords != nil || command.projectId != nil }
             if command.switchWords != nil, empty { return true }

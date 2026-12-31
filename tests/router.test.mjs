@@ -17,7 +17,7 @@ test("a good answer becomes ids and exact quotes", () => {
   assert.deepEqual(parseRoute("```json\n" + reply({ effort: "high" }) + "\n```", heard, catalog), {
     projectId: "proj_a", projectWords: "мун лабе", newProject: null, newProjectWords: null, providerId: "claude-code", model: "opus", modelWords: "опусе",
     effort: "high", action: "send", actionWords: "поехали", switchWords: null,
-    threadWords: null,
+    threadWords: null, mentions: [], toWords: null, pick: null, pickWords: null,
     screens: 0, screenWords: null,
   });
 });
@@ -67,6 +67,34 @@ test("chatter and an empty object are not answers", () => {
 test("the prompt lists every project, alias and model", () => {
   const prompt = routePrompt(catalog);
   for (const part of ["p1 moonlab (also called: мун)", "p2 tabata", "m1 Claude: Opus [default], effort low/high", "m2 Codex: Luna"]) assert.ok(prompt.includes(part), part);
+});
+
+test("a task may name threads, and only in the words that were said", () => {
+  const said = "напиши в тред минт в табате, что карта из треда мап готова";
+  const read = (patch, inside) => parseRoute(JSON.stringify({ action: "none", ...patch }), said, catalog, inside);
+  const both = [{ name: "минт", words: "тред минт в табате", to: true }, { name: "мап", words: "треда мап", to: false }];
+  const toWords = "напиши в тред минт в табате, что";
+  const { mentions, toWords: asks } = read({ threads: both, to_words: toWords });
+  assert.deepEqual([mentions, asks], [both, toWords]);
+  // In a thread it is the model that writes to another one.
+  const inside = read({ threads: both, to_words: toWords }, true);
+  assert.deepEqual([inside.mentions.map(({ to }) => to), inside.toWords], [[false, false], null]);
+  assert.deepEqual(read({ threads: [{ name: "космос", words: "тред космос", to: true }], to_words: toWords }).mentions, []);
+  assert.deepEqual(read({ threads: [{ name: "мап", words: "тред минт" }] }).mentions, [{ name: "мап", words: "мап", to: false }]);
+  assert.deepEqual(read({ action: "open", thread_words: "минт", threads: both }).mentions, []);
+  for (const threads of ["минт", [{ words: "минт" }], null]) assert.deepEqual(read({ threads }).mentions, []);
+});
+
+test("an answer to the launcher's question is a number and the words that gave it", () => {
+  const said = "сделай как в треде минт второй";
+  const read = (patch) => parseRoute(JSON.stringify({ action: "none", ...patch }), said, catalog);
+  const picked = (patch) => (({ pick, pickWords }) => [pick, pickWords])(read(patch));
+  assert.deepEqual(picked({ pick: 2, pick_words: "второй" }), [2, "второй"]);
+  assert.deepEqual(picked({ pick: 0, pick_words: "второй" }), [0, "второй"]);
+  assert.deepEqual(picked({ pick: null, pick_words: "второй" }), [null, null]);
+  assert.deepEqual(picked({ pick: 2, pick_words: "третий" }), [null, null]);
+  const shown = threads.slice(0, 2);
+  assert.deepEqual(JSON.parse(routeMessage(said, undefined, undefined, { name: "минт", shown })), { heard: said, asked: { name: "минт", shown: ["1 mint | tabata", "2 mint | moonlab"] } });
 });
 
 test("the list of models tolerates spaces and rubbish", () => {

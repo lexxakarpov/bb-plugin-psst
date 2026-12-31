@@ -321,7 +321,7 @@ extension IslandModel {
     /// Esc: leave the name as it was, close the menu, then leave dictation, then the file, then the message that is being changed as it
     /// was, then the chat, then the island.
     func escape() {
-        if viewing { onView?(nil) } else if renaming != nil { endRenaming() } else if menu != nil { closeMenu() } else if dictating { stopDictation() } else if layer == .chat, let reading { leaveFile(of: reading) } else if layer == .chat, editing?.sent == false { leaveEdit() } else if layer == .chat { openComposer() } else { collapse() }
+        if viewing { onView?(nil) } else if renaming != nil { endRenaming() } else if menu != nil { closeMenu() } else if isAsking { choose(nil) } else if dictating { stopDictation() } else if layer == .chat, let reading { leaveFile(of: reading) } else if layer == .chat, editing?.sent == false { leaveEdit() } else if layer == .chat { openComposer() } else { collapse() }
     }
 
     /// The empty part of the column was clicked.

@@ -6,9 +6,9 @@ import SwiftUI
 enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 /// Where typed and spoken words go. It outlives the window, so a dictation can go on while it is closed.
 enum Desk { case composer, chat }
-/// `runs`: the model of a thread that is there already. `attach`: to the text of a desk.
+/// `runs`: the model of a thread that is there already. `which`: a thread was named, and several are called like that. `attach`: to the text of a desk.
 enum MenuKind: Hashable {
-    case project, model, runs, workspace, settings, thread, attach(Desk)
+    case project, model, runs, workspace, settings, thread, which, attach(Desk)
     static let modelsWidth: CGFloat = 286
     /// It is about the chat in front.
     var ofChat: Bool { [.runs, .attach(.chat)].contains(self) }
@@ -41,6 +41,8 @@ final class IslandModel {
     struct Dictation {
         let desk: Desk, prefix: String
         var written: String
+        /// The last reading, and what of it was said to the island.
+        var transcript = "", cuts = Cuts()
         var isEmpty: Bool { written.count <= prefix.count }
     }
     /// A message that was sent and is being changed. `reply` and `files` stood in the field before, and come back there.
@@ -63,7 +65,7 @@ final class IslandModel {
 
     // What is on screen
     var layer = Layer.collapsed
-    var desk = Desk.composer
+    var desk = Desk.composer { didSet { if desk != oldValue { choice = nil; askWhich() } } }
     var toast: Alert?
     var menu: MenuKind? { didSet { if menu != .settings { choosesKeys = false; if recording != nil { stopRecording() } } } }
     /// The settings show the page with the keys.
@@ -81,6 +83,14 @@ final class IslandModel {
     var refusedKeys: [Chord] = []
     /// The “@” in the text that something is looked for, and the row that Enter takes.
     var tagSearch: TagSearch?
+    /// The threads that are named in the words, by the desk. The question on screen is about `asking`, and Enter takes `choiceRow`.
+    var mentioned: [Desk: [Mention]] = [:]
+    var asking: Mention?
+    var choiceRow: String?
+    /// What the user has answered, until it is certain that this was all of it.
+    @ObservationIgnored var choice: Answered?
+    /// Who has got the message already, if it did not reach everybody.
+    @ObservationIgnored var reached: (text: String, ids: Set<String>) = ("", [])
     var tagRow: String?
     /// The “@” whose list the user has closed.
     @ObservationIgnored var plainAt: Int?
@@ -358,6 +368,8 @@ final class IslandModel {
     private var taggedProject: String? { Tags.projects(in: draft).first { id in projects.contains { $0.id == id } } }
     var projectIsTagged: Bool { pickedProject == nil && !wantsProject && taggedProject != nil }
     var projectTitle: String { wantsProject ? route?.newProject ?? "New project" : project?.label ?? "Project" }
+    /// The menu on screen. A question waits behind any other.
+    var shownMenu: MenuKind? { menu ?? (isAsking ? .which : nil) }
     /// The words ask for an existing thread instead of describing a new task.
     var opening: Bool { route?.action == .open && !insistsOnTask }
     var candidates: [ThreadInfo] { foundIds.compactMap { id in threads.first { $0.id == id } } }

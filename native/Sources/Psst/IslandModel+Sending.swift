@@ -35,6 +35,14 @@ extension IslandModel {
             }
             guard arriving == 0 else { busy = false; return fail("A file is not ready yet. Send it in a moment.", in: here) }
             guard spoken || !trimmed(desk).isEmpty || !files.isEmpty else { busy = false; return }
+            // Nobody knows yet which thread the words are about.
+            askWhich()
+            if asking != nil {
+                busy = false
+                if settings?.sounds == true { Sounds.play(.attention) }
+                if spoken { startDictation() }
+                return surface()
+            }
             if spoken || desk == .chat && replyIsSpoken, let command {
                 if command.action == .cancel, !confirmed { busy = false; return cancelDictation() }
                 if desk == .chat, command.action == .open { return await leave(command, listening: spoken) }
@@ -60,6 +68,7 @@ extension IslandModel {
                 busy = false
                 return answerRequest(listening: spoken)
             }
+            if delivers { return deliver(openInBB: openInBB, listening: spoken) }
             if !confirmed, pickedProject == nil, !projectIsTagged, !understood || routerProblem != nil {
                 busy = false
                 fail("It is not clear which project you mean. Check it and press Enter.", in: here)
@@ -100,14 +109,17 @@ extension IslandModel {
     /// asked where all of them are on screen.
     private func leave(_ request: Route, listening: Bool) async {
         let text = trimmed(.chat), here = pinnedId, keyboard = layer != .live
-        finding = true
-        let found = try? await client.find(text, for: request, shown: [])
-        finding = false
+        // As a rule it was found while the words were still being said.
+        var ids = mentioned[.chat]?.first { $0.opens && $0.name == request.threadWords }?.ids.flatMap { $0.isEmpty ? nil : $0 }, reason: String?
+        if ids == nil {
+            finding = true
+            let found = try? await client.find(text, named: request.threadWords, in: request.projectId)
+            finding = false
+            (ids, reason) = (found?.value, found?.reason)
+        }
         busy = false
         guard desk == .chat, pinnedId == here else { return }
-        guard let ids = found?.value else {
-            return fail(found?.reason ?? "bb did not answer", in: here)
-        }
+        guard let ids else { return fail(reason ?? "bb did not answer", in: here) }
         if let here, editing != nil { endEdit(in: here) } else { clearReply() }
         let others = ids.filter { $0 != here }
         if !ids.isEmpty, others.isEmpty {
@@ -207,7 +219,7 @@ extension IslandModel {
             return fail("bb has not answered yet. Try again in a second.", in: here)
         }
         let task = task, name = wantsProject ? route?.newProject : nil
-        var body: [String: Any] = ["text": task]
+        var body: [String: Any] = ["text": linked(task, on: .composer)]
         if let model { body["providerId"] = model.providerId; body["model"] = model.id }
         if let effort { body["reasoningLevel"] = effort }
         if let mode { body["permissionMode"] = mode.rawValue }
@@ -231,22 +243,51 @@ extension IslandModel {
             if settings?.sounds == true { Sounds.play(.sent) }
             newborns.append(ThreadInfo(id: created.threadId, title: "New thread", projectId: project.id, projectName: project.name, status: .running, updatedAt: Date.now.timeIntervalSince1970 * 1000, parentId: nil, side: false))
             busy = false
-            if openInBB { showInBB(created.threadId) } else if layer == .composer { openChat(created.threadId, keyboard: takesKeyboard) } else if desk == .composer {
-                // Folded away: the notch now carries the new thread.
-                desk = .chat
-                chat = nil
-                address(created.threadId)
-                pinnedId = created.threadId
-                seat(.one(created.threadId), front: created.threadId)
-                if layer == .live { go(.collapsed) } else { onLayout?() }
+            moveOn(to: created.threadId, inBB: openInBB)
+        }
+    }
+    /// The task is with a thread now, and that is what comes next.
+    private func moveOn(to id: String, inBB: Bool) {
+        if inBB { showInBB(id) } else if layer == .composer { openChat(id, keyboard: takesKeyboard) } else if desk == .composer {
+            // Folded away: the notch now carries the thread.
+            desk = .chat
+            chat = nil
+            address(id)
+            pinnedId = id
+            seat(.one(id), front: id)
+            if layer == .live { go(.collapsed) } else { onLayout?() }
+        }
+        clearDraftSoon()
+    }
+
+    /// The words are a message for a thread that is there already, or for several.
+    private func deliver(openInBB: Bool, listening: Bool) {
+        if let stranger {
+            busy = false
+            surface()
+            return ask("No thread is called “\(stranger.name)”. Say its name once more.", listening: listening)
+        }
+        let threads = recipients.compactMap(thread(for:)), text = linked(letter(in: trimmed(.composer)), on: .composer), files = draftFiles
+        guard let first = threads.first else { busy = false; return }
+        guard !text.isEmpty || !files.isEmpty else { busy = false; return enter(first, listening: listening) }
+        if reached.text != text { reached = (text, []) }
+        perform { [self] in
+            defer { busy = false }
+            for thread in threads where !reached.ids.contains(thread.id) {
+                let body: [String: Any] = ["threadId": thread.id, "text": text, "attachments": try await upload(files, to: thread.projectId)]
+                try await client.post("send", body)
+                reached.ids.insert(thread.id)
             }
-            clearDraftSoon()
+            reached = ("", [])
+            if settings?.sounds == true { Sounds.play(.sent) }
+            busy = false
+            moveOn(to: first.id, inBB: openInBB)
         }
     }
 
     private func sendReply() {
         guard let id = pinnedId, let project = chat?.id == id ? chat?.projectId : pinned?.projectId else { busy = false; return }
-        let text = trimmed(.chat), files = replyFiles, edit = edits[id]
+        let text = linked(trimmed(.chat), on: .chat), files = replyFiles, edit = edits[id]
         edits[id]?.sent = true
         perform(in: id) { [self] in
             defer { busy = false; edits[id]?.sent = false }

@@ -235,14 +235,19 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     if ((await services.speech.refresh()) !== before) news.bump();
   });
   const inside = z.strictObject({ providerId: id, model: id, effort: id.nullable() });
-  post("route", z.strictObject({ text: heard, inside: inside.optional() }), ({ text, inside }) => services.router.route(text, inside));
+  const shown = z.array(id).max(20);
+  post(
+    "route",
+    z.strictObject({ text: heard, inside: inside.optional(), asked: z.strictObject({ name: heard, shown }).optional() }),
+    ({ text, inside, asked }) => services.router.route(text, inside, asked),
+  );
   post(
     "find",
     z.strictObject({
       text: heard,
       threadWords: heard.nullable(),
       projectId: id.nullable(),
-      shown: z.array(id).max(20).default([]),
+      shown: shown.default([]),
     }),
     ({ text, shown, ...wanted }) => services.router.find(text, wanted, shown),
   );

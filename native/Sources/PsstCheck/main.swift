@@ -395,5 +395,16 @@ expect(Mode.edits.about(for: "codex") == Mode.edits.about(for: "claude-code"), f
 expect(Mode.full.about(for: "claude-code"), "Claude never asks, and can change any file and run any command on the machine.", "the name of the agent")
 expect(Mode.auto.about(for: "acp-somebody"), Mode.auto.about(for: nil), "of an agent nobody has described, only the general is said")
 
+// What was said to the island goes out of every reading, wherever a new one puts it.
+var cuts = Cuts()
+cuts.cut("the second one", from: "send it to mint: it is ready, the second one")
+expect(cuts.left(of: "send it to mint: it is ready, the second one"), "send it to mint: it is ready,", "the answer is no part of the message")
+expect(cuts.left(of: "Send it to Mint, it is ready. The second one. And fix the second one, too."), "Send it to Mint, it is ready. And fix the second one, too.", "read once more, and what is said later stays")
+expect(cuts.left(of: "send it to mint"), "send it to mint", "a reading that is still without the answer")
+cuts.cut("первый", from: "send it to mint: it is ready, and look at cdn первый")
+expect(cuts.left(of: "send it to mint: it is ready, the second one and look at cdn первый, please"), "send it to mint: it is ready, and look at cdn please", "one answer after another")
+expect(Cuts.without("номер два", in: "Номер два: номер два. Поправь шапку"), "Номер два: Поправь шапку", "the last one is the answer")
+expect(Cuts.without("最初", in: "最初。ヘッダーを直して"), "ヘッダーを直して", "a language without spaces")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

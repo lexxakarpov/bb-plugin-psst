@@ -48,6 +48,8 @@ final class Geometry {
 
     /// Where the buttons that open a picker are, in the window's coordinates.
     @ObservationIgnored var anchors: [MenuKind: @MainActor () -> CGRect?] = [:]
+    /// Where a letter of the text of a desk is.
+    @ObservationIgnored var letters: [Desk: @MainActor (Int) -> CGRect?] = [:]
     /// Counts the moves of the field an open list hangs from.
     var nudges = 0
     // The parts of the window that take the pointer. Everywhere else it belongs to the app underneath.

@@ -137,10 +137,20 @@ export class Router {
     }
   }
 
-  /** Which project, model and command the words name. `inside`: they are said in a thread. */
-  route(heard: string, inside?: Inside): Promise<Answer<Route>> {
+  /**
+   * Which project, model, threads and command the words name. `inside`: they are said in a thread. `asked`: the threads
+   * the person is choosing from right now, in the order they see them.
+   */
+  route(heard: string, inside?: Inside, asked?: { name: string; shown: string[] }): Promise<Answer<Route>> {
+    const threads = this.threads();
+    const shown = asked?.shown.map((id) => threads.find((thread) => thread.id === id) ?? { title: "gone", projectName: "" });
     return this.attempt(async (session) =>
-      parseRoute(await this.ask(session, routeMessage(heard, inside, this.catalog()), ANSWER_MS), heard, this.catalog(), !!inside),
+      parseRoute(
+        await this.ask(session, routeMessage(heard, inside, this.catalog(), asked && { name: asked.name, shown: shown ?? [] }), ANSWER_MS),
+        heard,
+        this.catalog(),
+        !!inside,
+      ),
     );
   }
 

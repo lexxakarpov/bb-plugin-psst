@@ -153,7 +153,8 @@ extension IslandModel {
         // Words replace only what the dictation itself wrote. An edited or emptied field is left alone.
         guard desk == dictation.desk, words == dictation.written else { return }
         self.said = said
-        let next = dictation.prefix + transcript
+        dictation.transcript = transcript
+        let next = dictation.prefix + dictation.cuts.left(of: transcript)
         guard next != words, !transcript.isEmpty else { return }
         if desk == .chat { replyIsSpoken = true }
         dictation.written = next
@@ -175,6 +176,15 @@ extension IslandModel {
             count(0)
             // Called by mistake: nobody said anything.
             if silent > 12, !busy { stopDictation(); if files.isEmpty, layer == .composer, !unread, answered || trimmed(.composer).isEmpty { collapse() } }
+            return
+        }
+        takeChoice()
+        askWhich()
+        if asking != nil {
+            count(0)
+            // It can only be answered where the threads are on screen.
+            if silent > Self.afterOrder { surface() }
+            if silent > Self.asleep { stopDictation() }
             return
         }
         if desk == .composer, opening {

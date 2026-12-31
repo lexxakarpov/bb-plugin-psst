@@ -93,7 +93,8 @@ closer.
 
 ### Talk
 
-Hold the second press of ⌥⌥ and speak. The words appear as you go, and a model finds the project, the model and commands in them.
+Hold the second press of ⌥⌥ and speak. The words appear as you go, and a model finds the project, the model, threads and commands
+in them. “Send to the mint thread: the header is broken” goes right there, and if two are called mint, Psst asks which one.
 “Send it” sends, a pause does not. Fold the window meanwhile and go on working: the notch shows your last words.
 
 ### Make it yours
@@ -153,7 +154,8 @@ has the same settings in the same order, and a few more.
 - **Your voice** goes to the voice service you chose in bb, and only while you dictate; macOS shows its orange dot then. Psst keeps the
   recording in memory until it is read. For sending, it is packed into a temporary file that is deleted at once.
 - **What you dictate and what you type for a new task** is read by a fast model through your own accounts in bb, in a hidden thread,
-  to find the project, the model and commands. This uses a little of your limits.
+  to find the project, the model, threads and commands. To find a thread it also gets the names of your threads. This uses a
+  little of your limits.
 - **The screen** is captured only when you ask for it in the window, and goes along with your message. `bb psst say` cannot do it,
   so no agent gets a picture of your screen that way.
 - **Pictures an agent looked at** come from the log of Claude Code on the machine where the agent runs (`~/.claude/projects`), which

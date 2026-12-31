@@ -1,4 +1,4 @@
-// Scores the routing prompt on real model calls: node tests/router-eval.mjs <provider> <model> <effort> [cases|fresh|finds|insides]
+// Scores the routing prompt on real model calls: node tests/router-eval.mjs <provider> <model> <effort> [cases|fresh|finds|insides|mentions|picks]
 // Uses the running bb and six threads at once, which it deletes afterwards.
 import { execFile } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -170,6 +170,53 @@ const insides = [
   ["Wechsel zum Thread mint", "open", null, null, null, /mint/i],
 ];
 
+// [heard, names of the threads in it, what is left as a message for them (null: a new task), project, action, said in a thread]
+const mentions = [
+  ["Отправь в тред минт, пусть поправит шапку.", ["минт"], /поправит шапку/],
+  ["отправь в тред минт поправь шапку, отправляй", ["минт"], /^поправь шапку/, null, "send"],
+  ["Напиши в тред биг рефактор, что тесты готовы.", ["биг рефактор"], /тесты готовы/],
+  ["В треде кейборд поправь раскладку для немецкого", ["кейборд"], /^поправь раскладку/],
+  ["посмотри, что в треде минт, и сделай так же в табате", ["минт"], null, "tabata"],
+  ["Сравни треды минт и си ди эн и напиши, где быстрее.", ["минт", "си ди эн"], null],
+  ["возьми цены из треда про цены в лупе и обнови страницу в мунлабе", ["цен"], null, "moonlab"],
+  ["Отправь в тред минт в табате: карта готова", ["минт"], /^карта готова/, "tabata"],
+  ["почини пул тредов в спарке", [], null, "spark"],
+  ["сделай в табате чат поддержки", [], null, "tabata"],
+  ["создай новый тред и проверь в нём сайт", [], null],
+  ["отправь письмо Ивану про тред минт", ["минт"], null],
+  ["Send to the mint thread: the header is broken on phones", ["mint"], /^the header is broken/],
+  ["Tell the big refactor thread that the tests are green, send it", ["big refactor"], /^the tests are green/, null, "send"],
+  ["look at what the mint thread did and do the same in loop", ["mint"], null, "loop"],
+  ["Compare the threads mint and cdn", ["mint", "cdn"], null],
+  ["write a Twitter thread about spring", [], null],
+  ["fix the thread pool in spark", [], null, "spark"],
+  ["Envía al hilo mint: la cabecera está rota", ["mint"], /^la cabecera/],
+  ["Schreib in den Thread keyboard, dass das Layout fertig ist", ["keyboard"], /Layout fertig/],
+  ["Напиши у тред мінт, що шапка готова", ["мінт"], /шапка готова/],
+  ["посмотри, что в треде минт, и сделай так же", ["минт"], null, null, "none", true],
+  ["Отправь в тред минт, что шапка готова.", ["минт"], null, null, "none", true],
+  ["look at the threads mint and cdn and do the same, send it", ["mint", "cdn"], null, null, "send", true],
+  ["поправь шапку в этом треде", [], null, null, "none", true],
+];
+// While the launcher asks which "mint" is meant. [heard, number of the thread (null: no answer yet), what is left of the words]
+const shown = [{ title: "mint", projectName: "moonlab" }, { title: "mint", projectName: "tabata" }, { title: "mint live", projectName: "pikopako" }];
+const picks = [
+  ["посмотри, что в треде минт, и сделай так же. Первый.", 1, "посмотри, что в треде минт, и сделай так же"],
+  ["Отправь в тред минт, пусть поправит шапку. Который в табате.", 2, "Отправь в тред минт, пусть поправит шапку"],
+  ["отправь в тред минт давай третий поправь шапку", 3, "отправь в тред минт поправь шапку"],
+  ["посмотри, что в треде минт, и сделай так же, отправляй. Номер два.", 2, "посмотри, что в треде минт, и сделай так же, отправляй"],
+  ["посмотри, что в треде минт, и сделай так же. Последний", 3, "посмотри, что в треде минт, и сделай так же"],
+  ["сделай как в треде минт. Никакой из них.", 0, "сделай как в треде минт"],
+  ["сделай как в треде минт и поправь вторую кнопку", null],
+  ["посмотри, что в треде минт, и поправь первый экран", null],
+  ["сделай как в треде минт, а потом", null],
+  ["Do it like in the mint thread. The second one.", 2, "Do it like in the mint thread"],
+  ["Send to the mint thread: fix the header. The one in moonlab.", 1, "Send to the mint thread: fix the header"],
+  ["Do it like in the mint thread and fix the second button", null],
+  ["do it like in the mint thread, mint live", 3, "do it like in the mint thread"],
+  ["Hazlo como en el hilo mint. El primero.", 1, "Hazlo como en el hilo mint"],
+];
+
 const api = "http://127.0.0.1:38886/api/v1";
 /** One hidden conversation with the model. Its questions wait for each other, so several of them share the phrases. */
 async function open() {
@@ -239,6 +286,20 @@ const groups = {
     const got = parseRoute(text, heard, catalog);
     const left = heard.replace(got?.newProjectWords ?? "", "").trim();
     score(got && (name === false ? !got.newProject && !got.newProjectWords : (name ? name.test(got.newProject) : !got.newProject && got.newProjectWords) && left === task), heard, text);
+  }),
+  mentions: mentions.map(([heard, names, left, project = null, action = "none", there]) => async (ask) => {
+    const { text, clean } = await ask(routeMessage(heard, there && inside, catalog));
+    const got = parseRoute(text, heard, catalog, !!there);
+    const same = got?.mentions.length === names.length && got.mentions.every(({ name }, i) => name.toLowerCase().includes(names[i]));
+    // Where the message goes is the thread's business, so its project does not matter.
+    score(got && clean && same && got.action === action && (left ? got.toWords && left.test(heard.replace(got.toWords, "").replace(/^[\s.,:]+/, "")) : !got.toWords && got.projectId === project)
+      && got.mentions.every(({ to }) => to === !!left), heard, text);
+  }),
+  picks: picks.map(([heard, pick, left]) => async (ask) => {
+    const { text } = await ask(routeMessage(heard, undefined, catalog, { name: "mint", shown }));
+    const got = parseRoute(text, heard, catalog);
+    const rest = heard.replace(got?.pickWords ?? "", "").replace(/\s+/g, " ").replace(/^[\s.,]+|[\s.,]+$/g, "");
+    score(got && got.pick === pick && (pick === null || rest === left), heard, text);
   }),
   finds: finds.map(([heard, wanted, shown = []]) => async (ask) => {
     const { text } = await ask(routeMessage(heard));

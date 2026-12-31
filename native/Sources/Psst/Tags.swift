@@ -30,6 +30,10 @@ enum Tags {
         matches(in: text).compactMap { (text as NSString).substring(with: $0.range(at: 1)) == "project:" ? (text as NSString).substring(with: $0.range(at: 2)) : nil }
     }
 
+    static func threads(in text: String) -> [String] {
+        matches(in: text).compactMap { (text as NSString).substring(with: $0.range(at: 1)) == "thread:" ? (text as NSString).substring(with: $0.range(at: 2)) : nil }
+    }
+
     static func look(_ size: CGFloat) -> [NSAttributedString.Key: Any] {
         [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.white.withAlphaComponent(0.94)]
     }
@@ -46,7 +50,7 @@ enum Tags {
             return (place: place, piece: Piece(source, title, Cell(title, font, NSColor(source.hasPrefix("@project:") ? Ink.project : Ink.thread))))
         }
         for one in heard {
-            guard let chip = one.chip, case let place = whole.range(of: one.words), place.length > 0, !pieces.contains(where: { NSIntersectionRange($0.place, place).length > 0 }) else { continue }
+            guard let chip = one.chip, case let place = one.place(in: whole), place.length > 0, !pieces.contains(where: { NSIntersectionRange($0.place, place).length > 0 }) else { continue }
             pieces.append((place, Piece(one.words, chip.symbol + chip.title, ChipCell(chip, font, one.color))))
         }
         for (place, piece) in pieces.sorted(by: { $0.place.location > $1.place.location }) {

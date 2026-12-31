@@ -8,6 +8,13 @@ struct PromptField: NSViewRepresentable {
     struct Highlight: Equatable {
         let words: String, color: NSColor
         var chip: Chip?
+        /// More words around them. The same name may stand in another place, too.
+        var within: String?
+        func place(in text: NSString) -> NSRange {
+            guard let within else { return text.range(of: words) }
+            let around = text.range(of: within)
+            return around.length > 0 ? text.range(of: words, range: around) : around
+        }
     }
 
     let text: String
@@ -33,6 +40,8 @@ struct PromptField: NSViewRepresentable {
     let onSteer: (Selector) -> Bool
     /// The one line that is left of a folded text was clicked.
     var onUnfold: () -> Void = {}
+    /// Hands over what tells where in the window a letter of the text is.
+    var onPlaces: ((@escaping @MainActor (Int) -> CGRect?) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -59,6 +68,7 @@ struct PromptField: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = false
         scroll.documentView = view
+        onPlaces? { [weak view] in view?.place(ofWritten: $0) }
         return scroll
     }
 
@@ -210,7 +220,12 @@ final class PromptTextView: NSTextView {
     }
     /// Where they are, if no chip has taken their place.
     static func tinted(_ text: String, _ highlights: [PromptField.Highlight]) -> [(NSRange, NSColor)] {
-        highlights.map { ((text as NSString).range(of: $0.words), $0.color) }.filter { $0.0.location != NSNotFound }
+        highlights.map { one in
+            // What stands around it may be a chip already.
+            let place = one.place(in: text as NSString)
+            return (place.length > 0 ? place : (text as NSString).range(of: one.words), one.color)
+        }
+        .filter { $0.0.location != NSNotFound }
     }
 
     /// How high the field is going to be. It takes a moment to get there.
@@ -250,7 +265,7 @@ final class PromptTextView: NSTextView {
         guard !spoken, !chips.isEmpty, let textStorage else { return chips }
         let caret = (Tags.written(textStorage.attributedSubstring(from: NSRange(location: 0, length: selectedRange().location))) as NSString).length
         return chips.filter { one in
-            let place = (text as NSString).range(of: one.words)
+            let place = one.place(in: text as NSString)
             return place.location != NSNotFound && (caret <= place.location || caret > NSMaxRange(place)) || marked.contains(one)
         }
     }
@@ -277,6 +292,8 @@ final class PromptTextView: NSTextView {
         }
         return at
     }
+    /// The same for a letter of the text as it is written.
+    func place(ofWritten character: Int) -> CGRect? { textStorage.flatMap { place(of: Self.shown(character, in: $0)) } }
 
     /// Only what is different is replaced, and all else stays as it is.
     private func change(to next: NSAttributedString, _ highlights: [PromptField.Highlight], softly: Bool, undo: Bool) {

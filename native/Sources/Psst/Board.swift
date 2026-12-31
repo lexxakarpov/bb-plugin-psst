@@ -487,6 +487,7 @@ final class ReplyHost: NSView {
 
 private struct ReplyField: View {
     @Environment(IslandModel.self) private var model
+    @Environment(Geometry.self) private var geometry
     let state: ReplyHost.State
     let told: (CGFloat) -> Void, lowered: (CGFloat) -> Void
     private var fold: Fold { state.fold }
@@ -501,10 +502,10 @@ private struct ReplyField: View {
             Notice().padding(.horizontal, 20).padding(.bottom, 8)
             if model.editing != nil { EditLine().padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 9).transition(.opacity) }
             AttachmentStrip(attachments: model.replyFiles).padding(.horizontal, 18)
-            PromptField(text: model.reply, spoken: model.isSpoken(on: .chat), dictating: model.dictating, placeholder: Self.placeholder(model, state.name), highlights: [],
+            PromptField(text: model.reply, spoken: model.isSpoken(on: .chat), dictating: model.dictating, placeholder: Self.placeholder(model, state.name), highlights: model.marks(on: .chat),
                         focusRequest: model.desk == .chat ? model.focusRequest : 0, fontSize: 14, maxHeight: fold.folded ? 0 : 200,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
-                        titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() })
+                        titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.chat] = $0 })
                 .listsThreads()
                 .measured(by: fold)
                 .padding(.leading, 14).padding(.top, 9.5).padding(.bottom, 7.5)

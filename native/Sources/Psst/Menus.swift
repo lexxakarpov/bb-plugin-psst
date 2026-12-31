@@ -31,7 +31,7 @@ private struct TagField: ViewModifier {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
     func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in if model.menu == .thread { geometry.nudges += 1 } }
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in if model.menu == .thread || model.isAsking { geometry.nudges += 1 } }
     }
 }
 extension View {
@@ -46,12 +46,13 @@ struct MenuLayer: View {
     var body: some View {
         let _ = geometry.nudges
         ZStack(alignment: .topLeading) {
-            if let kind = model.menu, !kind.slidesOut, let anchor = kind == .thread ? model.tagSearch?.place() : geometry.anchors[kind]?() {
+            if let kind = model.shownMenu, !kind.slidesOut, let anchor = anchor(of: kind) {
                 let width: CGFloat = switch kind {
                 case .project: 232
                 case .model, .runs: MenuKind.modelsWidth
                 case .workspace: 292
                 case .thread: 300
+                case .which: 320
                 case .settings: 334
                 case .attach: 0
                 }
@@ -66,6 +67,7 @@ struct MenuLayer: View {
                     case .workspace: WorkspaceMenu()
                     case .settings: SettingsMenu()
                     case .thread: TagMenu()
+                    case .which: WhichMenu()
                     case .attach: EmptyView()
                     }
                 }
@@ -81,7 +83,15 @@ struct MenuLayer: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(Motion.small, value: model.menu)
+        .animation(Motion.small, value: model.shownMenu)
+        .animation(Motion.small, value: model.asking)
+    }
+    private func anchor(of kind: MenuKind) -> CGRect? {
+        switch kind {
+        case .thread: model.tagSearch?.place()
+        case .which: model.asking.flatMap { $0.place(in: model.words) }.flatMap { geometry.letters[model.desk]?(NSRange($0, in: model.words).location) }
+        default: geometry.anchors[kind]?()
+        }
     }
 }
 
@@ -128,7 +138,7 @@ private struct OptionList<Option, Label: View>: View {
 }
 
 /// The options themselves. The one under the cursor is the one Enter picks.
-private struct OptionRows<Option, Label: View>: View {
+struct OptionRows<Option, Label: View>: View {
     let options: [Option]
     let key: KeyPath<Option, String>
     let chosen: String?
