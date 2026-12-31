@@ -63,7 +63,7 @@ struct Sheet: Equatable {
             return part
         }
         let item = ChatItem(id: path, role: .assistant, text: "", parts: parts, steps: [], note: "", pending: false)
-        return Chat(id: path, title: "", projectId: "", projectName: "", status: .idle, runs: nil, editable: false, items: [item], before: nil, thinking: false, background: [], asks: [])
+        return Chat(id: path, title: "", projectId: "", projectName: "", status: .idle, runs: nil, mode: nil, modes: [], editable: false, items: [item], before: nil, thinking: false, background: [], asks: [])
     }
     var isPicture: Bool { chat.items[0].parts.first?.kind == .image && chat.items[0].parts.count == 1 }
 }

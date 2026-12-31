@@ -265,7 +265,7 @@ extension IslandModel {
             while !open(), pinnedId == id, ContinuousClock.now < patience { try? await Task.sleep(for: .milliseconds(20)) }
             guard open() else { return }
             foldedThreads.remove(id)
-            tiled[side] = Chat(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, runs: chat(of: id)?.runs, editable: chat(of: id)?.editable == true, items: [], before: nil, thinking: false, background: [], asks: [])
+            tiled[side] = Chat(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, runs: chat(of: id)?.runs, mode: chat(of: id)?.mode, modes: chat(of: id)?.modes ?? [], editable: chat(of: id)?.editable == true, items: [], before: nil, thinking: false, background: [], asks: [])
             place(side, at: .beside(id, settings?.sideChat == "beside" ? .right : .bottom))
         }
     }
@@ -372,6 +372,7 @@ extension IslandModel {
 
     private func put(_ next: Chat) {
         if next.id == pinnedId { if next != chat { chat = next } } else if next != tiled[next.id] { tiled[next.id] = next }
+        if allowing[next.id] == next.mode { allowing[next.id] = nil }
         missEdit(in: next)
         unroll(next)
     }

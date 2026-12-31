@@ -66,6 +66,39 @@ test("the agents may be on another machine than bb", async () => {
   assert.deepEqual([state.complete, models()], [true, ["opus: laptop", "sol: laptop", "luna: laptop"]]);
 });
 
+test("what an agent may be allowed to do is what it knows, up to the limit of the machine", async () => {
+  const known = { claude: ["accept-edits", "auto", "full"], grok: ["full", "accept-edits"], pi: ["full"] }, limits = { mac: "full", laptop: "auto" };
+  const last = { model: "opus", reasoningLevel: "high", permissionMode: "auto" };
+  const sdk = {
+    projects: {
+      list: async () => ["used", "new"].map((id) => ({ id, name: id, kind: "standard", sources: [] })),
+      newThreadExecution: async () => ({ providerId: "claude", model: "opus" }),
+      defaultExecutionOptions: async ({ projectId }) => (projectId === "used" ? last : null),
+    },
+    providers: { list: async () => Object.entries(known).map(([id, permissionModes]) => ({ id, displayName: id, available: true, capabilities: { permissionModes } })) },
+    hosts: { list: async () => Object.keys(limits).map((id) => ({ id, status: "connected" })) },
+    system: { ...system, executionOptions: async ({ hostId = "mac", providerId }) => ({ models: [model(providerId)], permissionCeiling: limits[hostId] }) },
+    threads: {
+      list: async () => [],
+      get: async () => ({ id: "thr", title: "Thread", projectId: "used", providerId: "grok", status: "idle", canEditMessages: true, environment: { hostId: "mac" } }),
+      timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
+      interactions: { list: async () => [] },
+      defaultExecutionOptions: async () => last,
+    },
+  };
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+  await state.refresh();
+  assert.deepEqual(Object.fromEntries(state.models.map(({ id, modes }) => [id, modes])), {
+    claude: { mac: ["accept-edits", "auto", "full"], laptop: ["accept-edits", "auto"] },
+    grok: { mac: ["accept-edits", "full"], laptop: ["accept-edits"] },
+    // It cannot do with less. Whether it may work there is for bb to say.
+    pi: { mac: ["full"], laptop: ["full"] },
+  });
+  assert.deepEqual(state.projects.map(({ mode }) => mode), ["auto", null]);
+  const { mode, modes } = await state.chat("thr");
+  assert.deepEqual([mode, modes], ["auto", ["accept-edits", "full"]]);
+});
+
 test("a tagged thread goes to bb with its title and its project", async () => {
   const row = (id, title, more) => ({ id, title, projectId: "p", visibility: "visible", archivedAt: null, parentThreadId: null, status: "idle", lastReadAt: 1, latestAttentionAt: 0, updatedAt: 1, activity: quiet, ...more });
   const sdk = {

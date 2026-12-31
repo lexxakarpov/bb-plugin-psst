@@ -74,3 +74,10 @@ test("without the message as it was sent, the new words go alone", async () => {
     assert.deepEqual(bb.asked[0].input, [{ type: "text", text: "@a.ts", mentions: [] }]);
   }
 });
+
+test("a message sent anew may allow the agent more or less than before", async () => {
+  const { asked, sdk } = thread([]);
+  await editMessage({ sdk }, { ...edit("hello"), permissionMode: "auto" }, []);
+  await editMessage({ sdk }, edit("hello"), []);
+  assert.deepEqual(asked.map((request) => request.permissionMode), ["auto", undefined]);
+});

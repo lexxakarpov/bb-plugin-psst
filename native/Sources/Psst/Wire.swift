@@ -1,4 +1,5 @@
 import Foundation
+import PsstCore
 
 // Mirrors core/threads.ts, core/arrange.ts and core/limits.ts of the plugin Quiet Sidebar, and here lib/state.ts, lib/background.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/asks.ts.
 
@@ -16,7 +17,7 @@ enum ThreadStatus: String, Decodable {
 
 struct Snapshot: Decodable {
     struct Settings: Decodable, Equatable {
-        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, widen: Bool, workspace: Workspace, allAlerts: Bool, groupByProject: Bool, projectsFolder: String, darkness: Int, liveEyes: Bool, sounds: Bool
+        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, widen: Bool, workspace: Workspace, permissionMode: String, allAlerts: Bool, groupByProject: Bool, projectsFolder: String, darkness: Int, liveEyes: Bool, sounds: Bool
     }
     let revision: Int
     let settings: Settings
@@ -73,7 +74,7 @@ struct Limits: Decodable, Identifiable, Equatable {
 }
 
 struct Project: Decodable, Identifiable, Equatable {
-    let id: String, name: String, personal: Bool, repo: Bool, hostId: String?, providerId: String?, model: String?, effort: String?
+    let id: String, name: String, personal: Bool, repo: Bool, hostId: String?, providerId: String?, model: String?, effort: String?, mode: Mode?
     var label: String { personal ? "No project" : name }
 }
 
@@ -85,6 +86,9 @@ struct Model: Decodable, Equatable {
     let providerId: String, providerName: String, id: String, name: String, isDefault: Bool, efforts: [String], defaultEffort: String?
     /// The machines that have it.
     let hosts: [String]
+    /// What its agent may be allowed to do on each of them.
+    let modes: [String: [Mode]]
+    func modes(in project: Project?) -> [Mode] { ((project?.personal == false ? project?.hostId : nil) ?? hosts.first).flatMap { modes[$0] } ?? [] }
     /// A project works where its folder is.
     func works(in project: Project?) -> Bool { project.map { $0.personal || $0.hostId.map(hosts.contains) != false } ?? true }
     /// What a thread goes on with. It keeps its effort if this model has one like that.
@@ -258,6 +262,8 @@ struct Chat: Decodable, Equatable {
     let id: String
     var title: String
     let projectId: String, projectName: String, status: ThreadStatus, runs: Runs?
+    /// What its agent may do by itself, and what it could be allowed to.
+    let mode: Mode?, modes: [Mode]
     /// Its agent can go back to an earlier message.
     let editable: Bool
     var items: [ChatItem]

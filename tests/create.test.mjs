@@ -29,3 +29,10 @@ test("a task without a project goes to a machine that has its model", async () =
   for (const model of ["opus", undefined]) await createThread(bb, state, { projectId: "mine", text: "hello", attachments: [], providerId: "claude-code", model });
   assert.deepEqual(spawned.map(({ environment }) => environment.hostId), ["laptop", undefined]);
 });
+
+test("the agent may do what was chosen for it, and otherwise bb decides", async () => {
+  const spawned = [], bb = { sdk: { threads: { spawn: async (request) => (spawned.push(request), { id: "t" }) } } };
+  const state = { projects: [{ id: "repo", personal: false, hostId: "mac" }], tags: () => [], models: [], schedule() {} };
+  for (const permissionMode of ["accept-edits", undefined]) await createThread(bb, state, { projectId: "repo", text: "hello", attachments: [], permissionMode });
+  assert.deepEqual(spawned.map((request) => ["permissionMode" in request, request.permissionMode]), [[true, "accept-edits"], [false, undefined]]);
+});

@@ -11,6 +11,7 @@ import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";
 import { createProject, folderOf, projectName } from "./projects.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
+import { MODES } from "./mode.ts";
 import type { Router } from "./router.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { SeenElsewhere } from "./seen.ts";
@@ -28,6 +29,7 @@ interface Message {
 }
 const notEmpty = ({ text, attachments }: Message) => text !== "" || attachments.length > 0;
 const heard = z.string().trim().min(1).max(8000);
+const permissionMode = z.enum(MODES).optional();
 const createBody = z
   .strictObject({
     ...message,
@@ -35,6 +37,7 @@ const createBody = z
     providerId: id.optional(),
     model: id.optional(),
     reasoningLevel: id.optional(),
+    permissionMode,
     /** Where it works: in the folder of the project, or in a copy of its own. */
     workspace: z.enum(["folder", "worktree"]).default("folder"),
   })
@@ -87,6 +90,7 @@ export async function createThread(bb: BbPluginApi, state: State, body: CreateRe
     input: input(state, body),
     ...(body.model && body.providerId ? { providerId: body.providerId, model: body.model } : {}),
     ...(body.reasoningLevel ? { reasoningLevel: body.reasoningLevel } : {}),
+    ...(body.permissionMode ? { permissionMode: body.permissionMode } : {}),
   });
   state.schedule(0);
   return { threadId: thread.id };
@@ -250,11 +254,12 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     return created;
   });
   post("create", createBody, (body) => createThread(bb, state, body));
-  post("send", z.strictObject({ threadId: id, ...message }).refine(notEmpty), async ({ threadId, ...body }) => {
-    await threads().send({ threadId, mode: "auto", input: input(state, body) });
+  // bb changes what a thread may do together with a message, and only then.
+  post("send", z.strictObject({ threadId: id, permissionMode, ...message }).refine(notEmpty), async ({ threadId, permissionMode, ...body }) => {
+    await threads().send({ threadId, mode: "auto", input: input(state, body), ...(permissionMode ? { permissionMode } : {}) });
     await state.nameSide(threadId, body.text).catch(() => {});
   });
-  post("edit", z.strictObject({ threadId: id, seq: z.number().int().nonnegative(), ...message }).refine(notEmpty), async (edit) => {
+  post("edit", z.strictObject({ threadId: id, seq: z.number().int().nonnegative(), permissionMode, ...message }).refine(notEmpty), async (edit) => {
     await editMessage(bb, edit, state.tags(edit.text));
     state.schedule(0);
   });

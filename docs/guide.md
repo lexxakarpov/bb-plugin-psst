@@ -60,7 +60,8 @@ cross closes a chat. A click in the sidebar opens a thread in place of the one i
 back together when you open one of them.
 
 **Another model.** Click the model beside the name of a thread, or press **⌘M**, and the thread goes on with another one, or
-with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread.
+with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread. Below
+the effort stands what its agent may do by itself. What you choose there goes along with your next message, as in bb.
 
 **Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌥]**, make the window 1.6 times as
 wide, and narrow again. It stays as you left it. A narrow window also widens by itself for as long as chats, files or pages
@@ -164,6 +165,11 @@ beside its name on the same page.
 
 **A new task.** Choose the project, model and effort next to the field, or just say them: “in moonlab, on Opus, build…”.
 If you choose by hand and then say something else, the last word wins.
+
+**Permissions.** The list of models also shows, below the effort, what the agent may do by itself: “Accept Edits”, “Approve for
+me” or “Full Access”, as far as the agent knows them. As in bb's own composer, a new thread starts from what was last used in the
+project, and once you choose here, your choice stays for the next tasks, in every project. To go back to that of the project, set
+“Permissions of new threads” in bb, under Settings → Psst, to “As last used in the project”.
 
 **Project folder or worktree.** For a project with Git the window also shows where the thread will work: in the project folder,
 right in your files, or in a new worktree, a copy of the project on a branch of its own. What you choose stays for the next

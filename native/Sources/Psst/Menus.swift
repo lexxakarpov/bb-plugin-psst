@@ -42,7 +42,6 @@ extension View {
 struct MenuLayer: View {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
-    private static let tallest: CGFloat = 370
 
     var body: some View {
         let _ = geometry.nudges
@@ -56,8 +55,9 @@ struct MenuLayer: View {
                 case .settings: 334
                 case .attach: 0
                 }
+                let tallest: CGFloat = kind == .model || kind == .runs ? 416 : 370, below = geometry.maxHeight + 50 - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
-                let up = geometry.maxHeight + 50 - anchor.maxY < Self.tallest, ends = kind == .settings || kind == .runs
+                let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind == .runs
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
@@ -333,10 +333,12 @@ private struct ModelMenu: View {
                 Text(option.name).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
                 if !query.isEmpty { Text(option.providerName).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1) }
             }
-            if let chosen = model.model, let level = model.effort, chosen.efforts.count > 1 {
+            let effort = model.effort.flatMap { level in model.model.flatMap { $0.efforts.count > 1 ? (level, $0.efforts) : nil } }
+            if effort != nil || model.mode != nil {
                 Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.top, 2)
-                EffortScale(levels: chosen.efforts, level: level, pick: model.pick(effort:))
             }
+            if let (level, levels) = effort { Scale(effort: level, of: levels, pick: model.pick(effort:)) }
+            if let mode = model.mode { Scale(mode: mode, of: model.modes, pick: model.allow) }
         }
     }
 
@@ -364,8 +366,9 @@ private struct RunsMenu: View {
                 }
                 Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.top, 2)
                 if let chosen = ahead.model, let level = ahead.effort, chosen.efforts.count > 1 {
-                    EffortScale(levels: chosen.efforts, level: level) { model.goOn(effort: $0) }
+                    Scale(effort: level, of: chosen.efforts) { model.goOn(effort: $0) }
                 }
+                if let mode = ahead.mode { Scale(mode: mode, of: ahead.modes, pick: model.goOn(allowing:)) }
                 Text("From the next turn on").font(.system(size: 11)).foregroundStyle(Ink.faint)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
             }
@@ -373,36 +376,53 @@ private struct RunsMenu: View {
     }
 }
 
-/// How hard the model thinks, as a scale to click on. The pointer previews a level's name.
-private struct EffortScale: View {
-    let levels: [String]
-    let level: String
-    let pick: (String) -> Void
-    @State private var pointed: String?
+/// How hard the model thinks, or how much it may do by itself, as a scale to click on. The pointer previews a level's name.
+private struct Scale<Level: Hashable>: View {
+    let title: String, tint: Color
+    let levels: [Level]
+    let level: Level
+    let name: (Level) -> String
+    var about: (Level) -> String = { _ in "" }
+    let pick: (Level) -> Void
+    @State private var pointed: Level?
 
     var body: some View {
         let shown = pointed ?? level, reach = levels.firstIndex(of: shown) ?? 0
         VStack(spacing: 5) {
             HStack {
-                Text("Effort").foregroundStyle(Ink.faint)
+                Text(title).foregroundStyle(Ink.faint)
                 Spacer(minLength: 0)
-                Text(Effort.name(shown)).foregroundStyle(Ink.model).contentTransition(.interpolate)
+                Text(name(shown)).foregroundStyle(tint).contentTransition(.interpolate)
             }
-            .font(.system(size: 11.5, weight: .medium))
-            HStack(spacing: 3) {
-                ForEach(Array(levels.enumerated()), id: \.element) { index, item in
-                    Button { pick(item) } label: {
-                        Capsule().fill(index <= reach ? Ink.model.opacity(pointed == nil ? 0.9 : 0.6) : Ink.hover).frame(height: 5)
-                            .frame(height: 18).contentShape(Rectangle())
+            .font(.system(size: 11.5, weight: .medium)).help(about(shown))
+            // With a single one there is something to know and nothing to choose.
+            if levels.count > 1 {
+                HStack(spacing: 3) {
+                    ForEach(Array(levels.enumerated()), id: \.element) { index, item in
+                        Button { pick(item) } label: {
+                            Capsule().fill(index <= reach ? tint.opacity(pointed == nil ? 0.9 : 0.6) : Ink.hover).frame(height: 5)
+                                .frame(height: 18).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).help(about(item))
+                        .onHover { if $0 { pointed = item } else if pointed == item { pointed = nil } }
+                        .accessibilityLabel("\(title): \(name(item))")
                     }
-                    .buttonStyle(.plain)
-                    .onHover { if $0 { pointed = item } else if pointed == item { pointed = nil } }
-                    .accessibilityLabel("Effort: \(Effort.name(item))")
                 }
             }
         }
-        .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 3)
+        .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, levels.count > 1 ? 3 : 8)
         .animation(Motion.small, value: shown)
+    }
+}
+
+extension Scale where Level == String {
+    init(effort: String, of levels: [String], pick: @escaping (String) -> Void) {
+        self.init(title: "Effort", tint: Ink.model, levels: levels, level: effort, name: Effort.name, pick: pick)
+    }
+}
+extension Scale where Level == Mode {
+    init(mode: Mode, of modes: [Mode], pick: @escaping (Mode) -> Void) {
+        self.init(title: "Permissions", tint: Ink.soft, levels: modes, level: mode, name: \.name, about: \.about, pick: pick)
     }
 }
 

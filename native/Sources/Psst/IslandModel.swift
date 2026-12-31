@@ -193,6 +193,8 @@ final class IslandModel {
     /// What the user has chosen for a thread, until bb tells it, too, and those who tell bb.
     var switching: [String: Chat.Runs] = [:]
     @ObservationIgnored var switches: [String: Task<Bool, Never>] = [:]
+    /// What the agent of a thread may do from now on. bb hears of it with the next message.
+    var allowing: [String: Mode] = [:]
     var capturing = 0
     /// Files on their way in, and those of them that take a while.
     var arriving = 0
@@ -309,6 +311,14 @@ final class IslandModel {
     /// Where the next thread works. It stays as it was chosen last, here or in bb.
     var workspace: Workspace { settling ?? settings?.workspace ?? .folder }
     var settling: Workspace?
+    /// What the agent of the next thread may do by itself, as in bb's composer: what was chosen last, or else what bb last
+    /// used in the project.
+    var mode: Mode? {
+        let chosen = settlingMode ?? settings.flatMap { Mode(rawValue: $0.permissionMode) }
+        return Mode.fitting(chosen ?? (wantsProject ? nil : project?.mode), modes)
+    }
+    var modes: [Mode] { model?.modes(in: project) ?? [] }
+    var settlingMode: Mode?
     var projects: [Project] { snapshot?.projects ?? [] }
     var models: [Model] { snapshot?.models ?? [] }
     /// The list as it is drawn.
@@ -368,9 +378,10 @@ final class IslandModel {
     func next(of id: String) -> Chat.Runs? { switching[id] ?? chat(of: id)?.runs }
     func known(_ runs: Chat.Runs) -> Model? { models.first { $0.providerId == runs.providerId && $0.id == runs.model } }
     /// What the chat in front goes on with, and what it could go on with instead: its provider stays.
-    var ahead: (model: Model?, effort: String?, others: [Model])? {
-        guard desk == .chat, let runs = pinnedId.flatMap(next(of:)) else { return nil }
-        return (known(runs), runs.effort, models.filter { $0.providerId == runs.providerId && !$0.isAlias })
+    var ahead: (model: Model?, effort: String?, others: [Model], mode: Mode?, modes: [Mode])? {
+        guard desk == .chat, let id = pinnedId, let runs = next(of: id) else { return nil }
+        let chat = chat(of: id), modes = chat?.modes ?? []
+        return (known(runs), runs.effort, models.filter { $0.providerId == runs.providerId && !$0.isAlias }, (allowing[id] ?? chat?.mode).flatMap { Mode.fitting($0, modes) }, modes)
     }
     var modelIsHeard: Bool { pickedModel == nil && route?.model != nil }
     /// The level the thread will get. Like bb's composer, it starts from the one last used in the project.
@@ -447,6 +458,7 @@ final class IslandModel {
         (snapshot, unseen) = (now, now.list.sections == next.fresh.sections ? nil : next)
         if dimming == next.settings.darkness { dimming = nil }
         if settling == next.settings.workspace { settling = nil }
+        if settlingMode?.rawValue == next.settings.permissionMode { settlingMode = nil }
         if tellingKeys == 0, next.settings.shortcuts != keptKeys { keptKeys = next.settings.shortcuts; shortcuts = Shortcuts(keptKeys) }
         if !leaving.isEmpty { leaving.formIntersection(next.threads.map(\.id)) }
         // Switched on or off, it comes and goes before the user's eyes.

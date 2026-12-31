@@ -2,6 +2,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { randomUUID } from "node:crypto";
 import type { Attachment } from "./attachments.ts";
 import type { Tag } from "./mentions.ts";
+import type { Mode } from "./mode.ts";
 
 type Threads = BbPluginApi["sdk"]["threads"];
 type Input = Parameters<Threads["editMessage"]>[0]["input"];
@@ -13,6 +14,7 @@ export interface Edit {
   seq: number;
   text: string;
   attachments: Attachment[];
+  permissionMode?: Mode;
 }
 
 /** The commands, files and whatever else bb had marked in the message, as far as the new text still has them. */
@@ -38,7 +40,7 @@ function kept(sent: Input, text: string, tags: Tag[]): Mention[] {
  * Puts other words in place of a message. bb stops the agent, forgets the message and all that came after it, takes the
  * agent back to where it was before, and has it start from there. What it has done to files stays.
  */
-export async function editMessage({ sdk }: Pick<BbPluginApi, "sdk">, { threadId, seq, text, attachments }: Edit, tags: Tag[]) {
+export async function editMessage({ sdk }: Pick<BbPluginApi, "sdk">, { threadId, seq, text, attachments, permissionMode }: Edit, tags: Tag[]) {
   const [event] = await sdk.threads.events.list({ threadId, types: ["client/turn/requested"], afterSeq: seq - 1, limit: 1 }).catch(() => []);
   const sent: Input = event?.seq === seq && event.type === "client/turn/requested" ? event.data.input : [];
   const file = (path: string) => sent.find((part) => "path" in part && part.path === path);
@@ -48,5 +50,6 @@ export async function editMessage({ sdk }: Pick<BbPluginApi, "sdk">, { threadId,
     // If the message is no longer there, nothing happens.
     expectedRequestSequence: seq,
     input: [...(text ? [{ type: "text" as const, text, mentions: kept(sent, text, tags) }] : []), ...attachments.map((one) => file(one.path) ?? one)],
+    ...(permissionMode ? { permissionMode } : {}),
   });
 }

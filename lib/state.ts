@@ -22,6 +22,7 @@ import { type Ask, askOf } from "./asks.ts";
 import { type Background, inBackground } from "./background.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
+import { type Mode, modesOf } from "./mode.ts";
 import type { ChatPart } from "./parts.ts";
 import type { Catalog, Inside } from "./route-prompt.ts";
 import { parseAliases, type PsstSettings } from "./settings.ts";
@@ -38,8 +39,9 @@ export interface ProjectInfo {
   repo: boolean;
   providerId: string | null;
   model: string | null;
-  /** The effort last used there; bb's composer starts from it. */
+  /** The effort and the permissions last used there; bb's composer starts from them. */
   effort: string | null;
+  mode: Mode | null;
 }
 export interface ModelInfo {
   providerId: string;
@@ -54,6 +56,8 @@ export interface ModelInfo {
   guarded: boolean;
   /** The machines that have it, the one of bb first. */
   hosts: string[];
+  /** What its agent may be allowed to do on each of them. */
+  modes: Record<string, Mode[]>;
 }
 export interface ThreadInfo extends Thread {
   projectName: string;
@@ -94,6 +98,9 @@ export interface Chat {
   status: ThreadStatus;
   /** What the next turn runs on. */
   runs: Inside | null;
+  /** What its agent may do by itself, and what it could be allowed to. */
+  mode: Mode | null;
+  modes: Mode[];
   /** Its agent can go back to an earlier message. */
   editable: boolean;
   items: ChatItem[];
@@ -355,6 +362,7 @@ export class State {
           defaultEffort: model.defaultReasoningEffort ?? null,
           untold: model.reasoningDiscovery === "unknown",
           guarded: capabilities.permissionModes.includes("accept-edits"),
+          modes: hostId ? { [hostId]: modesOf(capabilities.permissionModes, options.permissionCeiling) } : {},
         }));
         return { hostId, providerId, models: models?.length ? models : null };
       }),
@@ -385,6 +393,7 @@ export class State {
           providerId: execution?.providerId ?? null,
           model: execution?.model ?? null,
           effort: last?.reasoningLevel ?? null,
+          mode: last?.permissionMode ?? null,
         };
       }),
     );
@@ -399,7 +408,8 @@ export class State {
       // A provider that is silent for a moment keeps the models it had.
       for (const model of told ?? this.models.filter((model) => model.providerId === providerId && on.every((id) => model.hosts.includes(id)))) {
         const key = `${providerId}/${model.id}`, known = models.get(key);
-        models.set(key, known ? { ...known, hosts: [...known.hosts, ...on] } : { ...model, hosts: on });
+        const modes = Object.fromEntries(on.map((id) => [id, model.modes[id] ?? []]));
+        models.set(key, known ? { ...known, hosts: [...known.hosts, ...on], modes: { ...known.modes, ...modes } } : { ...model, hosts: on, modes });
       }
     }
     this.models = [...models.values()];
@@ -446,7 +456,7 @@ export class State {
   async chat(threadId: string): Promise<Chat> {
     const { threads } = this.bb.sdk;
     const [thread, timeline, pending, options] = await Promise.all([
-      threads.get({ threadId }),
+      threads.get({ threadId, include: "environment" }),
       // What came out of each step is read when it is opened.
       threads.timeline({ threadId, deferContent: true }),
       threads.interactions.list({ threadId }),
@@ -460,6 +470,7 @@ export class State {
     const status = side && state === "running" && said.every((row) => row.kind === "system") ? "idle" : state;
     const items = toChatItems(said, status === "running" ? "running" : "idle");
     await this.nameThreads(items);
+    const host = "environment" in thread ? thread.environment?.hostId : undefined;
     return {
       id: thread.id,
       title: titleOf(thread),
@@ -467,6 +478,8 @@ export class State {
       projectName: this.projects.find((project) => project.id === thread.projectId)?.name ?? "",
       status,
       runs: options && { providerId: thread.providerId, model: options.model, effort: options.reasoningLevel ?? null },
+      mode: options?.permissionMode ?? null,
+      modes: (host && this.models.find((model) => model.providerId === thread.providerId && model.modes[host])?.modes[host]) || [],
       editable: thread.canEditMessages,
       items,
       before: "timelinePage" in timeline ? timeline.timelinePage.olderCursor : null,

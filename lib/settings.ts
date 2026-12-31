@@ -1,5 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { MODES } from "./mode.ts";
 
 const readAfter = z.number().min(0).max(3600);
 const darkness = z.number().int().min(0).max(10);
@@ -39,6 +40,14 @@ export function defineSettings(bb: BbPluginApi) {
       options: ["folder", "worktree"],
       experimental_optionLabels: { folder: "The project folder", worktree: "A new worktree" },
       default: "folder",
+    },
+    permissionMode: {
+      type: "select",
+      label: "Permissions of new threads",
+      description: "What you choose in the window below the effort stays here for the next tasks. An agent without it gets “Approve for me”, or “Full Access” if it lacks that too, as in bb.",
+      options: ["project", ...MODES],
+      experimental_optionLabels: { project: "As last used in the project", "accept-edits": "Accept Edits", auto: "Approve for me", full: "Full Access" },
+      default: "project",
     },
     allAlerts: {
       type: "boolean",
@@ -104,6 +113,7 @@ export const settingsPatch = z
     sidebar: z.boolean(),
     sideChat: z.enum(["below", "beside"]),
     workspace: z.enum(["folder", "worktree"]),
+    permissionMode: z.enum(MODES),
     allAlerts: z.boolean(),
     widen: z.boolean(),
     groupByProject: z.boolean(),

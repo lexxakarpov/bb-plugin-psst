@@ -339,5 +339,13 @@ expect([free([], row((566, 90))), free([], nil)], [.init(), .init()], "in a full
 expect(free(row((-4000, 38), (700, 38), (1100, 38))), .init(right: 252), "hidden icons do not count")
 expect(free(row((900, 600), (1200, 30)) + row((860, 200), height: 300) + row((860, 40), y: 982)), .init(right: 352), "nor do other things, or another screen")
 
+// What an agent may do by itself: the choice of bb's composer.
+expect(Mode.fitting(.full, [.edits, .auto, .full]), .full, "what was asked for")
+expect(Mode.fitting(nil, [.edits, .auto, .full]), .auto, "a project nobody has worked in yet")
+expect(Mode.fitting(.auto, [.edits, .full]), .full, "an agent without an automatic review")
+expect(Mode.fitting(.edits, [.full]), .full, "an agent that knows only one")
+expect(Mode.fitting(.full, [.edits]), .edits, "a machine that allows no more")
+expect(Mode.fitting(.full, []), nil, "nobody knows what there is, and bb decides")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

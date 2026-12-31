@@ -154,6 +154,20 @@ extension IslandModel {
         // Whoever is on the way to bb takes this along.
         if switches[id] == nil { switches[id] = Task { await passOn(id) } }
     }
+    /// What the agent may do by itself. A new thread takes it along and so do the ones after it, an open one with its next message.
+    func allow(_ mode: Mode) {
+        settlingMode = mode
+        perform { [self] in
+            do { try await client.post("settings", ["permissionMode": mode.rawValue]) } catch {
+                if settlingMode == mode { settlingMode = nil }
+                throw error
+            }
+        }
+    }
+    func goOn(allowing mode: Mode) {
+        guard let id = pinnedId else { return }
+        allowing[id] = mode == chat(of: id)?.mode ? nil : mode
+    }
     private func passOn(_ id: String) async -> Bool {
         defer { switches[id] = nil }
         while let wanted = switching[id] {
@@ -196,6 +210,7 @@ extension IslandModel {
         var body: [String: Any] = ["text": task]
         if let model { body["providerId"] = model.providerId; body["model"] = model.id }
         if let effort { body["reasoningLevel"] = effort }
+        if let mode { body["permissionMode"] = mode.rawValue }
         body["workspace"] = workspace.rawValue
         let files = draftFiles
         perform { [self] in
@@ -238,6 +253,7 @@ extension IslandModel {
             // It is for the model that was chosen for it, and for no other.
             if let change = switches[id], await !change.value { return }
             var body: [String: Any] = ["threadId": id, "text": text, "attachments": try await upload(files, to: project)]
+            if let mode = allowing[id] { body["permissionMode"] = mode.rawValue }
             if let edit {
                 body["seq"] = edit.seq
                 // bb stops the agent first, and may wait a minute for that.
