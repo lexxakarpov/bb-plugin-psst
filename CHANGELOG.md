@@ -1,5 +1,28 @@
 # What is new
 
+## 0.2.0
+
+https://github.com/user-attachments/assets/fe6d0f09-1698-44d5-a8d5-85d781165e79
+
+**New**
+
+- **Send to a thread by voice.** “Send to the metrics thread: add the numbers for December, send it” starts no new thread, the
+  message goes right there. Name a thread in a task or in a chat, and the agent gets a link to it.
+- **If several threads fit, Psst asks.** Say a number or a project, click one, or press Enter. Nothing is sent until it is clear.
+- **Permissions.** Below the effort in the list of models you see and choose what the agent may do by itself: Accept Edits,
+  Approve for me or Full Access, with the logic of bb. A sign beside it says what each one means with the agent you chose.
+- **A new thread from a project.** Click the name of a project in the list, and the field for a new task opens with it chosen.
+
+**Better**
+
+- Dictated words come softly, and hardly any of them changes afterwards. Before, the whole text was written anew with every
+  answer of the voice service. They appear about half a second later for that.
+- A project, a model or a thread you name becomes a chip right in the text.
+
+**Fixed**
+
+- The last word of a dictation, often “send it”, no longer gets lost after a long sentence.
+
 ## 0.1.11
 
 - “Open settings” for the screen works again after Psst was removed and installed anew. It led to a list without Psst in it; now
