@@ -84,6 +84,12 @@ const cases = [
   ["在 loop 项目里把按钮改成蓝色，发送", "loop", null, "send"],
   ["Prends une capture de mon écran et corrige ce bouton dans spark", "spark", null, "none", null, 1],
   ["в мунлабе fix the header please, use Haiku, отправляй", "moonlab", "Haiku 5.5", "send"],
+  // The name alone gives way to the label.
+  ["Поправь шапку в проекте мун лаб", "moonlab", null],
+  ["в проекте луп поменяй цвета, модель опус пять и пять", "loop", "Opus 5.5"],
+  ["Посмотри тесты в проекте табата и пусть это делает клод фейбл", "tabata", "Fable 5.2"],
+  ["Fix the header in the project called spark, use Opus", "spark", "Opus 5.6"],
+  ["Check the tests of the kodiak project with Sonnet five point five", "kodiak", "Sonnet 5.5"],
 ];
 const threads = [
   ["mint-m", "mint", "moonlab"], ["cdn", "cdn", "moonlab"], ["stats", "weekly stats", "moonlab"], ["mint-d", "mint", "tabata"],
@@ -265,6 +271,9 @@ async function open() {
 
 const times = [];
 let failed = 0;
+/** The label takes the place of the name, so what leads to it must not be a part of the words. */
+const LEADS = new Set("in the for on use with let project model en con im projekt dans avec в для на у проект проекте проекта проекту модель модели 在 项目里".split(" "));
+const isName = (words) => !words || !words.toLowerCase().split(/[\s.,:;“”"«»]+/).some((word) => LEADS.has(word));
 const score = (ok, heard, text) => {
   if (!ok) { failed++; console.log("MISS", heard, "\n    ", text.slice(0, 260)); }
 };
@@ -279,7 +288,8 @@ const groups = {
   cases: cases.map(([heard, project, wanted, action = "none", level = null, screens = 0]) => async (ask) => {
     const { text, clean } = await ask(routeMessage(heard));
     const got = parseRoute(text, heard, catalog);
-    score(got && clean && got.projectId === project && got.model === wanted && got.action === action && got.effort === level && got.screens === screens, heard, text);
+    score(got && clean && got.projectId === project && got.model === wanted && got.action === action && got.effort === level && got.screens === screens
+      && (!project || got.projectWords) && (!wanted || got.modelWords) && isName(got.projectWords) && isName(got.modelWords), heard, text);
   }),
   fresh: fresh.map(([heard, name, task]) => async (ask) => {
     const { text } = await ask(routeMessage(heard));
