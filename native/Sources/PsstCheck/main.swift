@@ -403,6 +403,9 @@ expect(cuts.left(of: "Send it to Mint, it is ready. The second one. And fix the 
 expect(cuts.left(of: "send it to mint"), "send it to mint", "a reading that is still without the answer")
 cuts.cut("первый", from: "send it to mint: it is ready, and look at cdn первый")
 expect(cuts.left(of: "send it to mint: it is ready, the second one and look at cdn первый, please"), "send it to mint: it is ready, and look at cdn please", "one answer after another")
+var near = Cuts()
+near.cut("The second", from: "Send to the mint thread: fix the second page. The second")
+expect(near.left(of: "Send to the mint thread: fix the second page. The second."), "Send to the mint thread: fix the second page.", "the same words close by belong to the message")
 expect(Cuts.without("номер два", in: "Номер два: номер два. Поправь шапку"), "Номер два: Поправь шапку", "the last one is the answer")
 expect(Cuts.without("最初", in: "最初。ヘッダーを直して"), "ヘッダーを直して", "a language without spaces")
 

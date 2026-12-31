@@ -10,8 +10,10 @@ struct Mention: Equatable {
     let to: Bool
     /// The words ask to go there.
     var opens = false
-    /// The threads that fit, the best one first. Nil: nobody has looked yet.
+    /// The threads that fit, the best one first. Nil: nobody has looked yet, or nobody could tell.
     var ids: [String]?
+    /// Those that fitted when the user has answered. Since then the words have changed.
+    var before: [String]?
     /// What the user has chosen.
     var chosen: String?
     /// None of them was meant, and the words are nothing but words.
@@ -36,13 +38,18 @@ extension IslandModel {
         let all = threads(for: mention)
         return all.count == 1 ? all[0] : nil
     }
-    private func isUnclear(_ mention: Mention) -> Bool { !mention.opens && threads(for: mention).count > 1 }
+    /// A name that was taken out of the text by hand is no question any more.
+    private func isUnclear(_ mention: Mention) -> Bool { !mention.opens && threads(for: mention).count > 1 && mention.place(in: words) != nil }
 
     /// The threads a new task is a message for. Then there is nothing to choose a project or a model for.
     var recipients: [Mention] { opening || insistsOnTask ? [] : mentioned[.composer, default: []].filter { $0.to && !$0.plain } }
     var delivers: Bool { !recipients.isEmpty }
     /// Of whom nobody knows: no thread is called like that.
     var stranger: Mention? { recipients.first { $0.ids?.isEmpty == true || $0.ids != nil && threads(for: $0).isEmpty } }
+    /// These very words are understood, and each of them is one thread or none.
+    var knowsRecipients: Bool { understood && routerProblem == nil && recipients.allSatisfy { $0.ids != nil && threads(for: $0).count < 2 } }
+    /// Nobody could tell which thread a name means.
+    var missesThread: Bool { mentioned[desk, default: []].contains { $0.ids == nil && !$0.plain && !$0.opens } }
 
     /// In the text a thread that is certain gives way to its chip. Others have the colour until they are.
     func marks(on desk: Desk) -> [PromptField.Highlight] {
@@ -60,11 +67,13 @@ extension IslandModel {
         var next = route.mentions.map { Mention(name: $0.name, words: $0.words, to: $0.to) }
         if desk == .chat, route.action == .open, let name = route.threadWords { next = [Mention(name: name, words: name, to: false, opens: true)] }
         next = next.enumerated().filter { at, one in !next[..<at].contains { $0.isSame(as: one) } }.map { _, one in
-            // Read once more, the name may have got another word, and the choice of the user still stands.
             guard let at = known.firstIndex(where: { $0.isSame(as: one) }) ?? known.firstIndex(where: { $0.name == one.name }) ?? known.firstIndex(where: { $0.chosen != nil && ($0.name.contains(one.name) || one.name.contains($0.name)) }) else { return one }
             let old = known.remove(at: at)
             var one = one
-            if old.opens == one.opens, old.chosen != nil || old.plain || old.words == one.words { (one.ids, one.chosen, one.plain) = (old.ids, old.chosen, old.plain) }
+            guard old.opens == one.opens else { return one }
+            (one.chosen, one.plain) = (old.chosen, old.plain)
+            // With another word it may be another thread, so it is looked for once more.
+            if old.isSame(as: one) { (one.ids, one.before) = (old.ids, old.before) } else { one.before = old.ids ?? old.before }
             return one
         }
         if mentioned[desk, default: []] != next { mentioned[desk] = next }
@@ -78,8 +87,14 @@ extension IslandModel {
             }
             // Meanwhile the words may be gone, or another chat is open.
             guard pinnedId == here || desk == .composer, let at = mentioned[desk]?.firstIndex(where: { $0.isSame(as: one) }) else { continue }
+            // Without an answer it is asked again with the next words.
+            guard let ids else { continue }
             // Nobody writes to the chat that is open anyway.
-            mentioned[desk]?[at].ids = (ids ?? []).filter { desk == .composer || one.opens || $0 != here }
+            let found = ids.filter { desk == .composer || one.opens || $0 != here }
+            // The user has answered for the threads that were found then, and for no others.
+            if let before = one.before, Set(before) != Set(found) { mentioned[desk]?[at].chosen = nil; mentioned[desk]?[at].plain = false }
+            mentioned[desk]?[at].before = nil
+            mentioned[desk]?[at].ids = found
         }
     }
 
@@ -143,7 +158,7 @@ extension IslandModel {
         let text = trimmed(desk)
         guard asking?.isSame(as: now.mention) == true, text.hasPrefix(now.text) else { choice = nil; return }
         let last = now.text.trimmingCharacters(in: Self.stops).hasSuffix(now.words.trimmingCharacters(in: Self.stops))
-        guard !dictating || !last || voice.settled && Self.same(text, now.text) else { return }
+        guard !last || Self.same(text, now.text) && (!dictating || voice.settled) else { return }
         settle(now.mention, now.id, on: now.desk)
         // It was said to the island and is no part of the message.
         if isSpoken(on: now.desk) {

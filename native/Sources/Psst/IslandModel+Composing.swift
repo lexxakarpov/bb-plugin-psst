@@ -62,6 +62,7 @@ extension IslandModel {
             reply = text
             if trimmed(.chat).isEmpty { routedReply = ""; replyRoute = nil; screensTaken[.chat] = 0; forget(.chat) }
         } else { write(text) }
+        if asking != nil { askWhich() }
         understandSoon()
     }
     private func write(_ text: String) {

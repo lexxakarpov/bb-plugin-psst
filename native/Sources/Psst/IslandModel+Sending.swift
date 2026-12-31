@@ -28,8 +28,9 @@ extension IslandModel {
             forgetDictation()
             // Then they go to the model, and the last picture may still be with the screen: give them a moment.
             let deadline = ContinuousClock.now + .seconds(4)
-            let settled = { [self] in understood || desk == .composer && (pickedProject != nil || projectIsTagged) && pickedModel != nil }
-            while !settled() || capturing > 0 || arriving > 0, ContinuousClock.now < deadline {
+            let settled = { [self] in understood || desk == .composer && (pickedProject != nil || projectIsTagged) && pickedModel != nil && !delivers && !missesThread }
+            // A thread that is named takes a second question.
+            while !settled() || capturing > 0 || arriving > 0, ContinuousClock.now < (finding ? deadline + .seconds(8) : deadline) {
                 understandSoon()
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -63,12 +64,25 @@ extension IslandModel {
                 guard !message.isEmpty || !files.isEmpty else { busy = false; return cancelDictation() }
                 if desk == .chat { reply = message; routedReply = message } else { draft = message; routedDraft = message }
             }
+            if !confirmed, missesThread {
+                busy = false
+                return fail("It is not clear which thread you mean. Check it and press Enter.", in: here)
+            }
             if desk == .chat { return sendReply() }
             if opening {
                 busy = false
                 return answerRequest(listening: spoken)
             }
-            if delivers { return deliver(openInBB: openInBB, listening: spoken) }
+            if delivers {
+                guard knowsRecipients else {
+                    busy = false
+                    // The same words are asked about once more.
+                    routedDraft = ""
+                    understandSoon()
+                    return fail("It is not clear yet which thread this is for. Send it in a moment.", in: here)
+                }
+                return deliver(openInBB: openInBB, listening: spoken)
+            }
             if !confirmed, pickedProject == nil, !projectIsTagged, !understood || routerProblem != nil {
                 busy = false
                 fail("It is not clear which project you mean. Check it and press Enter.", in: here)
@@ -269,12 +283,16 @@ extension IslandModel {
         }
         let threads = recipients.compactMap(thread(for:)), text = linked(letter(in: trimmed(.composer)), on: .composer), files = draftFiles
         guard let first = threads.first else { busy = false; return }
-        guard !text.isEmpty || !files.isEmpty else { busy = false; return enter(first, listening: listening) }
+        guard !text.isEmpty || !files.isEmpty else {
+            busy = false
+            enter(first, listening: listening)
+            return clearDraftSoon()
+        }
         if reached.text != text { reached = (text, []) }
         perform { [self] in
             defer { busy = false }
             for thread in threads where !reached.ids.contains(thread.id) {
-                let body: [String: Any] = ["threadId": thread.id, "text": text, "attachments": try await upload(files, to: thread.projectId)]
+                guard let body = try await message(text, files, to: thread.id, in: thread.projectId) else { return }
                 try await client.post("send", body)
                 reached.ids.insert(thread.id)
             }
@@ -285,16 +303,21 @@ extension IslandModel {
         }
     }
 
+    /// What was chosen for a thread goes along with whatever is sent to it. Nil: bb did not take the model, and the user knows.
+    private func message(_ text: String, _ files: [Attachment], to id: String, in project: String) async throws -> [String: Any]? {
+        // It is for the model that was chosen for it, and for no other.
+        if let change = switches[id], await !change.value { return nil }
+        var body: [String: Any] = ["threadId": id, "text": text, "attachments": try await upload(files, to: project)]
+        if let mode = allowing[id] { body["permissionMode"] = mode.rawValue }
+        return body
+    }
     private func sendReply() {
         guard let id = pinnedId, let project = chat?.id == id ? chat?.projectId : pinned?.projectId else { busy = false; return }
         let text = linked(trimmed(.chat), on: .chat), files = replyFiles, edit = edits[id]
         edits[id]?.sent = true
         perform(in: id) { [self] in
             defer { busy = false; edits[id]?.sent = false }
-            // It is for the model that was chosen for it, and for no other.
-            if let change = switches[id], await !change.value { return }
-            var body: [String: Any] = ["threadId": id, "text": text, "attachments": try await upload(files, to: project)]
-            if let mode = allowing[id] { body["permissionMode"] = mode.rawValue }
+            guard var body = try await message(text, files, to: id, in: project) else { return }
             if let edit {
                 body["seq"] = edit.seq
                 // bb stops the agent first, and may wait a minute for that.
