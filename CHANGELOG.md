@@ -1,5 +1,14 @@
 # What is new
 
+## 0.2.2
+
+**Better**
+
+- **With several Macs you choose which of them get Psst.** bb asks after the installation, the Mac you sit at is already ticked, and
+  nothing is built before you answer. Until now it came to every Mac connected to bb. One you add later stays without Psst until
+  you turn it on in Settings → Psst → Status.
+- With a single Mac nothing changes, and after this update Psst stays on the Macs it is on.
+
 ## 0.2.1
 
 **Fixed**
