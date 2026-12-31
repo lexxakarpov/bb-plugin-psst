@@ -11,6 +11,8 @@ enum Ink {
     static let model = Color(red: 0.80, green: 0.62, blue: 1.0)
     static let thread = Color(red: 0.45, green: 0.90, blue: 0.68)
     static let screen = Color(red: 1.0, green: 0.76, blue: 0.42)
+    /// What bb itself writes “Full Access” in.
+    static let risk = Color(red: 0.99, green: 0.55, blue: 0.27)
     static func status(_ status: ThreadStatus) -> Color {
         switch status {
         case .needs: Look.needs

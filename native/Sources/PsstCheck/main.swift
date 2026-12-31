@@ -346,6 +346,9 @@ expect(Mode.fitting(.auto, [.edits, .full]), .full, "an agent without an automat
 expect(Mode.fitting(.edits, [.full]), .full, "an agent that knows only one")
 expect(Mode.fitting(.full, [.edits]), .edits, "a machine that allows no more")
 expect(Mode.fitting(.full, []), nil, "nobody knows what there is, and bb decides")
+expect(Mode.edits.about(for: "codex") == Mode.edits.about(for: "claude-code"), false, "the same mode, kept to in two ways")
+expect(Mode.full.about(for: "claude-code"), "Claude never asks, and can change any file and run any command on the machine.", "the name of the agent")
+expect(Mode.auto.about(for: "acp-somebody"), Mode.auto.about(for: nil), "of an agent nobody has described, only the general is said")
 
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

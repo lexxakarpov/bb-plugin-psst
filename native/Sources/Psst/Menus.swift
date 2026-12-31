@@ -338,7 +338,7 @@ private struct ModelMenu: View {
                 Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.top, 2)
             }
             if let (level, levels) = effort { Scale(effort: level, of: levels, pick: model.pick(effort:)) }
-            if let mode = model.mode { Scale(mode: mode, of: model.modes, pick: model.allow) }
+            if let mode = model.mode { Allowance(provider: model.model?.providerId, mode: mode, modes: model.modes, pick: model.allow) }
         }
     }
 
@@ -368,7 +368,7 @@ private struct RunsMenu: View {
                 if let chosen = ahead.model, let level = ahead.effort, chosen.efforts.count > 1 {
                     Scale(effort: level, of: chosen.efforts) { model.goOn(effort: $0) }
                 }
-                if let mode = ahead.mode { Scale(mode: mode, of: ahead.modes, pick: model.goOn(allowing:)) }
+                if let mode = ahead.mode { Allowance(provider: ahead.model?.providerId, mode: mode, modes: ahead.modes, pick: model.goOn(allowing:)) }
                 Text("From the next turn on").font(.system(size: 11)).foregroundStyle(Ink.faint)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
             }
@@ -378,20 +378,24 @@ private struct RunsMenu: View {
 
 /// How hard the model thinks, or how much it may do by itself, as a scale to click on. The pointer previews a level's name.
 private struct Scale<Level: Hashable>: View {
-    let title: String, tint: Color
+    let title: String
     let levels: [Level]
     let level: Level
+    let tint: (Level) -> Color
     let name: (Level) -> String
     var about: (Level) -> String = { _ in "" }
+    /// Has a sign beside the title, and says when the pointer is on it.
+    var explain: ((Bool) -> Void)?
     let pick: (Level) -> Void
     @State private var pointed: Level?
 
     var body: some View {
-        let shown = pointed ?? level, reach = levels.firstIndex(of: shown) ?? 0
+        let shown = pointed ?? level, reach = levels.firstIndex(of: shown) ?? 0, tint = tint(shown)
         VStack(spacing: 5) {
-            HStack {
+            HStack(spacing: 0) {
                 Text(title).foregroundStyle(Ink.faint)
-                Spacer(minLength: 0)
+                if let explain { InfoSign(pointed: explain).frame(height: 14).padding(.leading, 1).accessibilityLabel(levels.map { "\(name($0)): \(about($0))" }.joined(separator: " ")) }
+                Spacer(minLength: 8)
                 Text(name(shown)).foregroundStyle(tint).contentTransition(.interpolate)
             }
             .font(.system(size: 11.5, weight: .medium)).help(about(shown))
@@ -417,12 +421,42 @@ private struct Scale<Level: Hashable>: View {
 
 extension Scale where Level == String {
     init(effort: String, of levels: [String], pick: @escaping (String) -> Void) {
-        self.init(title: "Effort", tint: Ink.model, levels: levels, level: effort, name: Effort.name, pick: pick)
+        self.init(title: "Effort", levels: levels, level: effort, tint: { _ in Ink.model }, name: Effort.name, pick: pick)
     }
 }
-extension Scale where Level == Mode {
-    init(mode: Mode, of modes: [Mode], pick: @escaping (Mode) -> Void) {
-        self.init(title: "Permissions", tint: Ink.soft, levels: modes, level: mode, name: \.name, about: \.about, pick: pick)
+
+/// What the agent may do by itself. Beside the menu stands what each of the modes means with this agent, for as long as the pointer is on the sign.
+private struct Allowance: View {
+    @Environment(Geometry.self) private var geometry
+    let provider: String?, mode: Mode, modes: [Mode]
+    let pick: (Mode) -> Void
+    @State private var explains = false
+    @State private var end: CGFloat = 0
+    private static let width: CGFloat = 250
+    var body: some View {
+        Scale(title: "Permissions", levels: modes, level: mode, tint: { $0 == .full ? Ink.risk : Ink.soft }, name: \.name, about: { $0.about(for: provider) },
+              explain: { on in withAnimation(.easeOut(duration: 0.12)) { explains = on } }, pick: pick)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { end = $0 }
+            .overlay(alignment: .bottom) {
+                if explains {
+                    // At the right, unless that is past the island. Never behind the notch.
+                    let away: CGFloat = end + Self.width <= geometry.island.maxX + 40 ? 1 : -1, top = geometry.bandHeight + 6
+                    words.besideMenu(width: Self.width)
+                        .visualEffect { card, place in card.offset(y: max(0, top - place.frame(in: .global).minY)) }
+                        .offset(x: away * (MenuKind.modelsWidth + Self.width + 16) / 2).transition(.opacity.combined(with: .offset(x: away * -6)))
+                }
+            }
+    }
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(modes, id: \.self) { one in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(one.name).fontWeight(.medium).foregroundStyle(one == .full ? Ink.risk : Ink.text)
+                    Text(one.about(for: provider)).foregroundStyle(Ink.soft).lineSpacing(1.5)
+                }
+            }
+        }
+        .font(.system(size: 12))
     }
 }
 
@@ -443,15 +477,28 @@ private struct Info: View {
     static let space = "settings", width: CGFloat = 216
     let text: String
     @Environment(\.explain) private var explain
-    @State private var hovering = false
     @State private var at: CGFloat = 0
+    var body: some View {
+        InfoSign { explain($0 ? Said(text: text, at: at) : nil) }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).midY } action: { at = $0 }
+            .padding(.leading, -5)
+            .accessibilityLabel(text)
+    }
+}
+private struct InfoSign: View {
+    let pointed: (Bool) -> Void
+    @State private var hovering = false
     var body: some View {
         Image(systemName: "info.circle").font(.system(size: 10.5)).foregroundStyle(hovering ? Ink.text : Ink.faint).opacity(hovering ? 1 : 0.7)
             .frame(width: 20, height: 26).contentShape(Rectangle())
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).midY } action: { at = $0 }
-            .onHover { hovering = $0; explain($0 ? Said(text: text, at: at) : nil) }
-            .padding(.leading, -5)
-            .accessibilityLabel(text)
+            .onHover { hovering = $0; pointed($0) }
+    }
+}
+private extension View {
+    /// Words on a card of their own. The pointer goes through it.
+    func besideMenu(width: CGFloat) -> some View {
+        fixedSize(horizontal: false, vertical: true).padding(.horizontal, 13).padding(.vertical, 10).frame(width: width, alignment: .leading)
+            .background { Card(shape: RoundedRectangle(cornerRadius: 13, style: .continuous)) }.allowsHitTesting(false)
     }
 }
 private struct ExplainKey: EnvironmentKey { static let defaultValue: @MainActor @Sendable (Info.Said?) -> Void = { _ in } }
@@ -483,13 +530,10 @@ private struct SettingsMenu: View {
             .environment(\.explain) { next in withAnimation(.easeOut(duration: 0.12)) { said = next } }
             .overlay(alignment: .topLeading) {
                 if let said, !model.choosesKeys {
-                    Text(said.text).font(.system(size: 12)).foregroundStyle(Ink.text).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 13).padding(.vertical, 10)
-                        .frame(width: Info.width, alignment: .leading)
-                        .background { Card(shape: RoundedRectangle(cornerRadius: 13, style: .continuous)) }
+                    Text(said.text).font(.system(size: 12)).foregroundStyle(Ink.text).lineSpacing(1.5).besideMenu(width: Info.width)
                         // Beside its line, however many lines there are.
                         .frame(height: 0).offset(x: -Info.width - 14, y: max(said.at, 30))
-                        .allowsHitTesting(false).transition(.opacity.combined(with: .offset(x: 6))).id(said.text)
+                        .transition(.opacity.combined(with: .offset(x: 6))).id(said.text)
                 }
             }
     }

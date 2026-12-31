@@ -166,10 +166,12 @@ beside its name on the same page.
 **A new task.** Choose the project, model and effort next to the field, or just say them: “in moonlab, on Opus, build…”.
 If you choose by hand and then say something else, the last word wins.
 
-**Permissions.** The list of models also shows, below the effort, what the agent may do by itself: “Accept Edits”, “Approve for
-me” or “Full Access”, as far as the agent knows them. As in bb's own composer, a new thread starts from what was last used in the
-project, and once you choose here, your choice stays for the next tasks, in every project. To go back to that of the project, set
-“Permissions of new threads” in bb, under Settings → Psst, to “As last used in the project”.
+**Permissions.** The list of models also shows, below the effort, what the agent may do by itself: “Accept Edits”, “Approve
+for me” or “Full Access”, as far as the agent knows them. “Full Access” is orange, as in bb. The names are the same for
+every agent, but what they come to is not: put the pointer on the sign beside “Permissions” to read what each one means with
+the agent you have chosen. As in bb's own composer, a new thread starts from what was last used in the project, and once you
+choose here, your choice stays for the next tasks, in every project. To go back to that of the project, set “Permissions of
+new threads” in bb, under Settings → Psst, to “As last used in the project”.
 
 **Project folder or worktree.** For a project with Git the window also shows where the thread will work: in the project folder,
 right in your files, or in a new worktree, a copy of the project on a branch of its own. What you choose stays for the next
