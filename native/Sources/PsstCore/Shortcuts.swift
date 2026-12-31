@@ -20,7 +20,7 @@ public struct Shortcuts: Equatable, Sendable {
             case .open: "Open or fold Psst"
             case .talk: "Open and dictate"
             case .new: "New thread"
-            case .sendAndOpen: "Create and open in bb"
+            case .sendAndOpen: "Create and open in bb, or queue"
             case .dictate: "Dictate"
             case .model: "Choose the model"
             case .stop: "Stop the agent"

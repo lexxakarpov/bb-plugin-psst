@@ -1,5 +1,15 @@
 # What is new
 
+## Not released yet
+
+**New**
+
+- **The queue.** While the agent works, Enter sends your message right into its work and ⌘Enter lets it wait until the agent is
+  done, or the other way round if you have set it so in bb. Waiting messages stand above the field: send one now, edit it, delete
+  it, or drag it to another place. You see why one waits or could not be sent, and everything is the same in bb.
+- ⌘Enter in the empty field sends the first waiting message at once, and ↑ takes the last one back into the field. It does not go
+  out while you change it.
+
 ## 0.2.2
 
 **Better**

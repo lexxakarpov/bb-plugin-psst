@@ -370,10 +370,13 @@ extension IslandModel {
         } catch {}
     }
 
-    private func put(_ next: Chat) {
+    func put(_ next: Chat) {
+        var next = next
+        if let order = ordering[next.id] { next.queue = Self.sorted(next.queue, by: order) }
         if next.id == pinnedId { if next != chat { chat = next } } else if next != tiled[next.id] { tiled[next.id] = next }
         if allowing[next.id] == next.mode { allowing[next.id] = nil }
         missEdit(in: next)
+        hold()
         unroll(next)
     }
     /// The messages before those that are there. A chat asks for them long before anyone has read that far back.

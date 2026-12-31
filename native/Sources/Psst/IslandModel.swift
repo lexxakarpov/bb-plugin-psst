@@ -45,12 +45,16 @@ final class IslandModel {
         var transcript = "", cuts = Cuts()
         var isEmpty: Bool { written.count <= prefix.count }
     }
-    /// A message that was sent and is being changed. `reply` and `files` stood in the field before, and come back there.
+    /// A message that is being changed. `reply` and `files` stood in the field before, and come back there.
     struct Edit {
-        /// The number bb knows the message by.
-        let seq: Int, reply: String, files: [Attachment]
+        /// One that was sent, by the number bb knows it by, or one that still waits.
+        enum What: Equatable { case said(Int), queued(Queued) }
+        let what: What, reply: String, files: [Attachment]
         /// The new one is on its way to bb.
         var sent = false
+        var seq: Int? { if case .said(let seq) = what { seq } else { nil } }
+        var queued: Queued? { if case .queued(let message) = what { message } else { nil } }
+        var id: String { queued?.id ?? seq.map(String.init) ?? "" }
     }
 
     // Data from bb
@@ -235,7 +239,12 @@ final class IslandModel {
     @ObservationIgnored var addressee: String?
     @ObservationIgnored var unsent: [String: (reply: String, files: [Attachment])] = [:]
     /// The messages that are being changed, by their thread.
-    var edits: [String: Edit] = [:]
+    var edits: [String: Edit] = [:] { didSet { hold() } }
+    /// What keeps those of them that wait from going meanwhile, by the message.
+    @ObservationIgnored var holds: [String: Task<Void, Never>] = [:]
+    /// The waiting messages something is being done with right now, and the order of a queue bb is just being told.
+    var handled: Set<String> = []
+    @ObservationIgnored var ordering: [String: [String]] = [:]
     @ObservationIgnored var routeTask: Task<Void, Never>?
     @ObservationIgnored var dictation = Dictation(desk: .composer, prefix: "", written: "")
     /// When the last of the words on screen was said or typed.
@@ -354,6 +363,8 @@ final class IslandModel {
     /// The window is shared.
     var several: Bool { (tiles?.ids.count ?? 0) > 1 }
     var limits: [Limits] { snapshot?.limits ?? [] }
+    /// Enter reaches an agent at work at once. Otherwise its message waits for it, and ⌘Enter does the other thing.
+    var steers: Bool { snapshot?.steers ?? true }
     var update: Update? { snapshot?.update }
     var wide: Bool { layer == .composer || layer == .chat }
     /// The steps from thread to thread are meant for the window: it has the keyboard, or is about to.

@@ -4,11 +4,15 @@ import SwiftUI
 
 /// From the words to a thread, a message or an answer.
 extension IslandModel {
-    func submit(openInBB: Bool = false) { send(openInBB: openInBB, confirmed: true) }
+    /// `other`: ⌘Enter. A new task is opened in bb then, and a message to an agent at work goes the way Enter does not send it.
+    func submit(other: Bool = false) {
+        if other, desk == .chat, !dictating, editing == nil, trimmed(.chat).isEmpty, files.isEmpty, arriving == 0 { return sendNext() }
+        send(other: other, confirmed: true)
+    }
 
     /// `confirmed` means a person pressed the button and saw the project. After a mere pause nobody did, so a
     /// task whose project the model never confirmed waits for Enter instead of landing in the wrong place.
-    func send(openInBB: Bool = false, confirmed: Bool) {
+    func send(other: Bool = false, confirmed: Bool) {
         guard canSend else { return }
         closeMenu()
         busy = true
@@ -68,7 +72,7 @@ extension IslandModel {
                 busy = false
                 return fail("It is not clear which thread you mean. Check it and press Enter.", in: here)
             }
-            if desk == .chat { return sendReply() }
+            if desk == .chat { return sendReply(other: other) }
             if opening {
                 busy = false
                 return answerRequest(listening: spoken)
@@ -81,7 +85,7 @@ extension IslandModel {
                     understandSoon()
                     return fail("It is not clear yet which thread this is for. Send it in a moment.", in: here)
                 }
-                return deliver(openInBB: openInBB, listening: spoken)
+                return deliver(openInBB: other, listening: spoken)
             }
             if !confirmed, pickedProject == nil, !projectIsTagged, !understood || routerProblem != nil {
                 busy = false
@@ -89,7 +93,7 @@ extension IslandModel {
             } else if wantsProject, route?.newProject == nil {
                 busy = false
                 ask("What should the new project be called?", listening: spoken)
-            } else { create(openInBB: openInBB, listening: spoken) }
+            } else { create(openInBB: other, listening: spoken) }
         }
     }
 
@@ -311,18 +315,25 @@ extension IslandModel {
         if let mode = allowing[id] { body["permissionMode"] = mode.rawValue }
         return body
     }
-    private func sendReply() {
+    private func sendReply(other: Bool) {
         guard let id = pinnedId, let project = chat?.id == id ? chat?.projectId : pinned?.projectId else { busy = false; return }
         let text = linked(trimmed(.chat), on: .chat), files = replyFiles, edit = edits[id]
         edits[id]?.sent = true
         perform(in: id) { [self] in
             defer { busy = false; edits[id]?.sent = false }
-            guard var body = try await message(text, files, to: id, in: project) else { return }
-            if let edit {
-                body["seq"] = edit.seq
-                // bb stops the agent first, and may wait a minute for that.
-                try await client.post("edit", body, patience: 150)
-            } else { try await client.post("send", body) }
+            if let queued = edit?.queued {
+                guard try await rewrite(queued, text, files, in: id, of: project) else { edits[id]?.sent = false; return loseEdit(in: id) }
+            } else {
+                guard var body = try await message(text, files, to: id, in: project) else { return }
+                if let seq = edit?.seq {
+                    body["seq"] = seq
+                    // bb stops the agent first, and may wait a minute for that.
+                    try await client.post("edit", body, patience: 150)
+                } else {
+                    body["other"] = other
+                    try await client.post("send", body)
+                }
+            }
             if settings?.sounds == true { Sounds.play(.sent) }
             // The new message takes the place of the old one before anyone's eyes.
             if edit != nil { await reloadChat(id) }

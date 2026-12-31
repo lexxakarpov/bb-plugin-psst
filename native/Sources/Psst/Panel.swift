@@ -298,7 +298,7 @@ final class PanelController {
         case .settings: model.toggleMenu(.settings)
         case .stop: model.stopAgent()
         case .sidebar: guard model.hasSidebar else { return false }; model.toggleSidebar()
-        case .sendAndOpen: model.submit(openInBB: true)
+        case .sendAndOpen: model.submit(other: true)
         case .chat1: return model.focus(at: 0)
         case .chat2: return model.focus(at: 1)
         case .chat3: return model.focus(at: 2)

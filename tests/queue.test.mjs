@@ -33,7 +33,6 @@ test("why a message is still there", () => {
     [{ waitingOn: { kind: "plugin", pluginId: "gate", reason: "until 8:00" } }, "Held by Quiet hours · until 8:00", "now"],
     [{ waitingOn: { kind: "superseded" } }, "Not sent · a newer message was sent after it", "now"],
     [{ failureReason: "the machine is gone", state: "failed_exhausted" }, "The machine is gone", "now"],
-    [{ state: "claimed" }, "Sending…", null],
     [{ ...retry("rate limit"), waitingOn: { kind: "time" }, sendAt: 90 }, "Rate limit · retrying at <90> · attempt 2", "now"],
     [{ ...retry("rate limit"), waitingOn: { kind: "plugin", pluginId: "gate", reason: "until 8:00" } }, "Rate limit · held by Quiet hours · until 8:00 · attempt 2", "now"],
     [{ ...retry("bb restarted", 1), waitingOn: { kind: "time" }, sendAt: 90 }, "Resuming at <90> · attempt 1", "now"],
@@ -45,6 +44,7 @@ test("why a message is still there", () => {
   assert.equal(only({ waitingOn: { kind: "turn-starting" } }, { display: "error" }).waits.text, "The turn did not start · goes with the next one");
   assert.deepEqual([only({ waitingOn: { kind: "time" }, sendAt: 90 }).waits.counts, only({ ...retry("x"), waitingOn: { kind: "time" }, sendAt: 90 }).waits.counts], [true, false]);
   assert.deepEqual([only({ failureReason: "x" }).failed, only({ waitingOn: { kind: "superseded" } }).failed], [true, false]);
+  assert.deepEqual([only({ state: "claimed" })].map(({ waits, going, sends, moves }) => [waits, going, sends, moves]), [[null, true, null, false]]);
   assert.equal(line(only(retry("rate limit")).title), "Retry of the failed turn from <5>");
 });
 

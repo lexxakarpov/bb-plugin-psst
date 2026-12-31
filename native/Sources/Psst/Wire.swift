@@ -1,7 +1,7 @@
 import Foundation
 import PsstCore
 
-// Mirrors core/threads.ts, core/arrange.ts and core/limits.ts of the plugin Quiet Sidebar, and here lib/state.ts, lib/background.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/asks.ts.
+// Mirrors core/threads.ts, core/arrange.ts and core/limits.ts of the plugin Quiet Sidebar, and here lib/state.ts, lib/background.ts, lib/queue.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/asks.ts.
 
 enum ThreadStatus: String, Decodable {
     case needs, failed, running, done, idle
@@ -25,6 +25,8 @@ struct Snapshot: Decodable {
     let voice: String?
     /// That service counts what it is asked.
     let sparing: Bool
+    /// Enter reaches an agent at work at once, as set in bb. False: the message waits for it.
+    let steers: Bool
     /// How much of their limits the accounts have spent. Empty: nobody knows.
     let limits: [Limits]
     /// A new version of Psst that bb can install; nil: there is none.
@@ -263,6 +265,37 @@ struct Background: Decodable, Identifiable, Equatable {
     }
 }
 
+/// A message bb keeps until the agent can take it.
+struct Queued: Decodable, Identifiable, Equatable {
+    /// Words with a moment in them. `counts`: and how long it is until then.
+    struct Timed: Decodable, Equatable {
+        let text: String, at: Double?, after: String
+        var counts: Bool?
+        func words(at now: Date) -> String {
+            guard let at else { return text }
+            let time = Date(timeIntervalSince1970: at / 1000)
+            return [text, Moment.name(time, seen: now), after, counts == true ? Moment.left(until: time, seen: now).map { "· in \($0)" } ?? "" : ""].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+    }
+    enum Way: String, Decodable { case now, ready }
+    let id: String, title: Timed
+    /// The words as they were written. Nil: they cannot be changed.
+    let text: String?
+    let files: [ChatPart]
+    /// The thread that has written it. Nil: the user has.
+    let from: String?
+    /// Why it is still here, if it is not just its turn.
+    let waits: Timed?, failed: Bool
+    /// `ready`: as soon as the agent is up. Nil: it cannot go now.
+    let sends: Way?
+    let moves: Bool
+    /// It goes together with the next one.
+    let joined: Bool
+    /// It is on its way.
+    let going: Bool
+    let updatedAt: Double
+}
+
 struct Chat: Decodable, Equatable {
     /// What the next turn runs on.
     struct Runs: Decodable, Equatable { let providerId: String, model: String, effort: String? }
@@ -277,6 +310,8 @@ struct Chat: Decodable, Equatable {
     /// Where the messages before these are. Nil: these are all.
     var before: PageBefore?
     let thinking: Bool, background: [Background], asks: [Ask]
+    /// The messages that wait for its agent, in the order they go.
+    var queue: [Queued] = []
 
     /// The same chat read again. bb tells only its last part, and what was read of it further back stays.
     func following(_ old: Chat?) -> Chat {

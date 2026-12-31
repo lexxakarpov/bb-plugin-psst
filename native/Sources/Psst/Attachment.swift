@@ -12,6 +12,7 @@ struct Attachment: Identifiable, Equatable, @unchecked Sendable {
     var preview: NSImage?
     /// How large a file is, in bytes.
     let size: Int?
+    var isKept: Bool { if case .kept = content { true } else { false } }
     static func == (a: Attachment, b: Attachment) -> Bool { a.id == b.id && a.preview === b.preview }
 
     /// More bb does not take.

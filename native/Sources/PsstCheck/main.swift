@@ -409,5 +409,18 @@ expect(near.left(of: "Send to the mint thread: fix the second page. The second."
 expect(Cuts.without("номер два", in: "Номер два: номер два. Поправь шапку"), "Номер два: Поправь шапку", "the last one is the answer")
 expect(Cuts.without("最初", in: "最初。ヘッダーを直して"), "ヘッダーを直して", "a language without spaces")
 
+// When a waiting message goes, and what its place in the queue is once it was dragged.
+var here = Calendar(identifier: .gregorian)
+here.timeZone = TimeZone(identifier: "UTC")!
+let noon = Date(timeIntervalSince1970: 1_798_718_400), german = Locale(identifier: "de_DE")
+func named(_ hours: Double) -> String { Moment.name(noon + hours * 3600, seen: noon, calendar: here, locale: german) }
+expect([named(2), named(22), named(46)], ["14:00", "tomorrow 10:00", "Jan 2, 10:00"], "a moment today, tomorrow and later")
+expect([0, 44.2, 60, 3599, 7300, 200_000].map { Moment.left(until: noon + $0, seen: noon) }, [nil, "45s", "1m", "59m", "2h", "2d"], "how long until then")
+let rows: [CGFloat] = [22, 38, 22, 22]
+expect([0, 18, 20, 60, 72, 900].map { Rows.place(of: 0, draggedBy: $0, heights: rows) }, [0, 0, 1, 2, 3, 3], "down, past the middle of each")
+expect([-10, -12, -40, -42, -900].map { Rows.place(of: 3, draggedBy: $0, heights: rows) }, [3, 2, 2, 1, 0], "and up")
+expect(Rows.place(of: 9, draggedBy: 40, heights: rows), 9, "a row that has just gone")
+expect([Rows.moved(["a", "b", "c"], from: 2, to: 0), Rows.moved(["a", "b", "c"], from: 0, to: 1), Rows.moved(["a"], from: 0, to: 3)], [["c", "a", "b"], ["b", "a", "c"], ["a"]], "the new order")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

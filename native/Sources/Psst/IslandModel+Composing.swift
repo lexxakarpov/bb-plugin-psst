@@ -106,19 +106,28 @@ extension IslandModel {
         guard !busy else { return }
         // bb cannot take an agent back into the middle of its work, where some messages have reached it.
         guard let seq = item.edit, chat(of: id)?.editable == true else { return say("This message can’t be edited") }
+        take(back: .said(seq), item.text, item.parts, in: id)
+    }
+    /// The same with one that still waits. It does not go while it is being changed, and keeps its place.
+    func change(_ message: Queued, in id: String) {
+        guard !busy, !handled.contains(message.id), let text = message.text else { return }
+        take(back: .queued(message), text, message.files, in: id)
+    }
+    private func take(back what: Edit.What, _ text: String, _ parts: [ChatPart], in id: String) {
         if id != pinnedId { focus(id) }
         guard id == pinnedId, addressee == id, edits[id]?.sent != true else { return }
         if dictating { endListening() }
         if menu != nil { closeMenu() }
         focusRequest += 1
-        guard edits[id]?.seq != seq else { return }
+        let next = Edit(what: what, reply: edits[id]?.reply ?? reply, files: edits[id]?.files ?? replyFiles)
+        guard edits[id]?.id != next.id else { return }
         forgetDictation()
-        edits[id] = Edit(seq: seq, reply: edits[id]?.reply ?? reply, files: edits[id]?.files ?? replyFiles)
+        edits[id] = next
         clearReply()
-        reply = item.text
-        replyFiles = item.parts.compactMap(Attachment.init(sent:))
+        reply = text
+        replyFiles = parts.compactMap(Attachment.init(sent:))
         // Words that ask for a picture of the screen got it when they were sent.
-        screensTaken[.chat] = item.parts.count { $0.kind == .image }
+        screensTaken[.chat] = parts.count { $0.kind == .image }
         for file in replyFiles { show(file, of: id) }
     }
     /// A picture that was sent is usually on screen above. Otherwise it is read once more.
@@ -131,8 +140,10 @@ extension IslandModel {
     }
     /// ↑ in the empty field: the last message once more, as in a terminal.
     private func takeBack() -> Bool {
-        guard desk == .chat, let chat, chat.id == pinnedId, reply.isEmpty, replyFiles.isEmpty, arriving == 0, !dictating, !busy, editing == nil,
-              let last = chat.items.last(where: \.own) else { return false }
+        guard desk == .chat, let chat, chat.id == pinnedId, reply.isEmpty, replyFiles.isEmpty, arriving == 0, !dictating, !busy, editing == nil else { return false }
+        // What still waits was written last.
+        if let last = chat.queue.last(where: { $0.from == nil && $0.text != nil }) { change(last, in: chat.id); return true }
+        guard let last = chat.items.last(where: \.own) else { return false }
         change(last, in: chat.id)
         return true
     }
@@ -150,15 +161,26 @@ extension IslandModel {
         let left = (reply: edit.reply, files: edit.files + more)
         if addressee == id { clearReply(); (reply, replyFiles) = left } else { unsent[id] = left.reply.isEmpty && left.files.isEmpty ? nil : left }
     }
-    /// The message is gone: it was changed in bb, or one before it. Its new words are not lost.
+    /// The message is gone: it was changed in bb, or one before it, or it no longer waits. Its new words are not lost.
     func missEdit(in chat: Chat) {
-        guard let edit = edits[chat.id], !edit.sent, !chat.items.contains(where: { $0.edit == edit.seq }), chat.before.map({ $0.anchorSeq <= edit.seq }) ?? true else { return }
-        edits[chat.id] = nil
-        func both(_ now: (reply: String, files: [Attachment])) -> (reply: String, files: [Attachment]) {
-            ([edit.reply, now.reply].filter { !$0.isEmpty }.joined(separator: "\n\n"), edit.files + now.files)
+        guard let edit = edits[chat.id], !edit.sent else { return }
+        switch edit.what {
+        case .said(let seq): if !chat.items.contains(where: { $0.edit == seq }), chat.before.map({ $0.anchorSeq <= seq }) ?? true { loseEdit(in: chat.id) }
+        case .queued(let message): if !chat.queue.contains(where: { $0.id == message.id }) { loseEdit(in: chat.id) }
         }
-        if addressee == chat.id { (reply, replyFiles) = both((reply, replyFiles)) } else { unsent[chat.id] = both(unsent[chat.id] ?? ("", [])) }
-        say("That message is gone", for: 5)
+    }
+    func loseEdit(in id: String) {
+        guard let edit = edits[id] else { return }
+        let now = addressee == id ? (reply: reply, files: replyFiles) : unsent[id] ?? ("", [])
+        // Nothing was changed yet, so there is nothing to keep.
+        if let message = edit.queued, now.reply.trimmingCharacters(in: .whitespacesAndNewlines) == message.text?.trimmingCharacters(in: .whitespacesAndNewlines), now.files.count == message.files.count, now.files.allSatisfy(\.isKept) {
+            endEdit(in: id)
+            return say("That message is no longer waiting", for: 3)
+        }
+        edits[id] = nil
+        let both = (reply: [edit.reply, now.reply].filter { !$0.isEmpty }.joined(separator: "\n\n"), files: edit.files + now.files)
+        if addressee == id { (reply, replyFiles) = both } else { unsent[id] = both }
+        say(edit.queued == nil ? "That message is gone" : "That message is no longer waiting. Your changes are in the field", for: 5)
     }
 
     func trimmed(_ desk: Desk) -> String { (desk == .chat ? reply : draft).trimmingCharacters(in: .whitespacesAndNewlines) }

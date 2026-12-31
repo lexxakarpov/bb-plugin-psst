@@ -103,7 +103,8 @@ function titleOf(row: Row, text: string, files: ChatPart[], nameOf: NameOf): Tim
 function waitOf(row: Row, { pluginName, display }: Around): Queued["waits"] {
   const wait = (text: string, at: number | null = null, after = "", counts = false) => ({ ...said(text.slice(0, 1).toUpperCase() + text.slice(1), at, after), counts });
   const { waitingOn, payload, sendAt } = row;
-  if (row.state === "claimed") return wait("Sending…");
+  // On its way: that is over at once.
+  if (row.state === "claimed") return null;
   if (row.failureReason !== null) return wait(row.failureReason);
   if (waitingOn?.kind === "superseded") return wait("Not sent · a newer message was sent after it");
   const held = waitingOn?.kind === "plugin" ? `held by ${pluginName(waitingOn.pluginId)} · ${waitingOn.reason}` : "";

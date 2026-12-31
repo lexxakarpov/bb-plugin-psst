@@ -19,7 +19,8 @@ final class TaskStrip {
     /// More lines than this are scrolled. Half of the next one is seen then.
     fileprivate static let most = 6
     fileprivate static func room(_ lines: Int) -> CGFloat { line * (lines > most ? CGFloat(most) + 0.5 : CGFloat(lines)) }
-    let view = TaskView()
+    /// The lines hang from its upper edge.
+    let view = StripView()
     private let state = State()
     private(set) var height: CGFloat = 0
     /// The chat has been read, so from now on every change is news.
@@ -78,9 +79,9 @@ final class TaskStrip {
     }
 }
 
-/// The lines hang from its upper edge, and its lower edge uncovers them.
-final class TaskView: FlatView {
-    fileprivate let lines = Slip()
+/// Lines between the messages and the field. Its edges cover and uncover them.
+final class StripView: FlatView {
+    let lines = Slip()
     var wheel: ((NSEvent) -> Void)?
     init() {
         super.init(frame: .zero)

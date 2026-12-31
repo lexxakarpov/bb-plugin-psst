@@ -211,6 +211,14 @@ struct SendCluster: View {
     private var stops: Bool { model.working && !model.canSend && !model.busy && !model.dictating }
     private var anywhere: String { model.shortcuts[.talk].first.map { ". From any app: \(ShortcutRow.shown($0, .talk))" } ?? "" }
     private var title: String { stops ? "Stop" : model.desk == .chat ? "Send" : model.opening ? "Open the thread" : model.delivers ? "Send to the thread" : "Create a thread" }
+    private var help: String {
+        if stops { return "Stop" + model.hint(.stop) }
+        if model.desk == .composer { return model.opening || model.delivers ? title + " (Enter)" : "Create a thread (Enter), or create it and open it in bb" + model.hint(.sendAndOpen) }
+        if model.editing != nil { return "Save the message (Enter)" }
+        guard model.working, !model.shortcuts[.sendAndOpen].isEmpty else { return title + " (Enter)" }
+        let ways = ["send it to the agent now", "have it wait until the agent is done"], usual = model.steers ? 0 : 1
+        return ways[usual].prefix(1).uppercased() + ways[usual].dropFirst() + " (Enter), or " + ways[1 - usual] + model.hint(.sendAndOpen)
+    }
     var body: some View {
         HStack(spacing: 6) {
             // What does not work is still there: the click says why, and what to do about it.
@@ -235,7 +243,7 @@ struct SendCluster: View {
             }
             .buttonStyle(.plain).disabled(!model.canSend && !stops)
             .animation(Motion.small, value: stops)
-            .help(stops ? "Stop" + model.hint(.stop) : model.desk == .composer && !model.opening && !model.delivers ? "Create a thread (Enter), or create it and open it in bb" + model.hint(.sendAndOpen) : title + " (Enter)")
+            .help(help)
             .accessibilityLabel(title)
         }
     }

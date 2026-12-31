@@ -45,7 +45,7 @@ final class BoardView: FlatView {
 
     // MARK: What is in them
 
-    /// While it runs, tasks that take more or less room are noted, and the chats laid out once at its end.
+    /// While it runs, tasks and waiting messages that take more or less room are noted, and the chats laid out once at its end.
     private var syncing = false, tasked: Bool?
 
     /// Shows what the model knows by now.
@@ -76,6 +76,7 @@ final class BoardView: FlatView {
                 front: id == front, several: several, first: id == first, movable: movable, keys: keys, choosing: model.menu == .runs && thread == model.pinnedId))
             tile.stand(front: !several || id == front, waits: thread != id, taken: model.carriedId == thread, shown)
             tile.tasks.show(model.chat(of: id)?.background)
+            tile.queue.show(model.chat(of: id)?.queue)
             tile.page.show(model.chat(of: id), pull)
             tile.page.edit(model.edits[id]?.seq)
         }
@@ -87,9 +88,10 @@ final class BoardView: FlatView {
     private func make(_ id: String) -> TileView {
         let page: PageView
         if let at = kept.firstIndex(where: { $0.id == id }) { page = kept.remove(at: at); page.rewind() } else { page = PageView(id, model: model, geometry: geometry) }
-        let tile = TileView(page, HeadView(id, model: model, geometry: geometry), TaskStrip(id, model: model, geometry: geometry))
-        tile.tasks.onHeight = { [weak self] seen in if let self { if syncing { tasked = (tasked ?? false) || seen } else { unfolded(seen) } } }
-        tile.tasks.view.wheel = { [weak page] in page?.wheel($0) }
+        let tile = TileView(page, HeadView(id, model: model, geometry: geometry), TaskStrip(id, model: model, geometry: geometry), QueueStrip(id, model: model, geometry: geometry))
+        let told: (Bool) -> Void = { [weak self] seen in if let self { if syncing { tasked = (tasked ?? false) || seen } else { unfolded(seen) } } }
+        (tile.tasks.onHeight, tile.queue.onHeight) = (told, told)
+        for strip in [tile.tasks.view, tile.queue.view] { strip.wheel = { [weak page] in page?.wheel($0) } }
         page.onHeight = { [weak self] in self?.onHeight?() }
         addSubview(tile, positioned: .below, relativeTo: bar)
         tiles[id] = tile
@@ -244,7 +246,7 @@ final class BoardView: FlatView {
         layOut(moves: Clock.shared.runs(for: self), shown && geometry.still ? .small : nil)
         onHeight?()
     }
-    /// More or fewer lines of tasks. The messages, the lines, the field and the window go in one move, and so at once.
+    /// More or fewer lines above the field. The messages, the lines, the field and the window go in one move, and so at once.
     /// `seen`: that is news, and not how the chat was found.
     private func unfolded(_ seen: Bool) {
         let pull: Pull? = seen && shown && geometry.still ? .slide : nil
@@ -272,7 +274,7 @@ final class BoardView: FlatView {
 /// One chat in its place.
 @MainActor
 final class TileView: NSView {
-    let page: PageView, head: HeadView, tasks: TaskStrip
+    let page: PageView, head: HeadView, tasks: TaskStrip, queue: QueueStrip
     private let inside = TileRoom(), across = PlainLayer(), down = PlainLayer()
     /// Its place counts the room for the chats as 1 wide and 1 high.
     private var x = Pull.slide.spring(at: 0), y = Pull.slide.spring(at: 0), w = Pull.slide.spring(at: 1), h = Pull.slide.spring(at: 1)
@@ -283,8 +285,8 @@ final class TileView: NSView {
     private var pointed = false { didSet { if pointed != oldValue { paint(0.16) } } }
     private var front = true, waits = false, taken = false
 
-    init(_ page: PageView, _ head: HeadView, _ tasks: TaskStrip) {
-        (self.page, self.head, self.tasks) = (page, head, tasks)
+    init(_ page: PageView, _ head: HeadView, _ tasks: TaskStrip, _ queue: QueueStrip) {
+        (self.page, self.head, self.tasks, self.queue) = (page, head, tasks, queue)
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
@@ -292,6 +294,7 @@ final class TileView: NSView {
         inside.addSubview(page)
         inside.addSubview(head)
         inside.addSubview(tasks.view)
+        inside.addSubview(queue.view)
         addSubview(inside)
         for line in [across, down] {
             line.backgroundColor = Paint.line
@@ -327,17 +330,22 @@ final class TileView: NSView {
         if head.frame != strip { head.frame = strip }
         if page.frame.origin.y != HeadView.height { page.setFrameOrigin(CGPoint(x: 0, y: HeadView.height)) }
         page.resize(to: CGSize(width: size.width, height: max(1, size.height - HeadView.height)), moves: moves && whole == nil, pull)
-        page.give(tasks.height, pull)
+        queue.fit(in: size.height)
+        page.give(tasks.height + queue.height - overlap, pull)
         stand(on: ground, pull)
         across.frame = CGRect(x: 0, y: 12, width: 1, height: max(0, next.height - 24))
         down.frame = CGRect(x: 12, y: 0, width: max(0, next.width - 24), height: 1)
         (across.isHidden, down.isHidden) = (x.value < 0.001, y.value < 0.001)
     }
 
-    /// The tasks stand on the field, or on the lower edge of the chat if there is another one below it.
+    /// The waiting messages stand on the field, or on the lower edge of the chat if there is another one below it, and the
+    /// tasks stand on them.
     func stand(on ground: CGFloat, _ pull: Pull?) {
-        tasks.place(on: min(inside.frame.height, ground - frame.minY), width: inside.frame.width, pull)
+        let foot = min(inside.frame.height, ground - frame.minY), width = inside.frame.width
+        queue.place(on: foot, width: width, pull)
+        tasks.place(on: foot - queue.height + overlap, width: width, pull)
     }
+    private var overlap: CGFloat { tasks.height > 0 && queue.height > 0 ? QueueStrip.nearer : 0 }
 
     /// `waits`: another chat is being read and will take the place of this one.
     func stand(front: Bool, waits: Bool, taken: Bool, _ seen: Bool) {
@@ -363,7 +371,7 @@ final class TileView: NSView {
     }
     func vanish(_ time: Double) { for part in parts { part.fade(to: 0, time) } }
     /// What is read in it.
-    private var parts: [CALayer] { [page.layer, tasks.view.layer].compactMap(\.self) }
+    private var parts: [CALayer] { [page.layer, tasks.view.layer, queue.view.layer].compactMap(\.self) }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -517,7 +525,7 @@ private struct ReplyField: View {
         }
         .animation(Motion.small, value: model.replyFiles)
         .animation(Motion.small, value: model.reply)
-        .animation(Motion.small, value: model.editing?.seq)
+        .animation(Motion.small, value: model.editing?.id)
         .onChange(of: long) { if !long { fold.folded = false } }
         .onChange(of: model.pinnedId) { fold.folded = false }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { told($0) }
@@ -541,6 +549,7 @@ private struct EditLine: View {
         .font(.system(size: 12.5))
     }
     private var words: String {
+        if model.editing?.queued != nil { return "This message waits until you are done" }
         let tasks = model.chat?.background.count ?? 0
         return "The agent will start over from here." + (tasks == 0 ? "" : tasks == 1 ? " Its background task will stop." : " Its \(tasks) background tasks will stop.") + " Changed files stay"
     }

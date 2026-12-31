@@ -72,13 +72,27 @@ columns” in the window's settings turns this off.
 **Long messages.** When what you write takes more than three lines, the arrow at the top right of the field folds it down to
 its last line and leaves the room to the chat. Scroll in it to read the other lines, and click it to unfold it.
 
+**While the agent works.** Press Enter, and your message goes right into its work. Press **⌘Enter**, and it waits in the queue
+until the agent is done. If “Default thread followup behavior” in the settings of bb is “Queue”, it is the other way round here,
+too. “Send it” by voice does the same as Enter. If a message cannot be sent, your words and files stay in the field.
+
+**The queue.** Waiting messages stand right above the field, the next one at the top, the same as in bb and with whatever you
+change there. Point at one for “Send now”, “Edit” and “Delete”. A click on its words edits it, too, and so does **↑** in the empty
+field for the last one: it goes back into the field with its files and is not sent until you press Enter, Esc or “Cancel”. If you
+fold the window for more than two minutes meanwhile, bb may send it as it was, and what you have changed waits in the field. Drag
+a message up or down to change the order. ⌘Enter in the empty field sends the first one right into the work of the agent.
+
+When a message waits for more than its turn, the reason stands beside it, such as the time it was scheduled for in bb, and one
+that could not be sent says why in red. Messages that bb sends together are joined by a line. You put them together, and choose
+a time, in bb. More than five messages are scrolled.
+
 **Editing a message.** Point at a message of yours and click “Edit”, which appears below it, or press **↑** in the empty
 field for the last one. Holding the button down on the message does the same. It goes back into the field with its files,
 and what came after it grows dim. Change it and press Enter: the new message takes the place of the old one, everything
 after it is gone, and the agent starts over from there, also if it is still working. Its background tasks are stopped. Files
 it has changed stay changed. Esc or “Cancel” leaves everything as it was, and what you had begun to write is back in the
-field. As in bb, a message you sent while the agent was working cannot be edited; pointed at, it says so. Only Claude Code,
-Codex and Pi can go back.
+field. As in bb, a message that reached the agent in the middle of its work cannot be edited; pointed at, it says so. One that
+still waits in the queue can. Only Claude Code, Codex and Pi can go back.
 
 **Messages from other threads.** When another thread writes into this one, its message stands on the left on a card with the
 name of that thread; a click on the name opens it. When a thread that an agent has started is done, has failed, was stopped or
@@ -250,8 +264,8 @@ open to the outside. If the server is out of reach, the notch says “No connect
 | ⌥⌥, holding the second press, with ↓ or ↑ | the same from any other app |
 | Enter | create a thread, or answer in a chat |
 | @ | tag a thread or a project |
-| ↑ | in the empty field of a chat: edit your last message |
-| ⌘Enter | create a thread and open it in bb |
+| ↑ | in the empty field of a chat: edit your last message, first of all one that still waits |
+| ⌘Enter | create a thread and open it in bb; while the agent works, queue the message, or send it at once if Enter queues it |
 | ⌘D | start or stop dictating |
 | ⌘N | new thread |
 | ⌘S | side chat of the open thread |
