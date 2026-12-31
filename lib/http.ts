@@ -230,6 +230,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   const threads = () => bb.sdk.threads;
   post("warm", z.strictObject({}), async () => {
     void services.router.warm();
+    void state.refreshModes();
     // The voice service may have been switched in bb since the window was last open.
     const before = services.speech.service;
     if ((await services.speech.refresh()) !== before) news.bump();

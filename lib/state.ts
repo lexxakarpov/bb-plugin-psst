@@ -345,6 +345,16 @@ export class State {
     return found;
   }
 
+  /** What a new thread may do is what the last one of its project could, and bb may have begun that a moment ago. */
+  async refreshModes() {
+    const { projects } = this.bb.sdk;
+    const asked = this.projects.map(async ({ id }) => [id, await projects.defaultExecutionOptions({ projectId: id }).catch(() => null)] as const);
+    const last = new Map(await Promise.all(asked));
+    const old = this.projects.filter(({ id, mode }) => (last.get(id)?.permissionMode ?? mode) !== mode);
+    for (const project of old) project.mode = last.get(project.id)!.permissionMode;
+    if (old.length) this.changed();
+  }
+
   /** What there is on a machine, by provider. `models`: null if it does not say. */
   private async offers(hostId: string | null, there: { hostId: string; signal: AbortSignal } | { hostId?: undefined } = {}) {
     const { providers, system } = this.bb.sdk;
