@@ -106,6 +106,9 @@ text.
 
 **Beside a thread in the list.** Point at it, and three buttons appear: a side chat, “Archive” and “Open in bb”.
 
+**A new thread in a project.** Click the name of the project in the list; a plus appears at its end when you point at it. The
+field for a new task opens with this project chosen, and what you had already written there stays.
+
 **Archiving.** The box beside a thread in the list takes it away at once, and with it the threads below it, as in bb.
 For ten seconds “Undo” beside the logo brings it back to its place. The window goes back to the list, or to the other chats.
 When the open thread is archived elsewhere, for example because you asked its agent to do it, the chat folds back into the

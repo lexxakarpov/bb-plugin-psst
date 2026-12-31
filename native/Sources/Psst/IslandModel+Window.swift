@@ -168,6 +168,12 @@ extension IslandModel {
         Task { try? await client.post("warm", [:]) }
     }
 
+    /// From the name of a project in the list. What is already in the field goes there, too.
+    func openComposer(in project: String) {
+        openComposer()
+        if let project = projects.first(where: { $0.id == project }) { pick(project: project) }
+    }
+
     func openChat(_ id: String) { openChat(id, keyboard: true) }
     func openChat(_ id: String, keyboard: Bool) {
         if layer == .chat, id != pinnedId, tiles?.contains(id) == true { return focus(id, keyboard: keyboard) }

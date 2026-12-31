@@ -45,13 +45,7 @@ struct ThreadList: View {
                 LazyVStack(spacing: 0) {
                     ForEach(lines) { line in
                         switch line {
-                        case .project(_, let name, let count):
-                            HStack(spacing: 6) {
-                                Text(name).font(.system(size: Look.small, weight: .semibold)).foregroundStyle(Ink.soft)
-                                Text("\(count)").font(.system(size: Look.small)).monospacedDigit().foregroundStyle(Ink.faint)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 11).padding(.top, 6).frame(height: Self.header)
+                        case .project(let id, let name, let count): Header(project: id, name: name, count: count).frame(height: Self.header)
                         case .thread(let thread, let number, let depth, let below):
                             Row(thread: thread, number: number, depth: depth, below: below, showsProject: !grouped && depth == 0, beside: beside).frame(height: Self.row)
                         }
@@ -73,6 +67,29 @@ struct ThreadList: View {
                              startPoint: .top, endPoint: .bottom))
         .padding(.top, beside ? 0 : grouped ? 3 : 7)
         .animation(Motion.small, value: grouped)
+    }
+
+    /// The name of a project. A click on it begins a new thread there, as in Quiet Sidebar.
+    private struct Header: View {
+        @Environment(IslandModel.self) private var model
+        let project: String, name: String
+        let count: Int
+        @State private var hovering = false
+        var body: some View {
+            Button { model.openComposer(in: project) } label: {
+                HStack(spacing: 6) {
+                    Text(name).font(.system(size: Look.small, weight: .semibold)).foregroundStyle(hovering ? Ink.text : Ink.soft).lineLimit(1)
+                    Text("\(count)").font(.system(size: Look.small)).monospacedDigit().foregroundStyle(Ink.faint).fixedSize()
+                    Spacer(minLength: 0)
+                    // Right above the last button of a row.
+                    Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.text).frame(width: 13).opacity(hovering ? 1 : 0)
+                }
+                .padding(.horizontal, 11).padding(.top, 6).frame(maxHeight: .infinity).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("New thread").onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.15), value: hovering)
+            .accessibilityLabel("\(name), \(count)").accessibilityHint("New thread")
+        }
     }
 
     private struct Row: View {
