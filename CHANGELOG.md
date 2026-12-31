@@ -1,5 +1,12 @@
 # What is new
 
+## 0.2.1
+
+**Fixed**
+
+- Say “in the project Lantern”, and only “Lantern” becomes a chip. Before, it swallowed the words that lead to the name, too. The
+  same goes for a model.
+
 ## 0.2.0
 
 https://github.com/user-attachments/assets/fe6d0f09-1698-44d5-a8d5-85d781165e79
