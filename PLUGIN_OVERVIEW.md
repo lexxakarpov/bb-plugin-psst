@@ -13,6 +13,6 @@ Psst is a small Mac app that is built on your Mac when you install the plugin. T
 
 ## Requirements
 
-- A Mac with macOS 26. It also works without a notch. If your bb server is on another machine, add the Mac to bb under Settings → Machines, and Psst appears there.
+- A Mac with macOS 26. It also works without a notch. If your bb server is on another machine, add the Mac to bb under Settings → Machines. With several Macs, bb asks which of them get Psst.
 - The Command Line Tools of Apple for building: `xcode-select --install`. The app and what the compiler keeps take about 330 MB.
 - Dictation uses the voice service chosen in bb. Your words for a new task are read by a fast model through your own accounts in bb, which uses a little of their limits.

@@ -2,13 +2,19 @@ import type { BbPluginApi, ExperimentalHostClient } from "@get-bb/plugin-sdk";
 import type { z } from "zod";
 import { cut, farContract, farSignals, Pieces } from "./far-contract.ts";
 import { Keeper } from "./keeper.ts";
-import type { Macs as Told, MacState, NativeState } from "./native-status.ts";
+import type { Choice, Macs as Told, MacState, NativeState } from "./native-status.ts";
 import type { HelperCommand, News } from "./news.ts";
+import { THREADS_KEY } from "./router.ts";
 import { ownSources, printOf, readSources, type Sources } from "./sources.ts";
 
 /** Which machines there are, and whether Psst still is on them. A Mac far away takes four times this for silence. */
 const LOOK_EVERY = 10_000;
 const MACOS = 26;
+/** A new Psst starts seconds after it was installed. */
+const JUST_INSTALLED = 10 * 60_000;
+/** `{ on }`: the Macs that have Psst, or null as long as nobody has said which. */
+const CHOSEN = "macs";
+/** Up to 0.2.1 every Mac had it but these. */
 const OFF = "macs.off";
 /** The one the server is on. Its real name is not known yet when the app starts there. */
 export const NEAR = "server";
@@ -40,7 +46,11 @@ interface Needs {
   moved: () => void;
 }
 
-/** Psst on every Mac that is connected to bb: on the one of the server itself, and on others through their workers (far-mac.ts). */
+/**
+ * Psst on the Macs of bb that the user wants it on: on the one of the server itself, and on others through their workers
+ * (far-mac.ts). The only Mac there is gets it without a word. Of several the user chooses, and nothing is built before that.
+ * A Mac that comes later stays without it until it is turned on there.
+ */
 export class Macs {
   /** On the Mac of the server. Null: it is none. */
   private readonly near: Keeper | null;
@@ -48,7 +58,12 @@ export class Macs {
   private readonly needs: Needs;
   private readonly host: ExperimentalHostClient<typeof farContract, typeof farSignals>;
   private readonly far = new Map<string, Far>();
-  private off = new Set<string>();
+  /** Where it is wanted. Null: nobody has said yet. */
+  private on: Set<string> | null = null;
+  /** Null: Psst is new here. Otherwise an older version was, on every Mac but these, and there it stays. */
+  private before: Set<string> | null = null;
+  /** The Macs there are to choose from. */
+  private choices: Choice[] = [];
   /** The machine of the server. */
   private primary: string | null = null;
   private name = "This Mac";
@@ -86,13 +101,14 @@ export class Macs {
   // What there is.
 
   get told(): Told {
-    const on = (id: string) => !this.off.has(id);
+    const on = (id: string) => this.on?.has(id) ?? false;
     const macs: MacState[] = [...this.far.values()].map(({ id, name, now }) => ({ id, name, on: on(id), ...now }));
     if (this.near) macs.unshift({ id: NEAR, name: this.name, on: on(NEAR), ...this.near.now });
-    return { macs, problem: macs.length || !this.looked ? null : NOWHERE };
+    const ask = !this.on && this.needs.enabled() && this.choices.length > 1 ? this.choices : null;
+    return { macs, problem: macs.length || ask || !this.looked ? null : NOWHERE, ask };
   }
   private wanted(id: string) {
-    return this.needs.enabled() && !this.off.has(id);
+    return this.needs.enabled() && (this.on?.has(id) ?? false);
   }
   private set(mac: Far, now: NativeState) {
     const before = JSON.stringify(mac.now);
@@ -100,8 +116,28 @@ export class Macs {
     if (JSON.stringify(now) !== before) this.needs.changed();
   }
 
+  /** What was chosen. It has to come first: the router leaves the trace of an older version anew. */
+  async load() {
+    const { kv } = this.bb.storage;
+    try {
+      const chosen = await kv.get<{ on: string[] | null }>(CHOSEN);
+      if (chosen) this.on = chosen.on && new Set(chosen.on);
+      else if ((await kv.get(THREADS_KEY)) && (await this.isUpdate())) this.before = new Set((await kv.get<string[]>(OFF)) ?? []);
+      else await this.save();
+    } catch (error) {
+      this.bb.log.warn(`which Macs were chosen: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  /** bb keeps what a plugin has stored even when it is removed. So a trace alone may be of a Psst that is long gone. */
+  private async isUpdate() {
+    const { installedAt } = await this.bb.sdk.plugins.getSource({ pluginId: this.bb.pluginId }).catch(() => ({ installedAt: undefined }));
+    return installedAt !== undefined && Date.now() - installedAt > JUST_INSTALLED;
+  }
+  private save() {
+    return this.bb.storage.kv.set(CHOSEN, { on: this.on && [...this.on] });
+  }
+
   async run(signal: AbortSignal) {
-    this.off = new Set((await this.bb.storage.kv.get<string[]>(OFF).catch(() => null)) ?? []);
     const near = this.near?.run(signal, () => this.wanted(NEAR));
     while (!signal.aborted) {
       await this.look().catch((error) => this.bb.log.warn(`the machines of bb: ${error instanceof Error ? error.message : String(error)}`));
@@ -121,12 +157,17 @@ export class Macs {
     this.primary = primaryHostId;
     this.name = hosts.find(({ id }) => id === primaryHostId)?.name ?? this.name;
     const there = hosts.filter(({ id, os, status }) => id !== primaryHostId && os?.family === "macos" && status === "connected");
+    // While bb itself is starting, it may not know its own machine yet.
+    if (!this.on && hosts.some(({ id }) => id === primaryHostId)) {
+      const able = hosts.filter(({ id, os }) => (id === primaryHostId ? this.near : os?.family === "macos" && !isOld(os)));
+      await this.decide(able.map(({ id, name, status }) => ({ id: id === primaryHostId ? NEAR : id, hostId: id, name, away: status !== "connected" })));
+    }
     for (const id of this.far.keys()) if (!there.some((host) => host.id === id)) this.forget(id);
     for (const { id, name, os } of there) {
       const mac = this.far.get(id) ?? { id, name, now: OUT, pages: "", keeping: false, telling: "no", asks: new Map() };
       mac.name = name;
       this.far.set(id, mac);
-      if (Number.parseInt(os?.version ?? "") < MACOS) mac.now = { ...OUT, state: "waiting", problem: OLD };
+      if (isOld(os)) mac.now = { ...OUT, state: "waiting", problem: OLD };
       else if (this.wanted(id)) void this.keep(mac);
     }
     this.looked = true;
@@ -134,6 +175,20 @@ export class Macs {
     if (others !== this.others) this.needs.moved();
     this.others = others;
     if (JSON.stringify(this.told) !== before) this.needs.changed();
+  }
+  /** As long as nobody has said where: is there anything to ask? */
+  private async decide(choices: Choice[]) {
+    this.choices = choices;
+    if (!choices.length) return;
+    if (this.before) await this.settle(choices.filter(({ id }) => !this.before!.has(id)));
+    else if (choices.length === 1) await this.settle(choices);
+  }
+  private async settle(chosen: Choice[]) {
+    this.on = new Set(chosen.map(({ id }) => id));
+    await this.save();
+    // Building takes minutes, and what comes of it is told in `now`.
+    if (this.wanted(NEAR)) void this.near?.order("restart").catch(() => {});
+    for (const { id } of chosen) if (this.far.has(id) && this.wanted(id)) void this.keep(this.far.get(id)!);
   }
   private forget(id: string) {
     for (const { stop } of this.far.get(id)?.asks.values() ?? []) stop.abort();
@@ -202,17 +257,26 @@ export class Macs {
     this.set(mac, (await this.host.call("control", { action }, { hostId: id })).now);
   }
 
-  /** Switches it on or off, on one Mac. */
+  /** The answer to `ask`. The first one counts: the question stands in every window of bb. */
+  async choose(ids: string[]) {
+    const chosen = this.choices.filter(({ id }) => ids.includes(id));
+    if (this.on || !chosen.length) return;
+    await this.settle(chosen);
+    this.needs.changed();
+  }
+  /** Switches it on or off, on one Mac. Switched on before anybody was asked, it is the answer. */
   async turn(id: string, on: boolean) {
-    if (this.off.has(id) === !on) return;
-    if (on) this.off.delete(id);
-    else this.off.add(id);
-    await this.bb.storage.kv.set(OFF, [...this.off]);
+    if ((this.on?.has(id) ?? false) === on) return;
+    this.on ??= new Set();
+    if (on) this.on.add(id);
+    else this.on.delete(id);
+    await this.save();
     await this.follow(id);
   }
   /** Does what the setting for all of them says now. Where Psst has given up, it tries again. */
   async switched() {
     await Promise.all(this.told.macs.map(({ id }) => this.follow(id).catch(() => {})));
+    this.needs.changed();
   }
   private async follow(id: string) {
     const on = this.wanted(id), mac = this.far.get(id);
@@ -281,6 +345,8 @@ export class Macs {
     return found && { bytes: Buffer.from(found.data, "base64"), mimeType: found.mimeType };
   }
 }
+
+const isOld = (os: { version: string | null } | null) => Number.parseInt(os?.version ?? "") < MACOS;
 
 /** The app on another Mac may ask what http.ts answers, and nothing else of bb: “/../threads” would lead to all of it. */
 const isRoute = (url: string) => /^\/[a-z]+(\?|$)/.test(url);

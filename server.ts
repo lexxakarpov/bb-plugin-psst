@@ -3,7 +3,7 @@ import { standsAlone } from "bb-plugin-quiet-sidebar/core";
 import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
 import { Macs, NEAR } from "./lib/macs.ts";
-import { type MacState, NATIVE, nativeAgain, nativeStatus, nativeTurn } from "./lib/native-status.ts";
+import { type MacState, NATIVE, nativeAgain, nativeChoose, nativeStatus, nativeTurn } from "./lib/native-status.ts";
 import { type HelperCommand, News } from "./lib/news.ts";
 import { nextThread } from "./lib/next.ts";
 import { Router } from "./lib/router.ts";
@@ -72,7 +72,7 @@ export default async function psst(bb: BbPluginApi) {
     seen: () => (lastSeen = Date.now()),
   });
 
-  bb.rpc.register(defineRpcContract({ next: nextThread, status: nativeStatus, again: nativeAgain, turn: nativeTurn }), {
+  bb.rpc.register(defineRpcContract({ next: nextThread, status: nativeStatus, again: nativeAgain, turn: nativeTurn, choose: nativeChoose }), {
     next: ({ from, by }) => ({ threadId: tour.step(state.threads.filter(standsAlone), from, by) }),
     status: () => macs.told,
     again: async ({ id }) => {
@@ -85,6 +85,10 @@ export default async function psst(bb: BbPluginApi) {
       void macs.turn(id, on).catch(() => {});
       return {};
     },
+    choose: async ({ ids }) => {
+      await macs.choose(ids);
+      return {};
+    },
   });
 
   const refresh = (catalog = false) => speech.refresh().then(() => state.refresh(catalog));
@@ -92,6 +96,7 @@ export default async function psst(bb: BbPluginApi) {
   bb.background.service("mac-app", {
     async start(signal) {
       news.open();
+      await macs.load();
       let next: NodeJS.Timeout | undefined;
       let wait = RETRY_FIRST;
       const look = async (catalog = false) => {
@@ -197,11 +202,12 @@ export default async function psst(bb: BbPluginApi) {
       const now = status();
       if (json) return { exitCode: 0, stdout: JSON.stringify(now) };
       const how = ({ state, pid, problem }: MacState) =>
-        ({ building: "building, one to three minutes", running: `running (PID ${pid})`, off: "off", waiting: problem, failed: problem })[state];
+        ({ building: "building, one to three minutes", running: `running (PID ${pid})`, off: now.ask ? "not chosen yet" : "off", waiting: problem, failed: problem })[state];
       return {
         exitCode: 0,
         stdout:
-          (now.macs.map((mac) => `${mac.name}: ${how(mac)}\n`).join("") || `${now.problem ?? "bb is still looking for its machines"}\n`) +
+          (now.macs.map((mac) => `${mac.name}: ${how(mac)}\n`).join("") || (now.ask ? "" : `${now.problem ?? "bb is still looking for its machines"}\n`)) +
+          (now.ask ? 'On which Macs do you want Psst? Say it in bb, or here: bb psst start --mac "<name>"\n' : "") +
           `${now.projects} projects, ${now.models} models, ${now.threads} threads\n` +
           `Dictation: ${now.voice ? `${now.voice}, as in bb` : "off, bb has no voice service"}` +
           (now.update ? `\nVersion ${now.update} is there. To install it: bb plugin update psst` : "") +

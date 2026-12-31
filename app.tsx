@@ -1,10 +1,10 @@
-import { definePluginApp, useRealtime, useRealtimeConnectionState, useRpc } from "@get-bb/plugin-sdk/app";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { definePluginApp, experimental_useCanOpenFileExternally as useCanOpenFile, useRealtime, useRealtimeConnectionState, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { type Macs, macs, type MacState, NATIVE, nativeAgain, nativeStatus, nativeTurn } from "./lib/native-status.ts";
+import { type Choice, type Macs, macs, type MacState, NATIVE, nativeAgain, nativeChoose, nativeStatus, nativeTurn } from "./lib/native-status.ts";
 import { nextThread } from "./lib/next.ts";
 
-const contract = { status: nativeStatus, again: nativeAgain, turn: nativeTurn };
+const contract = { status: nativeStatus, again: nativeAgain, turn: nativeTurn, choose: nativeChoose };
 
 /** How Psst.app is doing on the Macs, for as long as somebody looks. */
 function useNative() {
@@ -17,13 +17,123 @@ function useNative() {
   }, [connection, rpc]);
   const again = useCallback((id: string) => void rpc.call("again", { id }).catch(() => {}), [rpc]);
   const turn = useCallback((id: string, on: boolean) => void rpc.call("turn", { id, on }).catch(() => {}), [rpc]);
-  return { now, again, turn };
+  const choose = useCallback((ids: string[]) => void rpc.call("choose", { ids }).catch(() => toast.error("bb did not answer. Try again.", { id: "psst-choose" })), [rpc]);
+  return { now, again, turn, choose };
 }
 type Native = ReturnType<typeof useNative>;
 
 function News() {
-  const { now, again, turn } = useNative();
-  return now?.macs.map((mac) => <NewsOf key={mac.id} {...{ mac, again, turn }} several={now.macs.length > 1} />);
+  const { now, again, turn, choose } = useNative();
+  return (
+    <>
+      {now?.ask && <Question ask={now.ask} choose={choose} />}
+      {now?.macs.map((mac) => <NewsOf key={mac.id} {...{ mac, again, turn }} several={now.macs.length > 1} />)}
+    </>
+  );
+}
+
+/** Of several Macs the user says which are to have Psst. Until then it is on none. */
+function Question({ ask, choose }: { ask: Choice[]; choose: Native["choose"] }) {
+  const [here, finders] = useHere(ask), onPage = useSyncExternalStore(page.follow, () => page.asks);
+  const [later, setLater] = useState(false);
+  useEffect(() => {
+    if (onPage || later) return void toast.dismiss(QUESTION);
+    toast.custom(() => (
+      <div className="w-[356px] max-w-full rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg">
+        <Chooser {...{ ask, here, choose }} later={() => setLater(true)} />
+      </div>
+    ), { id: QUESTION, duration: Infinity, dismissible: false });
+  }, [ask, here, choose, onPage, later]);
+  useEffect(() => () => void toast.dismiss(QUESTION), []);
+  return finders;
+}
+const QUESTION = "psst-where";
+/** The page of the plugin asks the same, and once is enough. */
+const page = {
+  asks: false,
+  heard: new Set<() => void>(),
+  follow: (hear: () => void) => (page.heard.add(hear), () => void page.heard.delete(hear)),
+  set(asks: boolean) {
+    page.asks = asks;
+    page.heard.forEach((hear) => hear());
+  },
+};
+
+/**
+ * The machine this window is on, and what has to be drawn to find it. The helper of bb that runs there says whose it is, to bb's
+ * own window as well. It is asked only if bb can reach it already, that is, if it can open files with an app: otherwise the
+ * browser might ask the user for access to the local network.
+ */
+function useHere(ask: Choice[]) {
+  const sdk = useSdk();
+  const [able, setAble] = useState<Record<string, boolean>>({});
+  const [helper, setHelper] = useState<string[]>([]);
+  const reached = ask.some(({ hostId }) => able[hostId]);
+  useEffect(() => {
+    if (reached) void helpers(sdk).then(setHelper, () => {});
+  }, [sdk, reached]);
+  const finders = ask.map(({ hostId }) => <Finder key={hostId} hostId={hostId} told={setAble} />);
+  return [ask.find(({ hostId }) => helper.includes(hostId))?.hostId ?? null, finders] as const;
+}
+/** The machines the helpers on this computer stand for. There is one for each bb it belongs to. */
+async function helpers(sdk: ReturnType<typeof useSdk>): Promise<string[]> {
+  const { hostDaemonPort, localHelperPorts }: { hostDaemonPort: number | null; localHelperPorts?: number[] } = await sdk.system.config();
+  const ports = localHelperPorts ?? (hostDaemonPort ? [hostDaemonPort] : []);
+  const told = await Promise.all(ports.map((port) => fetch(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(2000) }).then((answer) => answer.json(), () => null).catch(() => null)));
+  return told.flatMap((one: { hostId?: unknown } | null) => (typeof one?.hostId === "string" ? [one.hostId] : []));
+}
+function Finder({ hostId, told }: { hostId: string; told: (change: (able: Record<string, boolean>) => Record<string, boolean>) => void }) {
+  const able = useCanOpenFile({ kind: "host", hostId, path: "/etc/hosts" });
+  useEffect(() => told((before) => ({ ...before, [hostId]: able })), [hostId, able, told]);
+  return null;
+}
+
+function Chooser({ ask, here, choose, later }: { ask: Choice[]; here: string | null; choose: Native["choose"]; later?: () => void }) {
+  /** Until the user has touched it, the Mac they sit at. */
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [sent, setSent] = useState(false);
+  const chosen = picked ?? ask.filter(({ hostId }) => hostId === here).map(({ id }) => id);
+  const button = "rounded-md px-3 py-1.5 text-sm";
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <div>
+        <div className="font-medium">Which Macs get Psst?</div>
+        <div className="text-muted-foreground">Each one builds it in one to three minutes.</div>
+      </div>
+      <div className="flex flex-col">
+        {ask.map(({ id, hostId, name, away }) => {
+          const on = chosen.includes(id), note = hostId === here ? "This Mac" : away ? "Not connected now" : null;
+          return (
+            <label key={id} className="-mx-2 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-accent">
+              <input type="checkbox" className="size-4 shrink-0" style={{ accentColor: "currentColor" }} checked={on} onChange={() => setPicked(on ? chosen.filter((one) => one !== id) : [...chosen, id])} />
+              <span className="min-w-0 flex-1 truncate">{name}</span>
+              {note && <span className="shrink-0 text-xs text-muted-foreground">{note}</span>}
+            </label>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        {later && (
+          <button type="button" onClick={later} className={`${button} text-muted-foreground hover:bg-accent`}>
+            Later
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!chosen.length || sent}
+          onClick={() => {
+            choose(chosen);
+            // If bb does not answer, it can be pressed again.
+            setSent(true);
+            setTimeout(() => setSent(false), 3000);
+          }}
+          className={`${button} bg-primary text-primary-foreground disabled:opacity-50`}
+        >
+          Install
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** Building takes minutes, and until it is done nothing on the Mac says that Psst is on its way. */
@@ -60,10 +170,17 @@ function NewsOf({ mac, several, again, turn }: { mac: MacState; several: boolean
   return null;
 }
 
+const NONE: Choice[] = [];
 /** Below the settings: the same, for whoever comes to look. */
 function Status() {
-  const { now, again, turn } = useNative();
+  const { now, again, turn, choose } = useNative();
+  const [here, finders] = useHere(now?.ask ?? NONE), asks = !!now?.ask;
+  useEffect(() => {
+    page.set(asks);
+    return () => page.set(false);
+  }, [asks]);
   if (!now) return null;
+  if (now.ask) return <>{finders}<Chooser {...{ ask: now.ask, here, choose }} /></>;
   if (now.problem) return <p className="text-sm text-muted-foreground">{now.problem}</p>;
   const button = "shrink-0 rounded-md border border-border px-3 py-1 hover:bg-accent";
   return (

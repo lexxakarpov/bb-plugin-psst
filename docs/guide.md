@@ -221,13 +221,17 @@ with a message: “switch to Sonnet and fix the header, send it”. The provider
 
 ## When bb runs on another machine
 
-Psst comes to every Mac that is among the machines of your bb, wherever its server runs: another Mac, a Linux box at home or in
-the cloud. It is built on each of these Macs and talks to the server through the connection bb itself has to them, so there is no
-address to enter and nothing to open to the outside. If the server is out of reach, the notch says “No connection to bb” until it
-is back.
+Psst can be on every Mac that is among the machines of your bb, wherever its server runs: another Mac, a Linux box at home or in
+the cloud. If there is only one Mac, Psst goes there by itself. If there are several, bb asks which of them get it, with the one
+you sit at already ticked, and nothing is built before you have answered. “Later” puts the question off; it waits in Settings →
+Psst → Status. A Mac that is asleep or away can be chosen, too, and gets Psst when it is back. Psst is built on each of the Macs
+you choose and talks to the server through the connection bb itself has to them, so there is no address to enter and nothing to
+open to the outside. If the server is out of reach, the notch says “No connection to bb” until it is back.
 
-- In bb, Settings → Psst → Status shows every Mac and turns Psst off where you do not want it. In the Terminal that is
-  `bb psst stop --mac "Mac mini"`. A Mac nobody is signed in on waits until somebody is.
+- In bb, Settings → Psst → Status shows every Mac that is connected and turns Psst on and off there. In the Terminal that is
+  `bb psst start --mac "Mac mini"` and `stop`. A Mac nobody is signed in on waits until somebody is.
+- A Mac you add to bb later stays without Psst until you turn it on there. bb remembers your choice, even if you remove Psst
+  and install it again.
 - Models and agents are those of the machine a project is on. A task without a project goes to a machine that has its model.
 - Files open from there, too: text and pictures in the window, others as a copy in their app. Folders and very large files can
   be opened only on the machine they are on.

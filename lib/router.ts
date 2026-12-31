@@ -47,7 +47,8 @@ const REST_MS = 60_000;
 /** Old questions only slow the thread down, so it is replaced while nobody is waiting. */
 const TURNS = 40;
 const COLD_MS = 4 * 60_000;
-const THREADS_KEY = "router-threads";
+/** Every version so far has written it when it started, so macs.ts takes it for the trace of an older one. */
+export const THREADS_KEY = "router-threads";
 
 export const parseChain = (source: string) =>
   source

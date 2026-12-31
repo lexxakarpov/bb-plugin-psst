@@ -13,12 +13,17 @@ To work on both at once, put them side by side and run `npm install ../bb-plugin
 
 ## A Mac that the server is not on
 
-`lib/macs.ts` looks every ten seconds which Macs are connected to bb. On the one of the server, `lib/keeper.ts` builds and starts
-the app, and the app talks to the routes in `lib/http.ts`. On any other Mac `host.ts` runs, a worker that bb starts there. It gets
-the Swift sources from the server, uses the same keeper, and opens a door on 127.0.0.1 with the same routes
-(`lib/bridge.ts`). Every request goes through bb's own connection to the server as a signal, and the answer comes back as a call,
-both in pieces of 4 MB (`lib/far-contract.ts`). So the app does not know where the server is, and the server learns from two
-headers which Mac asks.
+`lib/macs.ts` looks every ten seconds which Macs are connected to bb, and keeps which of them the user wants Psst on (`macs` in
+the storage of the plugin; `{ on: null }` as long as nobody has said). While that is open, `ask` in its news has the Macs to
+choose from, and `app.tsx` asks. Up to 0.2.1 Psst was on every Mac and asked nobody. After an update from there everything
+stays where it was: the old version has left a trace in the storage, and Psst was not installed just now. The trace alone says
+little, since bb keeps the storage of a plugin that is removed.
+
+On the Mac of the server, `lib/keeper.ts` builds and starts the app, and the app talks to the routes in `lib/http.ts`. On any
+other Mac `host.ts` runs, a worker that bb starts there. It gets the Swift sources from the server, uses the same keeper, and
+opens a door on 127.0.0.1 with the same routes (`lib/bridge.ts`). Every request goes through bb's own connection to the server as
+a signal, and the answer comes back as a call, both in pieces of 4 MB (`lib/far-contract.ts`). So the app does not know where the
+server is, and the server learns from two headers which Mac asks.
 
 If the worker does not hear the server for forty seconds, it ends the event stream, and the app says that there is no connection.
 After half an hour without a word it ends the app.
