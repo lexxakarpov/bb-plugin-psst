@@ -173,7 +173,9 @@ export default async function psst(bb: BbPluginApi) {
             const started = Date.now();
             const { value: route, by, reason } = await router.route(text);
             if (!route) return fail(reason ?? "No answer");
-            const threads = route.action === "open" ? ((await router.find(text, route)).value ?? []) : [];
+            const wanted = route.action === "open" ? [{ words: text, threadWords: route.threadWords, projectId: route.projectId }] : route.mentions.map(({ name, words }) => ({ words, threadWords: name, projectId: null }));
+            const threads: string[] = [];
+            for (const { words, ...one } of wanted) threads.push(...((await router.find(words, one)).value ?? []));
             const project = state.projects.find((candidate) => candidate.id === route.projectId)?.name ?? null;
             const answer = { project, newProject: route.newProject, model: route.model, effort: route.effort, action: route.action, screens: route.screens, threads: threads.map((id) => state.threads.find((thread) => thread.id === id)).map((thread) => `${thread?.title} (${thread?.projectName})`), by, ms: Date.now() - started };
             return { exitCode: 0, stdout: JSON.stringify(answer, null, json ? 0 : 2) };
