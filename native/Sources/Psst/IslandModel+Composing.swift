@@ -8,8 +8,8 @@ extension IslandModel {
 
     /// The user changed the text by hand, so dictation lets go of it.
     func type(_ text: String) {
-        if dictating { endListening() }
         forgetDictation()
+        if dictating { endListening() }
         said = Voice.now
         if desk == .chat { replyIsSpoken = false }
         edit(text)
@@ -162,8 +162,11 @@ extension IslandModel {
 
     /// The labels on screen belong to the words on screen. In a chat only spoken words can hold a command.
     var understood: Bool {
-        desk == .chat ? !replyIsSpoken || routedReply == trimmed(.chat) : routedDraft == trimmed(.composer)
+        // A full stop that comes when the dictation ends means nothing new.
+        desk == .chat ? !replyIsSpoken || Self.same(routedReply, trimmed(.chat)) : Self.same(routedDraft, trimmed(.composer))
     }
+    static func same(_ one: String, _ other: String) -> Bool { one == other || one.trimmingCharacters(in: stops) == other.trimmingCharacters(in: stops) }
+    static let stops = CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines)
 
     /// Keeps one question in flight. Words that arrive meanwhile are asked about as soon as it returns.
     func understandSoon() {

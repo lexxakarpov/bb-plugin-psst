@@ -36,8 +36,32 @@ expect(seconds(last), 1.5, "a pause does not wait for the answer before")
 spoken.answer(last, "Build the page.")
 spoken.answer(second, "build the pa")
 expect([spoken.text, "\(spoken.settled)"], ["Build the page.", "true"], "a late answer changes nothing")
-hear(&spoken, 10, .silence)
-expect(seconds(spoken.next()), nil, "silence is not read")
+hear(&spoken, 6, .silence)
+let onceMore = spoken.next()!
+expect([seconds(onceMore), spoken.settled ? 1 : 0], [2.1, 1], "a pause that lasts is read once more, and nobody waits for it")
+spoken.answer(onceMore, "Build the page. Send it.")
+expect(spoken.text, "Build the page. Send it.", "a soft last word comes after all")
+hear(&spoken, 30, .silence)
+expect(seconds(spoken.next()), nil, "silence is not read again and again")
+
+// The last question was asked in the middle of the last word, and the rest of it is not loud enough to be surely a voice.
+var falling = Recording()
+hear(&falling, 10)
+falling.answer(falling.next()!, "never")
+hear(&falling, 2, .stir)
+hear(&falling, 4, .silence)
+let whole = falling.next()!
+expect([seconds(whole), whole.guess ? 1 : 0], [1.6, 0], "the end of a word is read, too")
+falling.answer(whole, "never mind")
+hear(&falling, 1, .stir)
+hear(&falling, 4, .silence)
+expect(seconds(falling.next()), nil, "a click is no word")
+var hasty = Recording()
+hear(&hasty, 10)
+hasty.answer(hasty.next()!, "send")
+hear(&hasty, 1, .stir)
+hasty.finish()
+expect([hasty.settled ? 1 : 0, seconds(hasty.next())], [0, 1.1], "nor is it lost when the microphone is closed")
 
 var stuck = Recording()
 var asked: [Double] = []
@@ -58,7 +82,9 @@ var long = Recording()
 hear(&long, 210)
 hear(&long, 4, .silence)
 long.answer(long.next()!, "Beginning.")
-hear(&long, 3, .silence)
+hear(&long, 5, .silence)
+long.answer(long.next()!, "Beginning.")
+hear(&long, 1, .silence)
 hear(&long, 10)
 let rest = long.next()!
 expect(seconds(rest), 1.1, "a new part after a long one, with the silence before it")
@@ -106,6 +132,25 @@ func cost(_ pace: Recording.Pace) -> (questions: Int, seconds: Double, text: Str
 let quick = cost(.quick), sparing = cost(.sparing)
 expect(quick.questions > 60, true, "the words keep up: \(quick.questions) questions, \(Int(quick.seconds)) s")
 expect(sparing.questions <= 20 && sparing.seconds < 130, true, "a service that counts is spared: \(sparing.questions) questions, \(Int(sparing.seconds)) s")
+
+// The words as they are shown.
+/// Readings, one after another; one that ends in "|" was made in a pause.
+func shown(_ readings: String...) -> [String] {
+    var steady = Steady()
+    return readings.map { steady.read($0.replacingOccurrences(of: "|", with: ""), complete: $0.hasSuffix("|")); return steady.text } + [steady.whole]
+}
+expect(shown("Так.", "Так, смотри.", "Так, смотри, у нас.", "Так, смотри, у нас есть."), ["", "Так", "Так, смотри, у", "Так, смотри, у нас", "Так, смотри, у нас."], "a word comes when it is whole")
+expect(shown("Go", "Go there.|", "Go there, and", "Go there and back.|"), ["", "Go there", "Go there", "Go there and back", "Go there and back."], "and what stands before it comes with it")
+expect(shown("Он ещё тут.|", "он еще тут и", "Он, ещё тут, и там.|"), ["Он ещё тут", "Он ещё тут", "Он ещё тут, и там", "Он ещё тут, и там."], "other letters and commas change nothing")
+expect(shown("Fix the Sony page.|", "Fix the sonnet page now", "Fix the Sony page now and", "Fix the sonnet page now and then.|"), ["Fix the Sony page", "Fix the Sony page", "Fix the Sony page now", "Fix the Sony page now and then", "Fix the Sony page now and then."], "two spellings that take turns")
+expect(shown("In the tab at all.|", "In tabata fix", "In tabata fix the", "In tabata fix the menu", "In tabata fix the menu now.|").last, "In tabata fix the menu now.", "what was really misheard is put right")
+expect(shown("Send i.|", "Send it.|"), ["Send i", "Send it", "Send it."], "the last word is put right at once")
+expect(shown("И приложи скриншот|", "и приложи скриншит. Отправляй.|").last, "И приложи скриншот. Отправляй.", "what follows a word in doubt is not lost")
+expect(shown("One two three.|", "", "One two three.|"), ["One two three", "One two three", "One two three", "One two three."], "nothing heard takes nothing back")
+expect(shown("新しいページを", "新しいページを作って", "新しいページを作ってください。|").last, "新しいページを作ってください。", "a language without spaces")
+var endless = Steady(), sentence = "", began = Date()
+for n in 0..<600 { sentence += "word\(n % 7) "; if n % 3 == 0 { endless.read(sentence, complete: false) } }
+expect(endless.text.split(separator: " ").count >= 596, true, "a long dictation")
 
 /// How a voice of that loudness in a room of that loudness is taken: seconds of voice, seconds without any.
 func listen(voice: Float, room: Float, seconds: Int) -> [Int] {

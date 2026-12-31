@@ -211,19 +211,50 @@ struct LiveView: View {
     private struct Subtitles: View {
         let text: String, faint: Bool, seen: Bool
         @State private var full: CGFloat = 17
+        /// So many letters have come, and those before `known` were there already.
+        @State private var come = 0.0
+        @State private var known = 0
         private static let visible: CGFloat = 36
         var body: some View {
             Color.clear.frame(height: min(full, Self.visible))
                 .overlay(alignment: .bottomLeading) {
                     Text(text).font(.system(size: 14)).foregroundStyle(faint ? Ink.faint : Ink.text)
+                        .textRenderer(Coming(come: come, known: known, all: text.count))
                         .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.opacity)
-                        .animation(seen ? .easeOut(duration: 0.18) : nil, value: text)
+                        .id(faint).transition(.opacity.animation(.easeOut(duration: 0.18)))
                         .opacity(seen ? 1 : 0)
+                        .onChange(of: text, initial: true) { old, new in
+                            // Words that were put right are there at once: only what follows is new.
+                            known = new.hasPrefix(old) && new != old ? old.count : new.count
+                            withAnimation(seen && known < new.count ? .easeOut(duration: 0.55) : nil) { come = Double(new.count) + Coming.edge }
+                        }
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in withAnimation(seen ? Motion.small : nil) { full = height } }
                 }
                 .mask(LinearGradient(stops: [.init(color: .black.opacity(full > Self.visible ? 0 : 1), location: 0), .init(color: .black, location: 0.35)],
                                      startPoint: .top, endPoint: .bottom))
+        }
+    }
+
+    /// The next words come out of the blur, from the first letter to the last.
+    private struct Coming: TextRenderer {
+        /// So many letters are on their way at the same time.
+        static let edge = 8.0
+        var come: Double
+        let known: Int, all: Int
+        var animatableData: Double { get { come } set { come = newValue } }
+        func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+            guard known < all, come < Double(all) + Self.edge else { return layout.forEach { context.draw($0) } }
+            let letters = layout.flatMap { $0.flatMap { $0 } }
+            for (at, letter) in letters.enumerated() {
+                let place = Double(at) / Double(letters.count) * Double(all), share = place < Double(known) ? 1 : (come - place) / Self.edge
+                guard share > 0 else { break }
+                var here = context
+                if share < 1 {
+                    here.opacity = share
+                    here.addFilter(.blur(radius: (1 - share) * 2.5))
+                }
+                here.draw(letter)
+            }
         }
     }
 

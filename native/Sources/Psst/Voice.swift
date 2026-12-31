@@ -26,6 +26,7 @@ final class Voice {
     @ObservationIgnored private let microphone = Microphone()
     @ObservationIgnored private var gate = LoudnessGate()
     @ObservationIgnored private var recording: Recording?
+    @ObservationIgnored private var steady = Steady()
     /// Tells the answers for this dictation from those for an earlier one.
     @ObservationIgnored private var dictation = 0
     @ObservationIgnored private var listening = false
@@ -60,6 +61,7 @@ final class Voice {
     func start(_ pace: Recording.Pace) {
         dictation += 1
         recording = Recording(pace)
+        steady = Steady()
         settled = true
         failures = 0
         retryAt = 0
@@ -78,6 +80,8 @@ final class Voice {
         microphone.stop()
         recording?.finish()
         readMore()
+        // Now it is clear how the last sentence ends.
+        if recording?.settled == true, !steady.whole.isEmpty { onWords?(steady.whole, saidLast) }
     }
 
     /// Whatever the last dictation still has to say comes too late.
@@ -113,26 +117,24 @@ final class Voice {
         Task {
             var text: String?, reason = ""
             do { text = try await read?(Self.m4a(request.sound)) } catch { reason = error.localizedDescription }
-            guard mine == dictation, let before = recording?.text else { return }
+            guard mine == dictation, recording != nil else { return }
             recording?.answer(request, text)
             guard text != nil else { return failed(reason) }
             if failures >= Self.patience { onProblem?(nil) }
             failures = 0
             readMore()
-            let words = recording?.text ?? ""
+            let before = steady.text
+            steady.read(recording?.text ?? "", complete: settled)
             readUntil = max(readUntil, asked)
-            if Self.letters(words) != Self.letters(before) {
+            if steady.text != before {
                 lastNews = max(lastNews, asked)
                 // Someone who speaks too softly to be heard as a voice is still speaking when new words come.
                 if request.guess { lastVoice = max(lastVoice, asked) }
             }
             saidLast = max(saidLast, said)
-            onWords?(words, saidLast)
+            onWords?(listening ? steady.text : steady.whole, saidLast)
         }
     }
-
-    /// Read again, the same words may come back with other commas.
-    private static func letters(_ text: String) -> String { text.lowercased().filter(\.isLetter) }
 
     /// AAC is a tenth of the samples, so a slow connection does not hold up the words. Every file is whole: the format
     /// cannot be continued. The encoder writes only to files; this one lives for as long as it is read.

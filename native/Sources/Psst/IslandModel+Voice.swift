@@ -131,6 +131,9 @@ extension IslandModel {
         dictationTimer = timer
     }
 
+    /// The words on this desk are what the dictation wrote.
+    func isSpoken(on desk: Desk) -> Bool { dictation.desk == desk && !dictation.isEmpty && (desk == .chat ? reply : draft) == dictation.written }
+
     /// Lets go of the microphone; the window stays as it is.
     func endListening() {
         dictating = false

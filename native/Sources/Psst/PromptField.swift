@@ -1,11 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// A growing text view: Return sends, Shift-Return breaks the line, recognised words are tinted, and an “@” tags a thread or a project.
+/// A growing text view: Return sends, Shift-Return breaks the line, recognised words are tinted or give way to a chip, and an “@” tags a thread
+/// or a project.
 struct PromptField: NSViewRepresentable {
-    struct Highlight: Equatable { let words: String; let color: NSColor }
+    struct Chip: Equatable { let symbol: String, title: String }
+    struct Highlight: Equatable {
+        let words: String, color: NSColor
+        var chip: Chip?
+    }
 
     let text: String
+    /// The text is what a dictation wrote, and nobody has changed it since.
+    let spoken: Bool
+    /// The dictation goes on.
+    let dictating: Bool
     let placeholder: String
     let highlights: [Highlight]
     let focusRequest: Int
@@ -29,6 +38,7 @@ struct PromptField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let view = PromptTextView(usingTextLayoutManager: false)
+        view.textContainer?.replaceLayoutManager(VeiledLayout())
         view.delegate = context.coordinator
         view.isRichText = false
         view.allowsUndo = true
@@ -60,15 +70,19 @@ struct PromptField: NSViewRepresentable {
         view.onPaste = onPaste
         view.titleOf = titleOf
         view.onUnfold = onUnfold
+        // Where the words of a dictation end is no news to whoever is speaking.
+        view.insertionPointColor = dictating && !text.isEmpty ? .clear : .white
         // Never replace text that an input method is still composing.
-        if view.written != text, !view.hasMarkedText() {
-            if context.coordinator.searching {
-                context.coordinator.searching = false
-                DispatchQueue.main.async { onSearch(nil) }
-            }
-            view.write(text)
-            // What was typed before belongs to another text.
-            view.undoManager?.removeAllActions()
+        if !view.hasMarkedText() {
+            if view.written != text {
+                if context.coordinator.searching {
+                    context.coordinator.searching = false
+                    DispatchQueue.main.async { onSearch(nil) }
+                }
+                view.write(text, highlights, spoken: spoken)
+                // What was typed before belongs to another text.
+                view.undoManager?.removeAllActions()
+            } else if !context.coordinator.searching { view.mark(highlights, spoken: spoken) }
         }
         if view.folded != (maxHeight == 0) { view.folded.toggle() }
         view.tint(highlights)
@@ -85,11 +99,14 @@ struct PromptField: NSViewRepresentable {
         // Never more than there is room for, or it would push out what stands below it.
         let most = min(maxHeight, proposal.height ?? .infinity)
         // Folded, there is nothing to measure.
-        return CGSize(width: width, height: most <= line ? line : min(most, max(line, Self.height(of: text, size: fontSize, width: width, titleOf: titleOf))))
+        let view = nsView.documentView as? PromptTextView, chips = view?.chips(highlights, in: text, spoken: spoken) ?? []
+        let height = most <= line ? line : min(most, max(line, Self.height(of: text, size: fontSize, width: width, chips: chips, titleOf: titleOf)))
+        view?.room = height
+        return CGSize(width: width, height: height)
     }
-    static func height(of text: String, size: CGFloat, width: CGFloat, titleOf: (String) -> String?) -> CGFloat {
+    static func height(of text: String, size: CGFloat, width: CGFloat, chips: [Highlight] = [], titleOf: (String) -> String?) -> CGFloat {
         let sample = text.isEmpty || text.hasSuffix("\n") ? text + " " : text
-        return Tags.drawn(sample, Tags.look(size), titleOf: titleOf)
+        return Tags.drawn(sample, Tags.look(size), heard: chips, titleOf: titleOf)
             .boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up) + 1
     }
 
@@ -137,7 +154,7 @@ private final class PromptScroll: NSScrollView {
         super.tile()
         guard changes else { return }
         height = frame.height
-        if follows, let view { view.scrollRangeToVisible(view.selectedRange()) }
+        if follows, let view { view.follow() }
     }
     override func scrollWheel(with event: NSEvent) {
         super.scrollWheel(with: event)
@@ -183,16 +200,106 @@ final class PromptTextView: NSTextView {
     private var tinted: [PromptField.Highlight] = []
     private var tintedText = ""
 
-    func tint(_ highlights: [PromptField.Highlight]) {
+    func tint(_ all: [PromptField.Highlight]) {
+        let highlights = all.filter { !marked.contains($0) }
         guard highlights != tinted || string != tintedText, let layoutManager else { return }
         tinted = highlights
         tintedText = string
-        let all = NSRange(location: 0, length: (string as NSString).length)
-        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
-        for highlight in highlights {
-            let range = (string as NSString).range(of: highlight.words)
-            if range.location != NSNotFound { layoutManager.addTemporaryAttribute(.foregroundColor, value: highlight.color, forCharacterRange: range) }
+        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: (string as NSString).length))
+        for (range, color) in Self.tinted(string, highlights) { layoutManager.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: range) }
+    }
+    /// Where they are, if no chip has taken their place.
+    static func tinted(_ text: String, _ highlights: [PromptField.Highlight]) -> [(NSRange, NSColor)] {
+        highlights.map { ((text as NSString).range(of: $0.words), $0.color) }.filter { $0.0.location != NSNotFound }
+    }
+
+    /// How high the field is going to be. It takes a moment to get there.
+    var room: CGFloat = 0
+    /// Shows the caret. While the field still grows for all of the text, the first line stays where it is, and the last one comes to light.
+    func follow(softly: Bool = false) {
+        guard let layoutManager, let textContainer, let clip = enclosingScrollView?.contentView else { return }
+        let whole = layoutManager.usedRect(for: textContainer).height, end = whole - clip.bounds.height
+        if !folded, whole <= room + 1 { if clip.bounds.minY != 0 { clip.scroll(to: .zero) } } else if softly, !folded, end > clip.bounds.minY, end - clip.bounds.minY < 60 {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                clip.animator().setBoundsOrigin(CGPoint(x: 0, y: end))
+            }
+        } else { scrollRangeToVisible(selectedRange()) }
+    }
+
+    // MARK: Words that come and go
+
+    private var flow: WordFlow?
+    private func flowing() -> WordFlow {
+        if let flow { return flow }
+        let made = WordFlow(self)
+        addSubview(made)
+        flow = made
+        return made
+    }
+    /// What is typed, or set in another width, is where it belongs at once.
+    override func didChangeText() { flow?.finish(); super.didChangeText() }
+    override func setFrameSize(_ size: NSSize) {
+        if size.width != frame.width { flow?.finish() }
+        super.setFrameSize(size)
+    }
+
+    /// The words that give way to a chip. Whoever is typing them right now is not done with them.
+    func chips(_ highlights: [PromptField.Highlight], in text: String, spoken: Bool) -> [PromptField.Highlight] {
+        let chips = highlights.filter { $0.chip != nil }
+        guard !spoken, !chips.isEmpty, let textStorage else { return chips }
+        let caret = (Tags.written(textStorage.attributedSubstring(from: NSRange(location: 0, length: selectedRange().location))) as NSString).length
+        return chips.filter { one in
+            let place = (text as NSString).range(of: one.words)
+            return place.location != NSNotFound && (caret <= place.location || caret > NSMaxRange(place)) || marked.contains(one)
         }
+    }
+    /// The chips that are there.
+    private var marked: [PromptField.Highlight] = []
+
+    /// The text stays, and other words of it are understood.
+    func mark(_ highlights: [PromptField.Highlight], spoken: Bool) {
+        let text = written, chips = chips(highlights, in: text, spoken: spoken)
+        guard chips != marked else { return }
+        marked = chips
+        let next = Tags.drawn(text, look, heard: chips, titleOf: titleOf)
+        // Counted in the text as it is written, the caret stays where it is.
+        let caret = textStorage.map { (Tags.written($0.attributedSubstring(from: NSRange(location: 0, length: selectedRange().location))) as NSString).length } ?? 0
+        change(to: next, highlights, softly: true, undo: !spoken)
+        setSelectedRange(NSRange(location: Self.shown(caret, in: next), length: 0))
+    }
+    /// Where a letter of the text as it is written stands among those that are drawn.
+    private static func shown(_ written: Int, in text: NSAttributedString) -> Int {
+        var at = 0, passed = 0
+        while at < text.length, passed < written {
+            passed += (Tags.written(text.attributedSubstring(from: NSRange(location: at, length: 1))) as NSString).length
+            at += 1
+        }
+        return at
+    }
+
+    /// Only what is different is replaced, and all else stays as it is.
+    private func change(to next: NSAttributedString, _ highlights: [PromptField.Highlight], softly: Bool, undo: Bool) {
+        guard let textStorage else { return }
+        let (old, new) = (textStorage.string as NSString, next.string as NSString), shorter = min(old.length, new.length)
+        func splits(_ text: NSString, _ at: Int) -> Bool { at > 0 && at < text.length && text.rangeOfComposedCharacterSequence(at: at).location != at }
+        var head = 0, tail = 0
+        while head < shorter, Tags.same(textStorage, head, next, head) { head += 1 }
+        while head > 0, splits(old, head) || splits(new, head) { head -= 1 }
+        while tail < shorter - head, Tags.same(textStorage, old.length - tail - 1, next, new.length - tail - 1) { tail += 1 }
+        while tail > 0, splits(old, old.length - tail) || splits(new, new.length - tail) { tail -= 1 }
+        let place = NSRange(location: head, length: old.length - tail - head), piece = next.attributedSubstring(from: NSRange(location: head, length: new.length - tail - head))
+        guard place.length > 0 || piece.length > 0 else { return }
+        func replace() {
+            if undo {
+                breakUndoCoalescing()
+                guard shouldChangeText(in: place, replacementString: piece.string) else { return }
+            }
+            textStorage.replaceCharacters(in: place, with: piece)
+            if undo { super.didChangeText() }
+            typingAttributes = look
+        }
+        if softly, !folded { flowing().follow(next, tints: tinted, highlights.filter { !marked.contains($0) }, change: replace) } else { flow?.finish(); replace() }
     }
 
     // MARK: Tags
@@ -200,11 +307,12 @@ final class PromptTextView: NSTextView {
     /// The text as bb gets it.
     var written: String { textStorage.map(Tags.written) ?? string }
 
-    func write(_ text: String) {
-        textStorage?.setAttributedString(Tags.drawn(text, look, titleOf: titleOf))
-        typingAttributes = look
+    func write(_ text: String, _ highlights: [PromptField.Highlight], spoken: Bool) {
+        marked = chips(highlights, in: text, spoken: spoken)
+        change(to: Tags.drawn(text, look, heard: marked, titleOf: titleOf), highlights, softly: spoken, undo: false)
         setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
-        scrollRangeToVisible(selectedRange())
+        // First the field learns how high it is going to be.
+        if spoken { DispatchQueue.main.async { [weak self] in self?.follow(softly: true) } } else { scrollRangeToVisible(selectedRange()) }
     }
 
     /// As if it had been typed: it can be undone, and the model learns of it.

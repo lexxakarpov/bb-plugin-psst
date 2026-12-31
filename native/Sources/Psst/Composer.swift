@@ -16,13 +16,14 @@ struct ComposerView: View {
     private var tight: Bool { model.makesRoom && !geometry.isWide }
 
     private var highlights: [PromptField.Highlight] {
-        func mark(_ words: String?, _ color: Color, _ on: Bool = true) -> PromptField.Highlight? {
-            on ? words.map { .init(words: $0, color: NSColor(color)) } : nil
+        func mark(_ words: String?, _ color: Color, _ on: Bool = true, _ symbol: String = "sparkles", _ title: String? = nil) -> PromptField.Highlight? {
+            on ? words.map { .init(words: $0, color: NSColor(color), chip: title.map { .init(symbol: symbol, title: $0) }) } : nil
         }
         let screen = mark(model.route?.screenWords, Ink.screen)
         if model.opening { return [mark(model.route?.threadWords, Ink.thread), screen].compactMap { $0 } }
-        return [mark(model.wantsProject ? model.route?.newProjectWords : model.route?.projectWords, Ink.project, model.projectIsHeard),
-                mark(model.route?.modelWords, Ink.model, model.modelIsHeard), screen].compactMap { $0 }
+        // A new project has no chip before it has a name.
+        let project = model.wantsProject ? mark(model.route?.newProjectWords, Ink.project, true, "folder.badge.plus", model.route?.newProject) : mark(model.route?.projectWords, Ink.project, model.projectIsHeard, "sparkles", model.projectTitle)
+        return [project, mark(model.route?.modelWords, Ink.model, model.modelIsHeard, "sparkles", model.model?.name), screen].compactMap { $0 }
     }
 
     /// With a sidebar the threads are there and nowhere else.
@@ -30,9 +31,9 @@ struct ComposerView: View {
     @State private var fold = Fold()
 
     var body: some View {
-        let long = fold.isLong(model.draft, size: 17, titleOf: model.name(of:))
+        let long = fold.isLong(model.draft, size: 17, titleOf: model.name(of:)), highlights = highlights
         VStack(alignment: .leading, spacing: 0) {
-            PromptField(text: model.draft, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
+            PromptField(text: model.draft, spoken: model.isSpoken(on: .composer), dictating: model.dictating, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
                         focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot : 190,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
                         titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() })
@@ -78,6 +79,7 @@ struct ComposerView: View {
         .padding(.bottom, 12)
         .animation(Motion.small, value: model.draftFiles)
         .animation(Motion.small, value: model.draft)
+        .animation(Motion.small, value: highlights)
         .animation(Motion.small, value: model.opening)
     }
 }

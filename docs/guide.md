@@ -203,6 +203,9 @@ think. After “send it” you have a second and a half to go on talking or to s
 microphone closes by itself. Sending after a pause can be turned on in the window's settings. While you talk you can fold the
 window with ⌥⌥ and go on working: the notch shows your last words and what was understood from them.
 
+The words appear a moment after you say them and then stay as they are. Only what was really misheard is put right later. Once
+the project or the model is understood, a chip with its name takes the place of the words.
+
 **An existing thread by voice.** “Open the mint thread”. If there are several, the window asks for the project: say it, say a
 number, or click the right one. After that the microphone listens to the message for that thread.
 
