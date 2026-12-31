@@ -83,6 +83,7 @@ test("what an agent may be allowed to do is what it knows, up to the limit of th
       get: async () => ({ id: "thr", title: "Thread", projectId: "used", providerId: "grok", status: "idle", canEditMessages: true, environment: { hostId: "mac" } }),
       timeline: async () => ({ rows: [], timelinePage: { olderCursor: null } }),
       interactions: { list: async () => [] },
+      queuedMessages: { list: async () => [] },
       defaultExecutionOptions: async () => last,
     },
   };

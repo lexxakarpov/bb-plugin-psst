@@ -24,6 +24,7 @@ import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
 import { type Mode, modesOf } from "./mode.ts";
 import type { ChatPart } from "./parts.ts";
+import { namedIn, type Queued, toQueue } from "./queue.ts";
 import type { Catalog, Inside } from "./route-prompt.ts";
 import { parseAliases, type PsstSettings } from "./settings.ts";
 import type { Update } from "./updates.ts";
@@ -78,6 +79,8 @@ export interface Snapshot {
   voice: string | null;
   /** That service counts what it is asked. */
   sparing: boolean;
+  /** Enter reaches an agent at work at once, as set in bb. False: the message waits for it. */
+  steers: boolean;
   /** How much of their limits the accounts have spent. Empty: nobody knows. */
   limits: Limits[];
   /** A new version of Psst that bb can install; null: there is none. */
@@ -109,6 +112,8 @@ export interface Chat {
   thinking: boolean;
   /** What goes on in it beside its agent, the oldest first. */
   background: Background[];
+  /** The messages that wait for its agent, in the order they go. */
+  queue: Queued[];
   asks: Ask[];
 }
 /** Messages further back. */
@@ -137,6 +142,10 @@ export class State {
   lastError: string | null = null;
   /** Every provider has told its models. Right after bb starts they may not be up yet. */
   complete = false;
+  /** A setting of bb, see `Snapshot`. */
+  steers = true;
+  /** What a plugin is called that holds messages back. */
+  private readonly plugins = new Map<string, string>();
   /** Of every thread seen so far, archived and hidden ones too. null: there is no such thread. */
   private readonly titles = new Map<string, string | null>();
   private catalogAt = 0;
@@ -232,11 +241,9 @@ export class State {
     });
   }
 
-  /** Puts names in place of the threads and projects the messages point at, and in front of what other threads have written. */
-  async nameThreads(items: Pick<ChatItem, "parts" | "from">[]) {
-    const texts = items.flatMap((item) => item.parts).filter((part) => part.kind === "text");
-    const senders = items.flatMap(({ from }) => (from?.threadId ? [from] : []));
-    const unknown = new Set([...texts.flatMap(({ text }) => mentionedThreads(text)), ...senders.map(({ threadId }) => threadId!)].filter((id) => !this.titles.has(id)));
+  /** Asks bb for the titles of threads that are in no list. */
+  private async learn(ids: string[]) {
+    const unknown = new Set(ids.filter((id) => !this.titles.has(id)));
     await Promise.all(
       [...unknown].map(async (threadId) => {
         try {
@@ -246,6 +253,13 @@ export class State {
         }
       }),
     );
+  }
+
+  /** Puts names in place of the threads and projects the messages point at, and in front of what other threads have written. */
+  async nameThreads(items: Pick<ChatItem, "parts" | "from">[]) {
+    const texts = items.flatMap((item) => item.parts).filter((part) => part.kind === "text");
+    const senders = items.flatMap(({ from }) => (from?.threadId ? [from] : []));
+    await this.learn([...texts.flatMap(({ text }) => mentionedThreads(text)), ...senders.map(({ threadId }) => threadId!)]);
     for (const part of texts) part.text = linkMentions(part.text, this.nameOf);
     for (const sender of senders) {
       const title = this.titles.get(sender.threadId!);
@@ -345,6 +359,16 @@ export class State {
     return found;
   }
 
+  /** How Enter reaches an agent at work may have been changed in bb a moment ago. */
+  async refreshSteers() {
+    const config = await this.bb.sdk.system.config().catch(() => null);
+    const steers = config?.generalSettings.steerActiveThreadOnEnter ?? this.steers;
+    if (steers === this.steers) return steers;
+    this.steers = steers;
+    this.changed();
+    return steers;
+  }
+
   /** What a new thread may do is what the last one of its project could, and bb may have begun that a moment ago. */
   async refreshModes() {
     const { projects } = this.bb.sdk;
@@ -383,7 +407,10 @@ export class State {
     const { projects, hosts, system } = this.bb.sdk;
     const [listed, here, machines] = await Promise.all([
       projects.list({ includePersonal: true }),
-      system.config().then(({ primaryHostId }) => primaryHostId, () => null),
+      system.config().then(({ primaryHostId, generalSettings }) => {
+        this.steers = generalSettings?.steerActiveThreadOnEnter ?? this.steers;
+        return primaryHostId;
+      }, () => null),
       hosts.list().catch(() => []),
     ]);
     const repos = await this.withGit(listed.flatMap((project) => project.sources), here);
@@ -435,6 +462,7 @@ export class State {
       settings: visible,
       voice: service,
       sparing,
+      steers: this.steers,
       limits,
       update,
       projects: this.projects,
@@ -465,12 +493,13 @@ export class State {
 
   async chat(threadId: string): Promise<Chat> {
     const { threads } = this.bb.sdk;
-    const [thread, timeline, pending, options] = await Promise.all([
+    const [thread, timeline, pending, options, waiting] = await Promise.all([
       threads.get({ threadId, include: "environment" }),
       // What came out of each step is read when it is opened.
       threads.timeline({ threadId, deferContent: true }),
       threads.interactions.list({ threadId }),
       threads.defaultExecutionOptions({ threadId }).catch(() => null),
+      threads.queuedMessages.list({ threadId }),
     ]);
     const cards = pending.filter((row) => row.status === "pending");
     const said = "rows" in timeline ? timeline.rows : [];
@@ -480,6 +509,8 @@ export class State {
     const status = side && state === "running" && said.every((row) => row.kind === "system") ? "idle" : state;
     const items = toChatItems(said, status === "running" ? "running" : "idle");
     await this.nameThreads(items);
+    const named = namedIn(waiting);
+    await Promise.all([this.learn([...mentionedThreads(named.text), ...named.threads]), this.namePlugins(named.plugins)]);
     const host = "environment" in thread ? thread.environment?.hostId : undefined;
     return {
       id: thread.id,
@@ -495,8 +526,15 @@ export class State {
       before: "timelinePage" in timeline ? timeline.timelinePage.olderCursor : null,
       thinking: "activeThinking" in timeline && timeline.activeThinking != null,
       background: inBackground(timeline),
+      queue: toQueue(waiting, { nameOf: this.nameOf, pluginName: (id) => this.plugins.get(id) ?? id, display: thread.runtime?.displayStatus, asking: cards.length > 0 }),
       asks: cards.map(askOf),
     };
+  }
+
+  private async namePlugins(ids: string[]) {
+    if (ids.every((id) => this.plugins.has(id))) return;
+    const { plugins } = await this.bb.sdk.plugins.list().catch(() => ({ plugins: [] }));
+    for (const { id, name } of plugins) this.plugins.set(id, name || id);
   }
 
   /** The page before the one that ends at `before`. */

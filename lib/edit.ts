@@ -36,6 +36,12 @@ function kept(sent: Input, text: string, tags: Tag[]): Mention[] {
   return all.sort((one, other) => one.start - other.start);
 }
 
+/** Other words and files in place of the ones that were sent. What is still the same stays as bb had it. */
+export function rewritten(sent: Input, { text, attachments }: Pick<Edit, "text" | "attachments">, tags: Tag[]): Input {
+  const file = (path: string) => sent.find((part) => "path" in part && part.path === path);
+  return [...(text ? [{ type: "text" as const, text, mentions: kept(sent, text, tags) }] : []), ...attachments.map((one) => file(one.path) ?? one)];
+}
+
 /**
  * Puts other words in place of a message. bb stops the agent, forgets the message and all that came after it, takes the
  * agent back to where it was before, and has it start from there. What it has done to files stays.
@@ -43,13 +49,12 @@ function kept(sent: Input, text: string, tags: Tag[]): Mention[] {
 export async function editMessage({ sdk }: Pick<BbPluginApi, "sdk">, { threadId, seq, text, attachments, permissionMode }: Edit, tags: Tag[]) {
   const [event] = await sdk.threads.events.list({ threadId, types: ["client/turn/requested"], afterSeq: seq - 1, limit: 1 }).catch(() => []);
   const sent: Input = event?.seq === seq && event.type === "client/turn/requested" ? event.data.input : [];
-  const file = (path: string) => sent.find((part) => "path" in part && part.path === path);
   await sdk.threads.editMessage({
     threadId,
     operationId: randomUUID(),
     // If the message is no longer there, nothing happens.
     expectedRequestSequence: seq,
-    input: [...(text ? [{ type: "text" as const, text, mentions: kept(sent, text, tags) }] : []), ...attachments.map((one) => file(one.path) ?? one)],
+    input: rewritten(sent, { text, attachments }, tags),
     ...(permissionMode ? { permissionMode } : {}),
   });
 }

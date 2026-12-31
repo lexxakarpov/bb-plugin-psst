@@ -12,6 +12,7 @@ import { openInBB } from "./open.ts";
 import { createProject, folderOf, projectName } from "./projects.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
 import { MODES } from "./mode.ts";
+import { modeOf, onQueue, queueAction } from "./queue.ts";
 import type { Router } from "./router.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { SeenElsewhere } from "./seen.ts";
@@ -231,6 +232,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   post("warm", z.strictObject({}), async () => {
     void services.router.warm();
     void state.refreshModes();
+    void state.refreshSteers();
     // The voice service may have been switched in bb since the window was last open.
     const before = services.speech.service;
     if ((await services.speech.refresh()) !== before) news.bump();
@@ -260,11 +262,13 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     return created;
   });
   post("create", createBody, (body) => createThread(bb, state, body));
-  // bb changes what a thread may do together with a message, and only then.
-  post("send", z.strictObject({ threadId: id, permissionMode, ...message }).refine(notEmpty), async ({ threadId, permissionMode, ...body }) => {
-    await threads().send({ threadId, mode: "auto", input: input(state, body), ...(permissionMode ? { permissionMode } : {}) });
+  // bb changes what a thread may do together with a message, and only then. `other`: it goes the way Enter does not send it.
+  post("send", z.strictObject({ threadId: id, permissionMode, other: z.boolean().default(false), ...message }).refine(notEmpty), async ({ threadId, permissionMode, other, ...body }) => {
+    const [thread, steers] = await Promise.all([threads().get({ threadId }), state.refreshSteers()]);
+    await threads().send({ threadId, mode: modeOf(thread.runtime.displayStatus, steers, other), input: input(state, body), ...(permissionMode ? { permissionMode } : {}) });
     await state.nameSide(threadId, body.text).catch(() => {});
   });
+  post("queue", queueAction, (action) => onQueue(bb.sdk, action, (text) => state.tags(text)));
   post("edit", z.strictObject({ threadId: id, seq: z.number().int().nonnegative(), permissionMode, ...message }).refine(notEmpty), async (edit) => {
     await editMessage(bb, edit, state.tags(edit.text));
     state.schedule(0);
