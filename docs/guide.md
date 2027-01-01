@@ -1,6 +1,6 @@
 # Psst in detail
 
-Everything the window can do. The short version is in the [README](../README.md).
+Everything the window can do. See [Install](../README.md#install) or [connect your Mac to a remote bb](#when-bb-runs-on-another-machine).
 
 - **⌥⌥** (double-tap Option) or a click on the notch opens the window.
 - ⌥⌥ again or a click elsewhere folds it. The notch remembers the open thread: it shows its name and state, and ⌥⌥ brings
@@ -268,22 +268,47 @@ with a message: “switch to Sonnet and fix the header, send it”. The provider
 
 ## When bb runs on another machine
 
-Psst can be on every Mac that is among the machines of your bb, wherever its server runs: another Mac, a Linux box at home or in
-the cloud. If there is only one Mac, Psst goes there by itself. If there are several, bb asks which of them get it, with the one
-you sit at already ticked, and nothing is built before you have answered. “Later” puts the question off; it waits in Settings →
-Psst → Status. A Mac that is asleep or away can be chosen, too, and gets Psst when it is back. Psst is built on each of the Macs
-you choose and talks to the server through the connection bb itself has to them, so there is no address to enter and nothing to
-open to the outside. If the server is out of reach, the notch says “No connection to bb” until it is back.
+Opening a remote bb in the desktop app or a browser gives you its interface. To put a window in the notch, bb also needs
+to run code on your Mac. Connect it once to a server you trust. This lets that server run other tasks on your Mac too.
+Your projects and agents can stay on the server.
 
-- In bb, Settings → Psst → Status shows every Mac that is connected and turns Psst on and off there. In the Terminal that is
-  `bb psst start --mac "Mac mini"` and `stop`. A Mac nobody is signed in on waits until somebody is.
-- A Mac you add to bb later stays without Psst until you turn it on there. bb remembers your choice, even if you remove Psst
-  and install it again.
+### Connect your Mac once
+
+1. In the remote bb, go to **Settings → Machines**. **Open Machines** in Psst takes you there too. If your Mac is listed
+   and connected, skip to [Start Psst](#start-psst). If it’s offline, wake it and check its connection.
+2. If your Mac is missing, choose **Add a machine**. If bb first shows **Set up machine access**, use **bb connect → Set up**
+   or **Manual → Add address** with a server address your Mac can reach. [How bb connects machines](https://github.com/get-bb/bb/blob/main/docs/multiple-devices.md#add-an-execution-machine)
+3. Leave **macOS or Linux** selected. Click **Copy** and run the private command in **Terminal on your Mac**. Keep it out
+   of messages and logs. Wait for the Mac to show as connected in bb. There are no extra Psst checkboxes here.
+
+### Start Psst
+
+Install **Psst** from **Plugins** in that bb if you haven’t already. There’s no separate Psst download.
+
+- **One eligible Mac** means Psst starts there automatically, even if you connected it after installing the plugin.
+- **Several Macs** appear in a checklist. Tick the Macs you want and press **Install**. A Mac running the server counts too.
+  If you chose **Later**, the checklist waits in **Settings → Psst → Status**.
+- **Already chose a Mac?** bb remembers your choice. For a Mac added later, press **Run** beside its name in
+  **Settings → Psst → Status**. Use **Turn off** on another Mac if you want Psst on just one.
+
+Sign in to macOS on the chosen Mac. The first build takes one to three minutes. If bb asks for Apple’s Command Line Tools,
+run `xcode-select --install` in Terminal on that Mac. When the status says **Running**, press Option twice.
+
+### If the notch is missing
+
+Check **Settings → Psst → Status** for the Mac’s name and the next step. If the server goes offline, the notch shows
+“No connection to bb” until it’s back. Psst uses the existing bb connection.
+
+Run `bb psst status` and `bb plugin logs psst` in a terminal **on the bb server**. If either command on your laptop reports
+`ECONNREFUSED 127.0.0.1:38886`, the CLI tried to reach bb on the laptop. Psst may already be installed on the remote server.
+
+### Working across machines
+
 - Models and agents are those of the machine a project is on. A task without a project goes to a machine that has its model.
 - Files open from there, too: text and pictures in the window, others as a copy in their app. Folders and very large files can
   be opened only on the machine they are on.
-- If you remove the plugin, the app goes from every Mac. What the compiler has kept stays on those the server is not on, about
-  330 MB in `~/.bb/plugins/psst`, and you can delete it.
+- To update, use `bb plugin update psst` on the server. Removing Psst can lose the signing certificate that keeps macOS
+  permissions across builds.
 - The settings are the same on every Mac. The permissions and what you have written but not sent belong to each of them.
 
 ## Keys

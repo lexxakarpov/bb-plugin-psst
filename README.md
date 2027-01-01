@@ -11,18 +11,23 @@ https://github.com/user-attachments/assets/79f71b7b-565e-47ff-afa2-4f3096f727fb
 
 ## Install
 
-You need a Mac with macOS 26 and bb 0.52 or later. bb itself may run on that Mac, on another one or on a Linux server, as long as
-your Mac is among its machines (in bb: Settings → Machines).
+You need macOS 26 or later and bb 0.52 or later.
 
-1. In bb, open Plugins, look for **Psst** and install it. Or in the Terminal: `bb plugin install psst`
-2. If bb knows several Macs, it asks which of them get Psst. Nothing is built before you have chosen.
-3. Psst is built on your Mac, which takes one to three minutes. bb tells you when it is ready.
-4. The window opens by itself and shows the first steps.
+**On a Mac running its own bb server**, open **Plugins → Psst → Install**. Psst starts automatically on a single Mac.
+
+**With a remote bb server**, check **Settings → Machines** in that bb first. If your Mac is missing, choose **Add a machine**
+and run the private command in Terminal on your Mac. That lets the server run tasks on your Mac. Your projects can stay
+where they are. Then install Psst in bb. [Step-by-step setup](docs/guide.md#when-bb-runs-on-another-machine)
+
+With several Macs, tick the ones you want and press **Install**. Already installed Psst? Check **Settings → Psst → Status**
+and press **Run** if your Mac says **Switched off**.
+
+The first build takes one to three minutes. bb tells you when it’s ready and the window opens with the first steps.
 
 <img src="screenshots/first-steps.jpg" alt="The first steps: the keys, the microphone, the screen, and the folder for new projects" width="720">
 
-Building needs the Command Line Tools of Apple. If they are missing, bb says so: run `xcode-select --install`, and Psst goes on by
-itself.
+Building requires Apple’s Command Line Tools with Swift 6.2 or later. If bb says they’re missing, run `xcode-select --install`
+in Terminal on your Mac. Psst resumes automatically.
 
 **Three permissions, and all of them can wait.** Everything else works without any.
 
@@ -140,9 +145,9 @@ has the same settings in the same order, and a few more.
 | --- | --- |
 | **⌥⌥ opens another app, too** | Some assistants use the same keys. Change them there, or in Psst: the gear → Shortcuts. |
 | **There is no notch on my Mac** | Psst hangs in its place at the middle of the top edge and works the same. With several screens it lives on the one with the notch, and opens on the one your pointer is on. |
-| **Nothing is in the notch** | `bb psst status` says why, and so does bb: Settings → Psst → Status. |
-| **bb runs on another machine** | Add your Mac to bb under Settings → Machines. If it is the only one, Psst builds itself there. |
-| **Psst is on the wrong Mac, or missing on one** | In bb: Settings → Psst → Status turns it on and off for each Mac. One you add to bb later stays without it until you turn it on there. |
+| **Nothing is in the notch** | Check **Settings → Psst → Status**. If your Mac is missing, choose **Open Machines** and [connect it](docs/guide.md#when-bb-runs-on-another-machine). |
+| **Psst is on the wrong Mac** | In **Settings → Psst → Status**, press **Run** beside the Mac you want and **Turn off** beside the other one. |
+| **`bb plugin logs psst` gives `ECONNREFUSED 127.0.0.1:38886`** | The command tried a local server. If bb runs elsewhere, run the command in a terminal on that server. |
 | **“No connection to bb”** | bb does not reach this Mac, or its server is off. Psst goes on by itself when it is back. |
 | **There is no microphone, or it is crossed out** | bb turns speech into text, so voice has to be on in the settings of bb. If it is, macOS does not let Psst use the microphone; click it to change that. |
 | **The words come in larger pieces** | bb cloud counts how often it is asked, so with it Psst asks less often. Other services answer two or three times a second. |
@@ -172,12 +177,16 @@ It takes about 330 MB, nearly all of it what the compiler keeps for the next upd
 
 A small dot at the gear means that there is a new version: open the settings and press **Update**. bb installs it, Psst builds itself
 anew, and in one to three minutes it is back in the notch, with your settings and permissions. If a version does not start, bb puts
-the old one back. In the Terminal: `bb plugin update psst`. Nothing is installed without you.
+the old one back. You can also run `bb plugin update psst` on the bb server. Nothing is installed without you.
 
 ## In the Terminal
 
+Run these commands on the bb server or in a terminal connected to that bb.
+
 ```sh
+bb plugin install psst               # if you prefer the command line
 bb psst status                      # is it running, and if not, why
+bb plugin logs psst                 # build errors
 bb psst open|close|toggle|listen
 bb psst say "text"                  # as if it had been dictated; --send sends it
 bb psst route "text"                # which project, model or thread it selects

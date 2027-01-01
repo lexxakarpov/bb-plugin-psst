@@ -7,12 +7,16 @@ Press Option twice, over any app, and bb comes out of the notch of your Mac. Rea
 - **New tasks.** Choose the project, the model and the effort, and whether the thread works in the project folder or in a new worktree. Drop files on the notch, or capture the screen.
 - **Voice.** Hold the second press and speak in any language. A model finds the project, the model and commands such as “send it” in your words.
 
-## How it works
+## Install
+
+If the bb server runs on this Mac, just install Psst. If it runs elsewhere, check **Settings → Machines** first. If your Mac is missing, choose **Add a machine** and run the private command in Terminal on your Mac. This lets the server run tasks on your Mac. [Remote setup](https://github.com/lexxakarpov/bb-plugin-psst/blob/main/docs/guide.md#when-bb-runs-on-another-machine)
+
+Psst starts automatically on the only eligible Mac. With several Macs, tick the ones you want and press **Install**. Already installed? Go to **Settings → Psst → Status** and press **Run** if your Mac says **Switched off**.
 
 Psst is a small Mac app that is built on your Mac when you install the plugin. That takes one to three minutes, and bb tells you when it is ready. Then the window opens with the first steps. It asks for the microphone, for screen recording and, up to macOS 26, for Accessibility, which only tells it where the menus end, and it works without any of them.
 
 ## Requirements
 
-- A Mac with macOS 26. It also works without a notch. If your bb server is on another machine, add the Mac to bb under Settings → Machines. With several Macs, bb asks which of them get Psst.
-- The Command Line Tools of Apple for building: `xcode-select --install`. The app and what the compiler keeps take about 330 MB.
+- macOS 26 or later and bb 0.52 or later. It also works without a notch.
+- Apple’s Command Line Tools with Swift 6.2 or later. If missing, run `xcode-select --install` on your Mac. The app and what the compiler keeps take about 330 MB.
 - Dictation uses the voice service chosen in bb. Your words for a new task are read by a fast model through your own accounts in bb, which uses a little of their limits.
