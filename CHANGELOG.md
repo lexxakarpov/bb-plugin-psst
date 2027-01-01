@@ -1,6 +1,11 @@
 # What is new
 
-## Not released yet
+## 0.3.0
+
+https://github.com/user-attachments/assets/2e0e7543-1b6f-4dd3-8456-dfefe3c8651a
+
+More of bb is now in the notch. Browse skills, manage the queue and see what is running while you write.
+Setup shows which Macs are connected and where Psst is running.
 
 **New**
 

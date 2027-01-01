@@ -13,8 +13,7 @@ The field is shared in the same way with the plugin Quiet Input, which draws it 
 beside an agent, how fast and how free it may be, how full its context is, and has the colours, sizes, signs and words for all
 of that. `npm run look` writes them into `native/Sources/Psst/Field.swift` and `native/Sources/PsstCore/Said.swift`. What the
 field needs of bb is in its `server/`: the projects and models one can choose, the reading of the words, the voice service, and new
-projects. Whatever is to change in both places is changed there, with its tests. Until Quiet Input has a release of its own, its
-folder has to lie beside this one as `quiet-input`.
+projects. Whatever is to change in both places is changed there, with its tests. Psst uses the released tags of both plugins.
 
 To work on all of them at once, put them side by side and link them in `node_modules`.
 
