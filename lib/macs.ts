@@ -18,7 +18,8 @@ const CHOSEN = "macs";
 const OFF = "macs.off";
 /** The one the server is on. Its real name is not known yet when the app starts there. */
 export const NEAR = "server";
-const NOWHERE = "Psst needs a Mac. Connect yours to this bb in Settings, Machines.";
+const NOWHERE = "Psst needs a Mac. In Settings → Machines, choose “Add a machine” and run the command in Terminal on the Mac where you want the notch.";
+const OFFLINE = "No Mac is online. Wake your Mac or check its connection in Settings → Machines.";
 const OLD = `It needs macOS ${MACOS} or later.`;
 
 type Ask = z.infer<(typeof farSignals)["ask"]["payload"]>;
@@ -67,7 +68,8 @@ export class Macs {
   /** The machine of the server. */
   private primary: string | null = null;
   private name = "This Mac";
-  private looked = false;
+  /** Until bb knows its own machine, the list can still be empty. */
+  private availability: "unknown" | "missing" | "known" = "unknown";
   /** The other machines that were connected the last time. */
   private others = "";
   private sources?: { print: string; files: Sources };
@@ -105,7 +107,9 @@ export class Macs {
     const macs: MacState[] = [...this.far.values()].map(({ id, name, now }) => ({ id, name, on: on(id), ...now }));
     if (this.near) macs.unshift({ id: NEAR, name: this.name, on: on(NEAR), ...this.near.now });
     const ask = !this.on && this.needs.enabled() && this.choices.length > 1 ? this.choices : null;
-    return { macs, problem: macs.length || ask || !this.looked ? null : NOWHERE, ask };
+    const problem = macs.length || ask || this.availability === "unknown" ? null : this.availability === "known" ? OFFLINE : NOWHERE;
+    const needsMac = this.availability === "missing" && !this.on && this.needs.enabled();
+    return { macs, problem, ask, needsMac };
   }
   private wanted(id: string) {
     return this.needs.enabled() && (this.on?.has(id) ?? false);
@@ -155,10 +159,12 @@ export class Macs {
     const [hosts, { primaryHostId }] = await Promise.all([this.bb.sdk.hosts.list(), this.bb.sdk.system.config()]);
     const before = JSON.stringify(this.told);
     this.primary = primaryHostId;
-    this.name = hosts.find(({ id }) => id === primaryHostId)?.name ?? this.name;
+    const primary = hosts.find(({ id }) => id === primaryHostId);
+    this.name = primary?.name ?? this.name;
+    this.availability = !primary ? "unknown" : this.near || hosts.some(({ os }) => os?.family === "macos") ? "known" : "missing";
     const there = hosts.filter(({ id, os, status }) => id !== primaryHostId && os?.family === "macos" && status === "connected");
     // While bb itself is starting, it may not know its own machine yet.
-    if (!this.on && hosts.some(({ id }) => id === primaryHostId)) {
+    if (!this.on && primary) {
       const able = hosts.filter(({ id, os }) => (id === primaryHostId ? this.near : os?.family === "macos" && !isOld(os)));
       await this.decide(able.map(({ id, name, status }) => ({ id: id === primaryHostId ? NEAR : id, hostId: id, name, away: status !== "connected" })));
     }
@@ -170,7 +176,6 @@ export class Macs {
       if (isOld(os)) mac.now = { ...OUT, state: "waiting", problem: OLD };
       else if (this.wanted(id)) void this.keep(mac);
     }
-    this.looked = true;
     const others = hosts.filter(({ id, status }) => id !== primaryHostId && status === "connected").map(({ id }) => id).sort().join();
     if (others !== this.others) this.needs.moved();
     this.others = others;
@@ -213,6 +218,9 @@ export class Macs {
       if (this.wanted(mac.id)) this.set(mac, got.now);
     } catch (error) {
       // Often it has just gone to sleep. The next look tells.
+      if (this.wanted(mac.id) && mac.now.state === "off") {
+        this.set(mac, { ...OUT, state: "waiting", problem: "Waiting for the Mac to answer. Psst will try again automatically." });
+      }
       this.bb.log.debug(`${mac.name}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       mac.keeping = false;

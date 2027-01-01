@@ -22,10 +22,16 @@ export type MacState = z.infer<typeof mac>;
 const choice = z.object({ id: z.string(), hostId: z.string(), name: z.string(), away: z.boolean() });
 export type Choice = z.infer<typeof choice>;
 /**
- * Asked by bb's window, and told to it whenever that changes. `problem`: there is no Mac at all. `ask`: there are several,
+ * Asked by bb's window, and told to it whenever that changes. `problem`: no Mac is connected. `ask`: there are several,
  * and nobody has said yet which of them are to have Psst.
  */
-export const macs = z.object({ macs: z.array(mac), problem: z.string().nullable(), ask: z.array(choice).nullable() });
+export const macs = z.object({
+  macs: z.array(mac),
+  problem: z.string().nullable(),
+  ask: z.array(choice).nullable(),
+  /** Offer setup only while waiting for the first Mac, never when a known one sleeps. */
+  needsMac: z.boolean(),
+});
 export type Macs = z.infer<typeof macs>;
 
 export const nativeStatus = { input: z.strictObject({}), output: macs };

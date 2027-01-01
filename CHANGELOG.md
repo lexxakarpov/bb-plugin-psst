@@ -4,6 +4,8 @@
 
 **New**
 
+- **A Mac for Psst.** If bb has no Mac yet, Psst offers **Open Machines** after installation. Settings → Psst → Status
+  shows the name of each connected Mac and a **Run** button where Psst is off.
 - **The queue.** While the agent works, Enter sends your message right into its work and ⌘Enter lets it wait until the agent is
   done, or the other way round if you have set it so in bb. Waiting messages stand above the field: send one now, edit it, delete
   it, or drag it to another place. You see why one waits or could not be sent, and everything is the same in bb.

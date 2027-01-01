@@ -101,7 +101,7 @@ export class Keeper {
       this.home.log("native build failed\n" + (stdout + stderr).slice(-6000));
       // The same sources would fail again, after minutes of work. Whoever has changed something says so.
       this.wanted = false;
-      throw new Error("Psst could not be built. Details: bb plugin logs psst");
+      throw new Error("Psst could not be built. Run “bb plugin logs psst” in a terminal on the bb server for details.");
     } finally {
       this.making = undefined;
     }

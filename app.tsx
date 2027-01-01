@@ -1,4 +1,4 @@
-import { definePluginApp, experimental_useCanOpenFileExternally as useCanOpenFile, useRealtime, useRealtimeConnectionState, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
+import { definePluginApp, experimental_useCanOpenFileExternally as useCanOpenFile, useBbNavigate, useRealtime, useRealtimeConnectionState, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { type Choice, type Macs, macs, type MacState, NATIVE, nativeAgain, nativeChoose, nativeStatus, nativeTurn } from "./lib/native-status.ts";
@@ -8,7 +8,7 @@ const contract = { status: nativeStatus, again: nativeAgain, turn: nativeTurn, c
 
 /** How Psst.app is doing on the Macs, for as long as somebody looks. */
 function useNative() {
-  const rpc = useRpc<typeof contract>(), connection = useRealtimeConnectionState();
+  const rpc = useRpc<typeof contract>(), connection = useRealtimeConnectionState(), navigate = useBbNavigate();
   const [now, setNow] = useState<Macs | null>(null);
   useRealtime(NATIVE, (news) => setNow(macs.parse(news)));
   // News told while the connection was away is lost.
@@ -16,34 +16,45 @@ function useNative() {
     if (connection === "connected") void rpc.call("status", {}).then(setNow, () => {});
   }, [connection, rpc]);
   const again = useCallback((id: string) => void rpc.call("again", { id }).catch(() => {}), [rpc]);
-  const turn = useCallback((id: string, on: boolean) => void rpc.call("turn", { id, on }).catch(() => {}), [rpc]);
+  const turn = useCallback((id: string, on: boolean) => void rpc.call("turn", { id, on }).catch(() => toast.error("bb did not answer. Try again.", { id: "psst-turn" })), [rpc]);
   const choose = useCallback((ids: string[]) => void rpc.call("choose", { ids }).catch(() => toast.error("bb did not answer. Try again.", { id: "psst-choose" })), [rpc]);
-  return { now, again, turn, choose };
+  const openMachines = useCallback(() => navigate.experimental_toSettings({ section: "machines" }), [navigate]);
+  return { now, again, turn, choose, openMachines };
 }
 type Native = ReturnType<typeof useNative>;
 
 function News() {
-  const { now, again, turn, choose } = useNative();
+  const { now, again, turn, choose, openMachines } = useNative();
+  useEffect(() => {
+    if (!now?.needsMac) return;
+    const id = toast.info("Connect a Mac to run Psst", {
+      id: "psst-connect",
+      description: "Choose “Add a machine” and run the command in Terminal on your Mac. Psst will start automatically.",
+      action: { label: "Open Machines", onClick: openMachines },
+      duration: 15000,
+    });
+    return () => void toast.dismiss(id);
+  }, [now?.needsMac, openMachines]);
   return (
     <>
-      {now?.ask && <Question ask={now.ask} choose={choose} />}
+      {now?.ask && <Question ask={now.ask} {...{ choose, openMachines }} />}
       {now?.macs.map((mac) => <NewsOf key={mac.id} {...{ mac, again, turn }} several={now.macs.length > 1} />)}
     </>
   );
 }
 
 /** Of several Macs the user says which are to have Psst. Until then it is on none. */
-function Question({ ask, choose }: { ask: Choice[]; choose: Native["choose"] }) {
+function Question({ ask, choose, openMachines }: { ask: Choice[] } & Pick<Native, "choose" | "openMachines">) {
   const [here, finders] = useHere(ask), onPage = useSyncExternalStore(page.follow, () => page.asks);
   const [later, setLater] = useState(false);
   useEffect(() => {
     if (onPage || later) return void toast.dismiss(QUESTION);
     toast.custom(() => (
       <div className="w-[356px] max-w-full rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg">
-        <Chooser {...{ ask, here, choose }} later={() => setLater(true)} />
+        <Chooser {...{ ask, here, choose, openMachines }} later={() => setLater(true)} />
       </div>
     ), { id: QUESTION, duration: Infinity, dismissible: false });
-  }, [ask, here, choose, onPage, later]);
+  }, [ask, here, choose, openMachines, onPage, later]);
   useEffect(() => () => void toast.dismiss(QUESTION), []);
   return finders;
 }
@@ -88,7 +99,16 @@ function Finder({ hostId, told }: { hostId: string; told: (change: (able: Record
   return null;
 }
 
-function Chooser({ ask, here, choose, later }: { ask: Choice[]; here: string | null; choose: Native["choose"]; later?: () => void }) {
+function MissingMac({ openMachines }: Pick<Native, "openMachines">) {
+  return (
+    <div className="text-sm text-muted-foreground">
+      Don’t see your Mac?{" "}
+      <button type="button" className="text-foreground underline underline-offset-2" onClick={openMachines}>Open Machines</button>
+    </div>
+  );
+}
+
+function Chooser({ ask, here, choose, openMachines, later }: { ask: Choice[]; here: string | null; later?: () => void } & Pick<Native, "choose" | "openMachines">) {
   /** Until the user has touched it, the Mac they sit at. */
   const [picked, setPicked] = useState<string[] | null>(null);
   const [sent, setSent] = useState(false);
@@ -112,6 +132,7 @@ function Chooser({ ask, here, choose, later }: { ask: Choice[]; here: string | n
           );
         })}
       </div>
+      <MissingMac openMachines={() => { later?.(); openMachines(); }} />
       <div className="flex items-center justify-end gap-2">
         {later && (
           <button type="button" onClick={later} className={`${button} text-muted-foreground hover:bg-accent`}>
@@ -143,10 +164,10 @@ function NewsOf({ mac, several, again, turn }: { mac: MacState; several: boolean
   const { id: macId, name, state, first, problem } = mac;
   useEffect(() => {
     const id = `psst-native-${macId}`, before = told.current;
-    const on = several ? ` on ${name}` : "", your = several ? name : "your Mac";
+    const on = ` on ${name}`;
     if (state === "building") {
       told.current = "building";
-      toast.loading(first ? `Psst is being built for ${your}` : `Psst is being updated${on}`, { id, description: "It takes one to three minutes. You can go on working.", duration: Infinity });
+      toast.loading(first ? `Psst is being built${on}` : `Psst is being updated${on}`, { id, description: "It takes one to three minutes. You can go on working.", duration: Infinity });
     } else if (state === "failed" && problem) {
       told.current = "failed";
       toast.error(`Psst is not running${on}`, {
@@ -161,7 +182,7 @@ function NewsOf({ mac, several, again, turn }: { mac: MacState; several: boolean
       told.current = null;
       // Only a build that somebody saw begin is worth a word when it is done.
       if (state === "running" && before === "building") {
-        toast.success(first ? `Psst is in the notch of ${your}` : `Psst is up to date${on}`, { id, description: first ? "Press Option twice." : undefined, duration: 6000 });
+        toast.success(first ? `Psst is ready${on}` : `Psst is up to date${on}`, { id, description: first ? "Press Option twice." : undefined, duration: 6000 });
       } else if (before) toast.dismiss(id);
     }
   }, [macId, name, several, state, first, problem, again, turn]);
@@ -173,16 +194,21 @@ function NewsOf({ mac, several, again, turn }: { mac: MacState; several: boolean
 const NONE: Choice[] = [];
 /** Below the settings: the same, for whoever comes to look. */
 function Status() {
-  const { now, again, turn, choose } = useNative();
+  const { now, again, turn, choose, openMachines } = useNative();
   const [here, finders] = useHere(now?.ask ?? NONE), asks = !!now?.ask;
   useEffect(() => {
     page.set(asks);
     return () => page.set(false);
   }, [asks]);
   if (!now) return null;
-  if (now.ask) return <>{finders}<Chooser {...{ ask: now.ask, here, choose }} /></>;
-  if (now.problem) return <p className="text-sm text-muted-foreground">{now.problem}</p>;
+  if (now.ask) return <>{finders}<Chooser {...{ ask: now.ask, here, choose, openMachines }} /></>;
   const button = "shrink-0 rounded-md border border-border px-3 py-1 hover:bg-accent";
+  if (now.problem) return (
+    <div className="flex flex-col items-start gap-2 text-sm">
+      <p className="text-muted-foreground">{now.problem}</p>
+      <button type="button" className={button} onClick={openMachines}>Open Machines</button>
+    </div>
+  );
   return (
     <div className="flex flex-col gap-3 text-sm">
       {now.macs.map(({ id, name, state, problem, on }) => {
@@ -190,7 +216,7 @@ function Status() {
         return (
           <div key={id} className="flex items-center justify-between gap-4">
             <div className="min-w-0">
-              {now.macs.length > 1 && <div className="truncate">{name}</div>}
+              <div className="truncate">{name}</div>
               <div className={state === "failed" ? "text-destructive-text" : "text-muted-foreground"}>{words}</div>
             </div>
             <div className="flex shrink-0 gap-2">
@@ -199,15 +225,20 @@ function Status() {
                   Try again
                 </button>
               )}
-              {(now.macs.length > 1 || !on) && (
-                <button type="button" onClick={() => turn(id, !on)} className={button}>
-                  {on ? "Turn off" : "Turn on"}
+              {state === "off" ? (
+                <button type="button" onClick={() => turn(id, true)} className={button}>
+                  Run
+                </button>
+              ) : now.macs.length > 1 && on && (
+                <button type="button" onClick={() => turn(id, false)} className={button}>
+                  Turn off
                 </button>
               )}
             </div>
           </div>
         );
       })}
+      {now.macs.length > 0 && <MissingMac openMachines={openMachines} />}
     </div>
   );
 }

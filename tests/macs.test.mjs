@@ -52,7 +52,7 @@ test("Psst comes to the Macs it was chosen on, wherever bb itself runs", async (
   const { macs, calls, hosts, moves } = await setup({
     hosts: [host("server", { os: { family: "linux", version: "6.1" } }), host("laptop"), host("old", { os: { family: "macos", version: "15.6" } }), host("asleep", { status: "disconnected" }), host("box", { os: { family: "linux", version: "6.1" } })],
   });
-  assert.deepEqual(macs.told, { macs: [], problem: null, ask: null });
+  assert.deepEqual(macs.told, { macs: [], problem: null, ask: null, needsMac: false });
   await macs.look();
   await until(() => states(macs)[0] === "laptop running");
   assert.deepEqual(states(macs), ["laptop running", "old waiting"]);
@@ -66,10 +66,17 @@ test("Psst comes to the Macs it was chosen on, wherever bb itself runs", async (
   assert.equal(moves(), 2);
 });
 
-test("without a Mac it says what to do", async () => {
-  const { macs } = await setup({ hosts: [host("server", { os: { family: "linux", version: "6.1" } })] });
+test("setup waits for the list of machines and stays quiet when Psst is switched off", async () => {
+  const { macs, hosts, wish } = await setup({ hosts: [], kept: {}, on: false });
   await macs.look();
-  assert.match(macs.told.problem, /needs a Mac. Connect yours/);
+  assert.equal(macs.told.problem, null);
+  assert.equal(macs.told.needsMac, false);
+  hosts.push(host("server", linux));
+  await macs.look();
+  assert.match(macs.told.problem, /Settings → Machines.*Add a machine.*Terminal on the Mac/);
+  assert.equal(macs.told.needsMac, false);
+  wish.on = true;
+  assert.equal(macs.told.needsMac, true);
   await assert.rejects(macs.command({ action: "open" }, null, null), /needs a Mac/);
 });
 
@@ -259,10 +266,43 @@ test("a server without a Mac waits for the first one", async () => {
   const { macs, calls, kv } = await setup({ hosts, kept: {} });
   await macs.look();
   assert.deepEqual([asked(macs), kv.macs], [null, { on: null }]);
+  assert.equal(macs.told.needsMac, true);
   hosts.push(host("laptop"));
   await macs.look();
+  assert.equal(macs.told.needsMac, false);
+  assert.equal(macs.told.problem, null);
   assert.deepEqual([asked(macs), kv.macs], [null, { on: ["laptop"] }]);
   await until(() => calls("keep").length > 0);
+});
+
+test("a sleeping Mac should reconnect, not enroll a second time", async () => {
+  const hosts = [host("server", linux), host("laptop", { status: "disconnected" })];
+  const { macs, calls } = await setup({ hosts, kept: {} });
+  await macs.look();
+  assert.equal(macs.told.needsMac, false);
+  assert.match(macs.told.problem, /No Mac is online/);
+  assert.doesNotMatch(macs.told.problem, /Add a machine/);
+  assert.deepEqual(calls("keep"), []);
+  hosts[1].status = "connected";
+  await macs.look();
+  await until(() => states(macs)[0] === "laptop running");
+  assert.equal(macs.told.problem, null);
+  hosts[1].status = "disconnected";
+  await macs.look();
+  assert.equal(macs.told.needsMac, false);
+  assert.match(macs.told.problem, /No Mac is online/);
+});
+
+test("a Mac that has yet to answer is waiting, not switched off", async () => {
+  const answer = { keep: () => { throw new Error("unavailable"); } };
+  const { macs } = await setup({ hosts: [host("server", linux), host("laptop")], kept: {}, answer });
+  await macs.look();
+  await until(() => states(macs)[0] === "laptop waiting");
+  assert.equal(macs.told.needsMac, false);
+  delete answer.keep;
+  await macs.look();
+  await until(() => states(macs)[0] === "laptop running");
+  assert.equal(macs.told.macs[0].problem, null);
 });
 
 test("of several Macs the user chooses, and nothing is built before that", async () => {
