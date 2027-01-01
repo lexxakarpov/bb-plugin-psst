@@ -15,6 +15,7 @@ import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
 import { onQueue, queueAction } from "./queue.ts";
+import { findThreads, readWords } from "./reading.ts";
 import { Outcomes, pullAction, resultsQuery } from "./results.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { SeenElsewhere } from "./seen.ts";
@@ -264,7 +265,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   post(
     "route",
     z.strictObject({ text: heard, inside: inside.optional(), asked: z.strictObject({ name: heard, shown }).optional() }),
-    ({ text, inside, asked }) => services.router.route(text, inside, asked),
+    ({ text, inside, asked }) => readWords(services.router, text, inside, asked),
   );
   post(
     "find",
@@ -274,7 +275,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
       projectId: id.nullable(),
       shown: shown.default([]),
     }),
-    ({ text, shown, ...wanted }) => services.router.find(text, wanted, shown),
+    ({ text, shown, ...wanted }) => findThreads(services.router, text, wanted, shown),
   );
   // What a “/” and an “@” offer while a message is being written.
   post("commands", commandsQuery, async (where) => ({ commands: await findCommands(bb.sdk, where, state.known) }));

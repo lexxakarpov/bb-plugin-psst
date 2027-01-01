@@ -131,7 +131,7 @@ private struct OpeningLabel: View {
     }
     private var title: String {
         if let question = model.question { return question }
-        let name = model.route?.threadWords.map { " “\($0)”" } ?? ""
+        let name = model.route?.threadWords.map { " “\(Tags.plain($0, titleOf: model.name(of:)))”" } ?? ""
         return (model.finding ? "Looking for thread" : "Open thread") + name
     }
 }

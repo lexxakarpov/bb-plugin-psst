@@ -7,6 +7,8 @@ const MENTION = /(?<![\w/@:])@(thread|project):([a-z]+_\w+)(?:#msg=\d+)?/g;
 export type NameOf = (kind: "thread" | "project", id: string) => string | null;
 
 export const mentionedThreads = (text: string) => [...text.matchAll(MENTION)].flatMap(([, kind, id]) => (kind === "thread" ? [id!] : []));
+/** How each of them is written there. */
+export const threadTags = (text: string) => new Map([...text.matchAll(MENTION)].flatMap(([whole, kind, id]) => (kind === "thread" ? [[id!, whole] as const] : [])));
 
 /** What bb keeps beside the text of a message for every tag in it, so that it shows the name and leads there. */
 export interface Tag {
