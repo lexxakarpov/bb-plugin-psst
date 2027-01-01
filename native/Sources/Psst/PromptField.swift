@@ -1,8 +1,9 @@
 import AppKit
+import PsstCore
 import SwiftUI
 
-/// A growing text view: Return sends, Shift-Return breaks the line, recognised words are tinted or give way to a chip, and an “@” tags a thread
-/// or a project.
+/// A growing text view: Return sends, Shift-Return breaks the line, recognised words are tinted or give way to a chip, an “@” tags a thread,
+/// a project or a file, and a “/” or a “$” picks a command or a skill.
 struct PromptField: NSViewRepresentable {
     struct Chip: Equatable { let symbol: String, title: String }
     struct Highlight: Equatable {
@@ -34,9 +35,9 @@ struct PromptField: NSViewRepresentable {
     let onPaste: () -> Bool
     /// What a tagged thread or project is called.
     let titleOf: (String) -> String?
-    /// An “@” was typed, or more after it. Nil: the caret is no longer there.
+    /// An “@”, a “/” or a “$” was typed, or more after it. Nil: the caret is no longer there.
     let onSearch: (TagSearch?) -> Void
-    /// A key for the list of threads. Returns false when none is open.
+    /// A key for the list that opens there. Returns false when none is open.
     let onSteer: (Selector) -> Bool
     /// The one line that is left of a folded text was clicked.
     var onUnfold: () -> Void = {}
@@ -124,7 +125,7 @@ struct PromptField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PromptField
         var focused = 0
-        /// The caret is behind an “@”.
+        /// The caret is behind such a sign.
         var searching = false
         init(_ parent: PromptField) { self.parent = parent }
 
@@ -343,11 +344,16 @@ final class PromptTextView: NSTextView {
         scrollRangeToVisible(selectedRange())
     }
 
-    /// The “@” before the caret and all that was typed after it. Names have spaces in them, so it goes on until nothing
-    /// is called like that. An “@” inside a word belongs to an address.
+    /// The sign before the caret and all that was typed after it. A command is one word. Names have spaces in them, so an “@”
+    /// goes on until nothing is called like that. An “@” inside a word belongs to an address.
     private var asked: NSRange? {
         let caret = selectedRange(), text = string as NSString
         guard caret.length == 0, !hasMarkedText() else { return nil }
+        let line = text.lineRange(for: NSRange(location: caret.location, length: 0)).location
+        if let (_, query) = Hints.asked(before: text.substring(with: NSRange(location: line, length: caret.location - line))) {
+            let length = (query as NSString).length + 1
+            return NSRange(location: caret.location - length, length: length)
+        }
         let at = text.range(of: "@", options: .backwards, range: NSRange(location: 0, length: caret.location)).location
         guard at != NSNotFound, caret.location - at < 100 else { return nil }
         if at > 0, let before = Unicode.Scalar(text.character(at: at - 1)), CharacterSet.alphanumerics.contains(before) || "_@/:".unicodeScalars.contains(before) { return nil }
@@ -357,8 +363,8 @@ final class PromptTextView: NSTextView {
     }
     var search: TagSearch? {
         guard let asked else { return nil }
-        let query = (string as NSString).substring(with: asked).dropFirst().trimmingCharacters(in: .whitespaces)
-        return TagSearch(at: asked.location, query: query, place: { [weak self] in self?.place(of: asked.location) }, take: { [weak self] in self?.tag($0) })
+        let typed = (string as NSString).substring(with: asked), query = typed.dropFirst().trimmingCharacters(in: .whitespaces)
+        return TagSearch(sign: String(typed.prefix(1)), at: asked.location, query: query, place: { [weak self] in self?.place(of: asked.location) }, take: { [weak self] in self?.tag($0) })
     }
     private func tag(_ meant: Tagged) {
         guard let asked else { return }

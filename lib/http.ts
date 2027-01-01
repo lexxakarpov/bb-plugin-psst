@@ -7,6 +7,8 @@ import { MAX_MESSAGE, pageBefore, readStep } from "./chat.ts";
 import { editMessage } from "./edit.ts";
 import { explain, stopAgent } from "./errors.ts";
 import { fileQuery, placeQuery, readBytes, readFile } from "./files.ts";
+import { commandsQuery, findCommands, findPaths, pathsQuery } from "./hints.ts";
+import { type Mark, mark, mentionsIn } from "./mentions.ts";
 import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";
 import { createProject, folderOf, projectName } from "./projects.ts";
@@ -23,10 +25,12 @@ import type { Speech } from "./voice.ts";
 const id = z.string().min(1).max(200);
 const target = z.object({ threadId: id }).strict();
 /** A message: words, files already uploaded through /attach, or both. */
-const message = { text: z.string().trim().max(MAX_MESSAGE), attachments: z.array(attachment).max(100).default([]) };
+const message = { text: z.string().trim().max(MAX_MESSAGE), attachments: z.array(attachment).max(100).default([]), marks: z.array(mark).max(200).optional() };
 interface Message {
   text: string;
   attachments: Attachment[];
+  /** The commands and files that were picked for the text. */
+  marks?: Mark[];
 }
 const notEmpty = ({ text, attachments }: Message) => text !== "" || attachments.length > 0;
 const heard = z.string().trim().min(1).max(8000);
@@ -75,8 +79,8 @@ interface Services {
   seen: () => void;
 }
 
-const input = (state: State, { text, attachments }: Message) => [
-  ...(text ? [{ type: "text" as const, text, mentions: state.tags(text) }] : []),
+const input = (state: State, { text, attachments, marks = [] }: Message) => [
+  ...(text ? [{ type: "text" as const, text, mentions: mentionsIn(text, state.tags(text), marks) }] : []),
   ...attachments,
 ];
 
@@ -258,6 +262,9 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     }),
     ({ text, shown, ...wanted }) => services.router.find(text, wanted, shown),
   );
+  // What a “/” and an “@” offer while a message is being written.
+  post("commands", commandsQuery, async (where) => ({ commands: await findCommands(bb.sdk, where, state.known) }));
+  post("paths", pathsQuery, async (where) => ({ paths: await findPaths(bb.sdk, where, state.known) }));
   post("project", z.strictObject({ name: projectName }), async ({ name }) => {
     const created = await createProject(bb, name, folderOf(services.settings().projectsFolder));
     await state.reload();

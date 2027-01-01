@@ -57,7 +57,8 @@ Type or say what needs doing. Psst finds the project and the model in your words
 with Git you also choose where the thread works: in the **project folder**, right in your files, or in a **new worktree** on a branch
 of its own. A new project takes one sentence, or a name.
 
-Drop pictures and files on the notch, paste them, or capture the screen. **@** tags threads and projects.
+Drop pictures and files on the notch, paste them, or capture the screen. **@** tags threads, projects and files, and **/** lists
+the commands and skills of the agent.
 
 ### See what needs you
 

@@ -2,6 +2,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { givenName } from "./attachments.ts";
 import { letterOf, type Sender } from "./letters.ts";
+import { linkPaths, type Mark, marksOf } from "./mentions.ts";
 import { type ChatPart, splitMessage } from "./parts.ts";
 import { concept, foldedTurn, oneLine, type Row, type Step, summary, type System, toSteps, troubles, type Work } from "./steps.ts";
 
@@ -20,6 +21,8 @@ export interface ChatItem {
   from?: Sender;
   /** One the user can still change: the number bb knows it by. */
   edit?: number;
+  /** What was picked for it from a list. */
+  marks?: Mark[];
   /** It came while the agent was at work, and bb cannot take an agent back to the middle of its turn. */
   midway?: true;
 }
@@ -60,12 +63,14 @@ function open(rows: (Work | System)[], running: boolean): ChatItem[] {
 
 type Said = Extract<Row, { kind: "conversation" }>;
 /** bb lets the user edit the same ones in its own window. All of their text goes back into the field. */
-function changes(row: Said, whole: string): Pick<ChatItem, "edit" | "midway"> & { text?: string } {
+function changes(row: Said, whole: string): Pick<ChatItem, "edit" | "midway" | "marks"> & { text?: string } {
   if (row.role !== "user" || row.initiator !== "user") return {};
   const { kind, status, isGrouped } = row.turnRequest;
   if (kind === "steer") return { midway: true };
   const can = kind === "message" && status === "accepted" && !isGrouped && !row.attachments?.imageUrls.length && whole.length <= MAX_MESSAGE;
-  return can ? { text: whole, edit: row.sourceSeqStart } : {};
+  if (!can) return {};
+  const marks = marksOf(row.text, row.mentions);
+  return { text: whole, edit: row.sourceSeqStart, ...(marks.length ? { marks } : {}) };
 }
 
 function message(row: Said): ChatItem[] {
@@ -74,6 +79,8 @@ function message(row: Said): ChatItem[] {
   if (letter && "step" in letter) return [{ ...blank, id: row.id, role: "work", steps: [letter.step] }];
   const whole = (letter?.text ?? row.text).trim();
   const text = whole.slice(0, MAX_TEXT);
+  const before = row.text.length - row.text.trimStart().length;
+  const drawn = () => linkPaths(text, letter || row.role !== "user" ? [] : row.mentions?.map((one) => ({ ...one, start: one.start - before, end: one.end - before })));
   const sent = row.attachments;
   const parts: ChatPart[] = [
     ...(sent?.localImagePaths ?? []).map((path) => ({ kind: "image", source: "attachment", path, alt: "" }) as const),
@@ -84,7 +91,7 @@ function message(row: Said): ChatItem[] {
     }),
   ];
   // Only an agent's pictures and pages are taken out of the text around them.
-  if (text) parts.push(...(row.role === "user" ? [{ kind: "text", text } as const] : splitMessage(text)));
+  if (text) parts.push(...(row.role === "user" ? [{ kind: "text", text: drawn() } as const] : splitMessage(text)));
   if (letter) return [{ ...blank, id: row.id, role: "user", text, parts, from: letter.from }];
   if (!parts.length) return [];
   return [{ ...blank, id: row.id, role: row.role, text, parts, ...changes(row, whole) }];

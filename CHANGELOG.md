@@ -14,6 +14,14 @@
   As in bb, the choice is kept for each provider, and a model without it goes back to the usual speed.
 - **Context.** A small ring beside the model of an open thread shows how full the context of its agent is. It turns orange at 75 %
   and red at 90 %, as in bb. The numbers stand at the foot of the list of models.
+- **Commands and skills.** Type “/” in any field, and a list shows the skills and commands the agent has there, with a line about
+  each: for a new task and in an open thread. “$” lists the skills alone. “/clear” and “/compact” go as soon as you choose them.
+- **Files and folders with “@”.** Beside threads and projects, “@” now finds the files and folders of the project. In the message
+  stands only the name, the agent gets the whole path. In a sent message a click on the name opens the file.
+
+**Fixed**
+
+- A message with a command or a file in it that has a hyphen in its name, such as “/code-review”, can be edited again.
 
 ## 0.2.2
 

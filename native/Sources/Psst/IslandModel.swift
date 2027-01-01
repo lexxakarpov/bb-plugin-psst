@@ -85,7 +85,7 @@ final class IslandModel {
     @ObservationIgnored var systemKeys: Set<Chord> = []
     /// Another app was there first, or macOS itself.
     var refusedKeys: [Chord] = []
-    /// The “@” in the text that something is looked for, and the row that Enter takes.
+    /// The “@”, the “/” or the “$” in the text that something is looked for, and the row that Enter takes.
     var tagSearch: TagSearch?
     /// The threads that are named in the words, by the desk. The question on screen is about `asking`, and Enter takes `choiceRow`.
     var mentioned: [Desk: [Mention]] = [:]
@@ -96,7 +96,13 @@ final class IslandModel {
     /// Who has got the message already, if it did not reach everybody.
     @ObservationIgnored var reached: (text: String, ids: Set<String>) = ("", [])
     var tagRow: String?
-    /// The “@” whose list the user has closed.
+    /// The user has gone to that row.
+    @ObservationIgnored var rowMoved = false
+    /// The skills and commands, by the place the message goes to, and the files bb has found for the last words behind an “@”.
+    var commands: [String: [Command]] = [:]
+    var foundPaths: (key: String, query: String, paths: [FoundPath])?
+    @ObservationIgnored var lookingForFiles: Task<Void, Never>?
+    /// Where the sign is whose list the user has closed.
     @ObservationIgnored var plainAt: Int?
     /// The thread whose name is being changed, and the name so far.
     var renaming: (id: String, name: String)?

@@ -124,6 +124,18 @@ piece in the text, green for a thread and blue for a project, and the agent gets
 leaves the “@” as it is. A new thread goes into the first project you have tagged, unless you choose another one below the
 text.
 
+**Files and folders.** As soon as you type something after the “@”, the same list also has the files and folders of the project
+with such a name, and in an open thread those bb keeps for it, too. With a “/” in it, as in “@src/pay”, they come first. In the
+message stands the name, in blue, and the agent gets the whole path. Once it is sent, a click on the name opens the file. A task
+without a project has no folder yet, so there is nothing to choose from. To hand over a file from elsewhere, attach it.
+
+**Commands and skills.** Type **/** at the beginning of a word, and a list shows the skills and commands of the agent the message
+goes to, each with a line about it; point at that line to read all of it. Type a part of the name or of the description, and
+choose as above. It stands in the message in violet, and you go on writing what it needs to know. **$** lists the skills alone.
+What is offered is what bb's own field offers: the skills, the commands of the project and your own, “/plan” where the agent can
+plan first, and in an open thread “/clear” and “/compact”, which go as soon as you choose them. If nothing fits, as with
+“/usr/bin”, the list goes away and the words stay as they are.
+
 **Beside a thread in the list.** Point at it, and three buttons appear: a side chat, “Archive” and “Open in bb”.
 
 **A new thread in a project.** Click the name of the project in the list; a plus appears at its end when you point at it. The
@@ -274,7 +286,8 @@ open to the outside. If the server is out of reach, the notch says “No connect
 | ⌥A with ↓ or ↑ | next or previous active thread |
 | ⌥⌥, holding the second press, with ↓ or ↑ | the same from any other app |
 | Enter | create a thread, or answer in a chat |
-| @ | tag a thread or a project |
+| @ | tag a thread, a project, a file or a folder |
+| / or $ | choose a command or a skill, or only a skill |
 | ↑ | in the empty field of a chat: edit your last message, first of all one that still waits |
 | ⌘Enter | create a thread and open it in bb; while the agent works, queue the message, or send it at once if Enter queues it |
 | ⌘D | start or stop dictating |

@@ -413,6 +413,31 @@ expect([ContextUse(used: 288, size: 8192), ContextUse(used: 86_400, size: 200_00
 expect([0, 74.4, 74.6, 89.6, 130].map { ContextUse(used: $0, size: 100) }.map { "\($0.percent) \($0.level)" }, ["0 usual", "74 usual", "75 high", "90 full", "100 full"], "it takes a colour when it gets full, and never holds more than all")
 expect(ContextUse(used: 5, size: 0).percent, 0, "nobody knows how much it holds")
 
+// What a “/”, a “$” and an “@” offer.
+expect(["/re", "say (/re", "a /", "$", "cost $5", "src/app", "and/or ", "/re view", "a\u{FFFC}/re", "/usr/bin"].map { Hints.asked(before: $0).map { $0.sign + "|" + $0.query } ?? "" },
+       ["/|re", "/|re", "/|", "$|", "$|5", "", "", "", "/|re", "/|usr/bin"], "a sign counts only at the beginning of a word")
+func command(_ name: String, _ source: String = "skill", _ origin: String = "user", about: String? = nil) -> Command {
+    try! JSONDecoder().decode(Command.self, from: JSONSerialization.data(withJSONObject: ["name": name, "about": about ?? NSNull(), "source": source, "origin": origin, "signs": source == "skill" ? ["/", "$"] : ["/"], "goes": false] as [String: Any]))
+}
+let commands = [command("plan", "command"), command("clear", "command", "builtin"), command("code-review", about: "Looks for bugs"), command("kit:review"), command("recap"), command("review", "command", "project")]
+func meant(_ query: String, _ sign: String = "/") -> [String] { Command.meant(by: query, behind: sign, of: commands).map(\.name) }
+expect(meant(""), ["code-review", "kit:review", "recap", "review", "plan", "clear"], "skills first, and what the agent brings along last")
+expect(meant("review"), ["review", "kit:review", "code-review"], "the one of that name first")
+expect(meant("Re"), ["kit:review", "recap", "code-review", "review"], "each sort stays together")
+expect([meant("crv"), meant("bugs"), meant("", "$"), meant("5"), meant("zz")], [["code-review"], ["code-review"], ["code-review", "kit:review", "recap"], [], []], "letters in their order, words of the description, and no numbers")
+
+let app = try! JSONDecoder().decode(FoundPath.self, from: Data(#"{"path":"src/app.ts","name":"app.ts","folder":false,"stored":false}"#.utf8)).mark
+let src = try! JSONDecoder().decode(FoundPath.self, from: Data(#"{"path":"src","name":"src","folder":true,"stored":false}"#.utf8)).mark
+let log = try! JSONDecoder().decode(FoundPath.self, from: Data(#"{"path":"run.log","name":"run.log","folder":false,"stored":true}"#.utf8)).mark
+expect([app, src, log].map { $0.text + " " + $0.short }, ["@src/app.ts @app.ts", "@src/ @src/", "@thread-storage:run.log @run.log"], "bb gets the whole way, the field shows the name")
+expect(command("tidy").mark("$").body["resource"] as? [String: String], ["kind": "command", "label": "tidy", "trigger": "$", "name": "tidy", "source": "skill", "origin": "user"], "as bb keeps it")
+let picked = [src, app, command("review").mark("/"), command("review-all").mark("/")]
+func standing(_ text: String) -> [String] { Picked.found(picked, in: text).map { (text as NSString).substring(with: $0.place) } }
+expect(standing("🙂 /review @src/app.ts:12 (/review-all) in @src/."), ["/review", "@src/app.ts", "/review-all", "@src/"], "each word as a whole")
+expect(standing("/reviews a/review /review/it @src/b.ts @src/app.tsx /review:it"), [], "a part of another word is none")
+expect([Hints.list(names: ["a", "b", "c", "d", "e"], files: ["f"], loose: ["g"], query: "x"), Hints.list(names: ["a"], files: ["f"], loose: ["g"], query: "x/"), Hints.list(names: ["a"], files: [], loose: ["g"], query: "x")],
+       [["a", "b", "c", "d", "f", "e", "g"], ["f", "a", "g"], ["a", "g"]], "the best names stay where they are when the files come")
+
 // What was said to the island goes out of every reading, wherever a new one puts it.
 var cuts = Cuts()
 cuts.cut("the second one", from: "send it to mint: it is ready, the second one")

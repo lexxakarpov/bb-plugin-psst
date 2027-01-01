@@ -1,4 +1,5 @@
 import Foundation
+import PsstCore
 
 struct LaunchConfig: Decodable {
     let endpoint: URL, token: String, pidFile: String, serverPid: Int32
@@ -110,6 +111,17 @@ final class Client {
     func find(_ text: String, named name: String?, in projectId: String?, shown: [String] = []) async throws -> Answer<[String]> {
         let body: [String: Any] = ["text": text, "threadWords": name ?? NSNull(), "projectId": projectId ?? NSNull(), "shown": shown]
         return try JSONDecoder().decode(Answer<[String]>.self, from: try await post("find", body))
+    }
+
+    /// `place`: the thread the message goes to, or the project, the provider and the model of a new one.
+    func commands(_ place: [String: Any]) async throws -> [Command] {
+        struct Found: Decodable { let commands: [Command] }
+        return try JSONDecoder().decode(Found.self, from: try await post("commands", place)).commands
+    }
+    func paths(_ query: String, _ place: [String: Any]) async throws -> [FoundPath] {
+        struct Found: Decodable { let paths: [FoundPath] }
+        let asked = place.filter { $0.key == "threadId" || $0.key == "projectId" }.merging(["query": query]) { $1 }
+        return try JSONDecoder().decode(Found.self, from: try await post("paths", asked)).paths
     }
 
     /// Hands a file to bb and returns what a message refers to it by.

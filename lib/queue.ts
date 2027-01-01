@@ -3,7 +3,7 @@ import { z } from "zod";
 import { attachment, givenName } from "./attachments.ts";
 import { MAX_MESSAGE } from "./chat.ts";
 import { rewritten } from "./edit.ts";
-import { type NameOf, plainMentions, type Tag } from "./mentions.ts";
+import { type Mark, mark, marksOf, type NameOf, plainMentions, type Tag } from "./mentions.ts";
 import type { ChatPart } from "./parts.ts";
 import { oneLine } from "./steps.ts";
 
@@ -24,6 +24,8 @@ export interface Queued {
   title: Timed;
   /** The words as they were written, for the field. Null: they cannot be changed. */
   text: string | null;
+  /** What was picked for it from a list. */
+  marks: Mark[];
   /** The files that go with it. */
   files: ChatPart[];
   /** The thread that has written it. Null: the user has. */
@@ -159,6 +161,7 @@ export function toQueue(rows: readonly Row[], around: Around): Queued[] {
       id: row.id,
       title: titleOf(row, text, files, around.nameOf),
       text: row.editable && !going && whole ? text : null,
+      marks: shown.flatMap((part) => (part.type === "text" ? marksOf(part.text, part.mentions) : [])),
       files,
       from: row.initiator === "agent" && row.senderThreadId && row.payload.kind !== "retry" ? around.nameOf("thread", row.senderThreadId) ?? "another thread" : null,
       waits: waitOf(row, around),
@@ -193,7 +196,7 @@ export const queueAction = z.discriminatedUnion("do", [
   z.strictObject({ do: z.literal("hold"), ...one }),
   z.strictObject({ do: z.literal("release"), ...one }),
   z
-    .strictObject({ do: z.literal("change"), ...one, updatedAt: z.number(), text: z.string().trim().max(MAX_MESSAGE), attachments: z.array(attachment).max(100).default([]) })
+    .strictObject({ do: z.literal("change"), ...one, updatedAt: z.number(), text: z.string().trim().max(MAX_MESSAGE), attachments: z.array(attachment).max(100).default([]), marks: z.array(mark).max(200).optional() })
     .refine(({ text, attachments }) => text !== "" || attachments.length > 0),
 ]);
 export type QueueAction = z.infer<typeof queueAction>;

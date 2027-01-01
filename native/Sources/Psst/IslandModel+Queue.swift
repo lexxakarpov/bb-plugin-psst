@@ -72,7 +72,7 @@ extension IslandModel {
         // Put into another place or a group meanwhile, it is still the same message.
         let now = chat(of: id)?.queue.first { $0.id == message.id }
         let mark = now?.text == message.text && now?.files == message.files ? now!.updatedAt : message.updatedAt
-        return try await tell("change", message.id, in: id, ["updatedAt": mark, "text": text, "attachments": try await upload(files, to: project)]).gone != true
+        return try await tell("change", message.id, in: id, ["updatedAt": mark, "text": text, "marks": Tags.picked(in: text), "attachments": try await upload(files, to: project)]).gone != true
     }
 
     // MARK: Holding

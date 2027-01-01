@@ -21,6 +21,7 @@ import {
 import { type Ask, askOf } from "./asks.ts";
 import { type Background, inBackground } from "./background.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
+import type { Actions, Listed as Told } from "./hints.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
 import { type Mode, modesOf } from "./mode.ts";
 import type { ChatPart } from "./parts.ts";
@@ -167,6 +168,9 @@ export class State {
   /** The speeds of each model on each machine, those too that bb offers only where they are in use already. */
   private speeds = new Map<string, Tier[]>();
   readonly chosen: Chosen;
+  /** What bb's field offers with each provider, and what the agent of a thread has named by itself. */
+  private readonly actions = new Map<string, Actions>();
+  private readonly told = new Map<string, readonly Told[]>();
   /** What a plugin is called that holds messages back. */
   private readonly plugins = new Map<string, string>();
   /** Of every thread seen so far, archived and hidden ones too. null: there is no such thread. */
@@ -264,6 +268,14 @@ export class State {
       return { kind, threadId: id, ...(projectId ? { projectId } : {}), label };
     });
   }
+
+  /** What the lists of commands and files need to know. */
+  readonly known = {
+    actionsOf: (providerId: string) => this.actions.get(providerId) ?? [],
+    isPersonal: (projectId: string) => this.projects.some(({ id, personal }) => id === projectId && personal),
+    hostOf: (providerId: string, model?: string) => this.models.find((one) => one.providerId === providerId && (!model || one.id === model))?.hosts[0],
+    toldIn: (threadId: string) => this.told.get(threadId) ?? [],
+  };
 
   /** Asks bb for the titles of threads that are in no list. */
   private async learn(ids: string[]) {
@@ -432,6 +444,7 @@ export class State {
           modes: hostId ? { [hostId]: modesOf(capabilities.permissionModes, options.permissionCeiling) } : {},
           tiers: hostId ? { [hostId]: tiersOf(provider, model) } : {},
         }));
+        this.actions.set(providerId, provider.composerActions ?? []);
         this.speeds.set(speedKey(hostId, providerId), tiersOf(provider));
         for (const model of [...(options?.selectedOnlyModels ?? []), ...(options?.models ?? [])]) this.speeds.set(speedKey(hostId, providerId, model.model), tiersOf(provider, model));
         return { hostId, providerId, models: models?.length ? models : null };
@@ -550,6 +563,7 @@ export class State {
     await this.nameThreads(items);
     const named = namedIn(waiting);
     await Promise.all([this.learn([...mentionedThreads(named.text), ...named.threads]), this.namePlugins(named.plugins)]);
+    if ("providerCommands" in timeline && timeline.providerCommands) this.told.set(threadId, timeline.providerCommands);
     const usage = ("contextWindowUsage" in timeline && timeline.contextWindowUsage) || null;
     const host = ("environment" in thread && thread.environment?.hostId) || null;
     return {

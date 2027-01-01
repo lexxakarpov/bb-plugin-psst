@@ -164,6 +164,8 @@ struct ChatItem: Decodable, Identifiable, Equatable {
     var from: Sender?
     /// The number bb knows it by, if the user can still change it.
     var edit: Int?
+    /// What was picked for it from a list.
+    var marks: [Picked]?
     /// It came while the agent was at work, and bb cannot take an agent back to the middle of its turn.
     var midway: Bool?
     var own: Bool { role == .user && from == nil }
@@ -290,6 +292,8 @@ struct Queued: Decodable, Identifiable, Equatable {
     let id: String, title: Timed
     /// The words as they were written. Nil: they cannot be changed.
     let text: String?
+    /// What was picked for it from a list.
+    var marks: [Picked]?
     let files: [ChatPart]
     /// The thread that has written it. Nil: the user has.
     let from: String?

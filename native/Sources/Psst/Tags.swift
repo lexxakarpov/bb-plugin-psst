@@ -1,25 +1,41 @@
 import AppKit
+import PsstCore
 
-/// An “@” somebody has just typed, and what followed it so far.
+/// An “@”, a “/” or a “$” somebody has just typed, and what followed it so far.
 struct TagSearch {
-    let at: Int, query: String
-    /// Where the “@” is in the window.
+    let sign: String, at: Int, query: String
+    /// Where the sign is in the window.
     let place: @MainActor () -> CGRect?
     /// Puts a tag there instead.
     let take: @MainActor (Tagged) -> Void
 }
-/// What an “@” may mean.
+/// What it may mean. A command has the sign with it that was typed.
 enum Tagged: Identifiable, Equatable {
-    case thread(ThreadInfo), project(Project)
-    var id: String { switch self { case .thread(let thread): thread.id; case .project(let project): project.id } }
-    var name: String { switch self { case .thread(let thread): thread.title; case .project(let project): project.name } }
-    var source: String { switch self { case .thread: "@thread:" + id; case .project: "@project:" + id } }
+    case thread(ThreadInfo), project(Project), path(FoundPath), command(Command, String)
+    var id: String {
+        switch self { case .thread(let thread): thread.id; case .project(let project): project.id; case .path(let path): path.mark.text; case .command(let command, let sign): command.source + sign + command.name }
+    }
+    var name: String {
+        switch self { case .thread(let thread): thread.title; case .project(let project): project.name; case .path(let path): path.name; case .command(let command, _): command.name }
+    }
+    var mark: Picked? { switch self { case .thread, .project: nil; case .path(let path): path.mark; case .command(let command, let sign): command.mark(sign) } }
+    /// How it is written in the message.
+    var source: String { switch self { case .thread: "@thread:" + id; case .project: "@project:" + id; case .path, .command: mark?.text ?? "" } }
 }
 
 /// Threads and projects named in a message. bb writes `@thread:thr_…` and `@project:proj_…`, and so does the text the
-/// island keeps. In a field the tag is one piece that bears the name.
+/// island keeps. In a field the tag is one piece that bears the name, and so is a command or a file that was picked.
 @MainActor
 enum Tags {
+    /// What was picked for the messages that are being written, by the word that stands for it there.
+    static var marks: [String: Picked] = [:]
+    static func keep(_ picked: [Picked]) { for mark in picked { marks[mark.text] = mark } }
+    /// Those in this text, as bb wants them.
+    static func picked(in text: String) -> [[String: Any]] {
+        var seen: Set<String> = []
+        return Picked.found(marks.values, in: text).filter { seen.insert($0.mark.text).inserted }.map(\.mark.body)
+    }
+
     private static let pattern = try! NSRegularExpression(pattern: #"(?<![\w/@:])@(thread:(?=thr_)|project:(?=proj_))(\w+)(?:#msg=\d+)?"#)
     private static func matches(in text: String) -> [NSTextCheckingResult] {
         guard text.contains("@thread:") || text.contains("@project:") else { return [] }
@@ -49,6 +65,10 @@ enum Tags {
             let source = whole.substring(with: place)
             return (place: place, piece: Piece(source, title, Cell(title, font, NSColor(source.hasPrefix("@project:") ? Ink.project : Ink.thread))))
         }
+        for (place, mark) in Picked.found(marks.values, in: text) where !pieces.contains(where: { NSIntersectionRange($0.place, place).length > 0 }) {
+            let sign = String(mark.short.prefix(1)), name = String(mark.short.dropFirst())
+            pieces.append((place, Piece(mark.text, name, Cell(name, font, NSColor(mark.isPath ? Ink.project : Ink.model), mark: sign))))
+        }
         for one in heard {
             guard let chip = one.chip, case let place = one.place(in: whole), place.length > 0, !pieces.contains(where: { NSIntersectionRange($0.place, place).length > 0 }) else { continue }
             pieces.append((place, Piece(one.words, chip.symbol + chip.title, ChipCell(chip, font, one.color))))
@@ -62,7 +82,8 @@ enum Tags {
     }
     static func plain(_ text: String, titleOf: (String) -> String?) -> String {
         let result = NSMutableString(string: text)
-        for (place, title) in named(text, titleOf: titleOf).reversed() { result.replaceCharacters(in: place, with: "@" + title) }
+        let names = named(text, titleOf: titleOf).map { ($0.place, "@" + $0.title) } + Picked.found(marks.values, in: text).map { ($0.place, $0.mark.short) }
+        for (place, name) in names.sorted(by: { $0.0.location > $1.0.location }) { result.replaceCharacters(in: place, with: name) }
         return result as String
     }
     /// What a tag or a chip looks like, and nil for any other letter.

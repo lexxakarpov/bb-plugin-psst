@@ -15,48 +15,6 @@ extension IslandModel {
         edit(text)
     }
 
-    /// What an “@” may mean. The names that start with the words come first, those of projects before those of threads, and
-    /// the name of a project stands for its threads, too. A new task needs a project first, a chat has one already.
-    var taggable: [Tagged] {
-        guard let query = tagSearch?.query else { return [] }
-        let places = projects.filter { !$0.personal }.map(Tagged.project)
-        let others = threads.filter { desk != .chat || $0.id != pinnedId }.map(Tagged.thread)
-        guard !query.isEmpty else { return desk == .chat ? others + places : places + others }
-        func rank(_ item: Tagged) -> Int? {
-            let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-            if let found = item.name.range(of: query, options: options) { return found.lowerBound == item.name.startIndex ? 0 : 1 }
-            guard case .thread(let thread) = item else { return nil }
-            return thread.projectName.range(of: query, options: options) == nil ? nil : 2
-        }
-        let all = places + others, ranks = all.map(rank)
-        return (0...2).flatMap { wanted in zip(all, ranks).filter { $1 == wanted }.map(\.0) }
-    }
-    func search(_ next: TagSearch?) {
-        if next?.at != plainAt { plainAt = nil }
-        let fresh = menu != .thread || next?.query != tagSearch?.query
-        tagSearch = next
-        let first = plainAt == nil ? taggable.first : nil
-        if fresh { tagRow = first?.id }
-        if first != nil { menu = .thread } else if menu == .thread { menu = nil }
-    }
-    /// The keys that belong to the list while it is open. The caret stays in the text.
-    func steer(_ key: Selector) -> Bool {
-        if shownMenu == .which { return steerChoice(key) }
-        guard menu == .thread else { return key == #selector(NSResponder.moveUp(_:)) && takeBack() }
-        let rows = taggable, at = rows.firstIndex { $0.id == tagRow } ?? 0
-        switch key {
-        case #selector(NSResponder.moveDown(_:)): if at + 1 < rows.count { tagRow = rows[at + 1].id }
-        case #selector(NSResponder.moveUp(_:)): if at > 0 { tagRow = rows[at - 1].id }
-        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)): if rows.indices.contains(at) { tag(rows[at]) }
-        default: return false
-        }
-        return true
-    }
-    func tag(_ item: Tagged) {
-        tagSearch?.take(item)
-        closeMenu()
-    }
-
     func edit(_ text: String) {
         if desk == .chat {
             reply = text
@@ -82,7 +40,7 @@ extension IslandModel {
         Task {
             try? await Task.sleep(for: .milliseconds(layer == .composer ? 0 : 450))
             draftFiles.removeAll(where: files.contains)
-            if draft == sent { write("") }
+            if draft == sent { write(""); forgetMarks() }
         }
     }
     /// Every thread keeps what was written to it.
@@ -106,11 +64,13 @@ extension IslandModel {
         guard !busy else { return }
         // bb cannot take an agent back into the middle of its work, where some messages have reached it.
         guard let seq = item.edit, chat(of: id)?.editable == true else { return say("This message can’t be edited") }
+        Tags.keep(item.marks ?? [])
         take(back: .said(seq), item.text, item.parts, in: id)
     }
     /// The same with one that still waits. It does not go while it is being changed, and keeps its place.
     func change(_ message: Queued, in id: String) {
         guard !busy, !handled.contains(message.id), let text = message.text else { return }
+        Tags.keep(message.marks ?? [])
         take(back: .queued(message), text, message.files, in: id)
     }
     private func take(back what: Edit.What, _ text: String, _ parts: [ChatPart], in id: String) {
@@ -139,7 +99,7 @@ extension IslandModel {
         if let ready = media.ready(part, in: id) { take(ready) } else { Task { if let picture = try? await media.image(part, in: id) { take(picture) } } }
     }
     /// ↑ in the empty field: the last message once more, as in a terminal.
-    private func takeBack() -> Bool {
+    func takeBack() -> Bool {
         guard desk == .chat, let chat, chat.id == pinnedId, reply.isEmpty, replyFiles.isEmpty, arriving == 0, !dictating, !busy, editing == nil else { return false }
         // What still waits was written last.
         if let last = chat.queue.last(where: { $0.from == nil && $0.text != nil }) { change(last, in: chat.id); return true }

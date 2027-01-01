@@ -252,7 +252,8 @@ extension IslandModel {
             return fail("bb has not answered yet. Try again in a second.", in: here)
         }
         let task = task, name = wantsProject ? route?.newProject : nil
-        var body: [String: Any] = ["text": linked(task, on: .composer)]
+        let text = linked(task, on: .composer)
+        var body: [String: Any] = ["text": text, "marks": Tags.picked(in: text)]
         if let model { body["providerId"] = model.providerId; body["model"] = model.id }
         if let effort { body["reasoningLevel"] = effort }
         if let mode { body["permissionMode"] = mode.rawValue }
@@ -327,7 +328,7 @@ extension IslandModel {
     private func message(_ text: String, _ files: [Attachment], to id: String, in project: String) async throws -> [String: Any]? {
         // It is for the model that was chosen for it, and for no other.
         if let change = switches[id], await !change.value { return nil }
-        var body: [String: Any] = ["threadId": id, "text": text, "attachments": try await upload(files, to: project)]
+        var body: [String: Any] = ["threadId": id, "text": text, "marks": Tags.picked(in: text), "attachments": try await upload(files, to: project)]
         if let mode = allowing[id] { body["permissionMode"] = mode.rawValue }
         // Another model may not be as fast. bb looks only at its provider, and would leave the thread at a speed it does not have.
         if let tier = Tier.change(from: chat(of: id)?.tier, to: speeding[id], tiers(of: id)) { body["serviceTier"] = tier }
@@ -358,6 +359,7 @@ extension IslandModel {
             // What was attached meanwhile is for the next one.
             let later = (addressee == id ? replyFiles : unsent[id]?.files ?? []).filter { file in !files.contains { $0.id == file.id } }
             if edit != nil { endEdit(in: id, more: later) } else if addressee == id { clearReply(); replyFiles = later } else { unsent[id] = later.isEmpty ? nil : ("", later) }
+            forgetMarks()
             sent = Voice.now
             busy = false
             if layer == .live { go(.collapsed) } else if edit == nil { await reloadChat(id) }

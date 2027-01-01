@@ -26,7 +26,7 @@ struct Spot: NSViewRepresentable {
     }
     func updateNSView(_ mark: Mark, context: Context) {}
 }
-/// A field where an “@” opens the list of threads and projects. The list hangs from the “@” and follows it when the field grows.
+/// A field where an “@”, a “/” or a “$” opens a list. It hangs from the sign and follows it when the field grows.
 private struct TagField: ViewModifier {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
@@ -51,7 +51,7 @@ struct MenuLayer: View {
                 case .project: 232
                 case .model, .runs: MenuKind.modelsWidth
                 case .workspace: 292
-                case .thread: 300
+                case .thread: model.tagSearch?.sign == "@" ? 340 : 400
                 case .which: 320
                 case .settings: 334
                 case .attach: 0
@@ -182,13 +182,13 @@ struct OptionRows<Option, Label: View>: View {
     }
 }
 
-/// What an “@” may mean. The names are typed in the message itself, so there is no field.
+/// What an “@”, a “/” or a “$” may mean. The names are typed in the message itself, so there is no field.
 private struct TagMenu: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
         OptionRows(options: model.taggable, key: \.id, chosen: nil,
                    // Enter always takes one, also when the pointer has left the list.
-                   cursor: Binding { model.tagRow } set: { if let id = $0 { model.tagRow = id } }, pick: model.tag) { item in
+                   cursor: Binding { model.tagRow } set: { if let id = $0 { model.point(at: id) } }, pick: model.tag) { item in
             switch item {
             case .thread(let thread):
                 StatusDot(status: thread.status, background: thread.background).frame(width: 15)
@@ -198,8 +198,22 @@ private struct TagMenu: View {
                 Image(systemName: "folder").font(.system(size: 11)).foregroundStyle(Ink.faint).frame(width: 15)
                 Text(project.name).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1).layoutPriority(1)
                 Text("project").font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1)
+            case .path(let path):
+                Image(systemName: path.folder ? "folder" : "doc").font(.system(size: 11)).foregroundStyle(Ink.faint).frame(width: 15)
+                Text(path.name + (path.folder ? "/" : "")).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                // The end of the way tells more than its beginning.
+                Text(path.home).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1).truncationMode(.head).help(path.path)
+            case .command(let command, let sign):
+                let about = [command.hint, command.about].compactMap { $0 }.joined(separator: "  ")
+                Image(systemName: Self.symbol(of: command)).font(.system(size: 11)).foregroundStyle(Ink.faint).frame(width: 15)
+                Text(sign + command.name).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1).layoutPriority(1)
+                Text(about).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1).help(about)
             }
         }
+    }
+    /// The same signs as in bb.
+    private static func symbol(of command: Command) -> String {
+        switch command.way { case "plan": "checklist"; case "goal": "target"; default: command.source == "skill" ? "bolt" : "terminal" }
     }
 }
 
