@@ -226,8 +226,9 @@ It gets a folder with its name in `~/projects`, on the machine where bb runs. �
 the first steps takes another place, and so does a click on the path below the name of a new project. A folder that is there
 already is used as it is. If there is no task, the window creates the project and asks what to do in it.
 
-**A folder you already have.** “Add a folder” in the project picker. Choose it in the window of macOS; if bb runs on another
-machine, type its path there. Nothing in the folder changes. If it belongs to a project, that one is chosen.
+**A folder you already have.** “New project”, then “Choose a folder…”. Choose it in the window of macOS; if bb runs on another
+machine, type its path there. A path in place of the name does the same. Nothing in the folder changes. If it belongs to a
+project, that one is chosen.
 
 ## Files, pictures and voice
 

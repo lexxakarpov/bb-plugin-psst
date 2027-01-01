@@ -245,7 +245,7 @@ private struct ProjectMenu: View {
 
     var body: some View {
         switch making {
-        case .new: NewProject(name: query.isEmpty ? model.route?.newProject ?? "" : query)
+        case .new: NewProject(name: query.isEmpty ? model.route?.newProject ?? "" : query, choose: choose)
         case .folder: FolderPath()
         case nil:
             VStack(spacing: 4) {
@@ -256,10 +256,7 @@ private struct ProjectMenu: View {
                     Text(project.label).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
                 }
                 Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8)
-                VStack(spacing: 0) {
-                    Way(symbol: "plus", weight: .semibold, name: query.isEmpty || known ? Makes.new : "Create “\(query)”", action: name)
-                    Way(symbol: "folder", weight: .regular, name: Makes.folder, action: addFolder)
-                }
+                Onward(symbol: "plus", weight: .semibold, name: query.isEmpty || known ? Makes.new : "Create “\(query)”", action: name)
             }
         }
     }
@@ -268,30 +265,10 @@ private struct ProjectMenu: View {
         withAnimation(Motion.small) { making = .new }
     }
     /// With the window of macOS, if the folders of this Mac are those of bb.
-    private func addFolder() {
+    private func choose() {
         guard model.snapshot?.here == true else { return withAnimation(Motion.small) { making = .folder } }
         model.closeMenu()
         model.onAddFolder?()
-    }
-
-    private struct Way: View {
-        let symbol: String, weight: Font.Weight, name: String
-        let action: () -> Void
-        @State private var hovering = false
-        var body: some View {
-            Button(action: action) {
-                HStack(spacing: 8) {
-                    Image(systemName: symbol).font(.system(size: 11, weight: weight)).frame(width: 15)
-                    Text(name).font(.system(size: 12.5)).lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(hovering ? Ink.text : Ink.soft)
-                .padding(.horizontal, 10).frame(height: 29)
-                .background(hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).onHover { hovering = $0 }
-        }
     }
 }
 
@@ -351,17 +328,48 @@ private struct WorkspaceMenu: View {
     }
 }
 
-/// Only the name is asked for. The folder is the one in the settings.
+/// A line that leads on, below a list or a field.
+private struct Onward: View {
+    let symbol: String, weight: Font.Weight, name: String
+    let action: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 11, weight: weight)).frame(width: 15)
+                Text(name).font(.system(size: 12.5)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(hovering ? Ink.text : Ink.soft)
+            .padding(.horizontal, 10).frame(height: 29)
+            .background(hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovering = $0 }
+    }
+}
+
+/// A name is enough: the folder is the one in the settings. Or one that is there already is chosen in its place.
 private struct NewProject: View {
     @Environment(IslandModel.self) private var model
     @State var name: String
+    let choose: () -> Void
     var body: some View {
-        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(alignment: .leading, spacing: 3) {
-            Asked(symbol: "folder.badge.plus", prompt: "Project name", text: $name, ready: !typed.isEmpty, does: "Create the project") { model.addProject(typed) }
-            Place(folder: model.settings?.projectsFolder ?? "~/projects", name: typed.isEmpty ? "…" : typed).padding(.leading, 25)
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines), isPath = typed.hasPrefix("/") || typed.hasPrefix("~")
+        VStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
+                Asked(symbol: isPath ? "folder" : "folder.badge.plus", prompt: "Project name", text: $name, ready: !typed.isEmpty, does: isPath ? Makes.there : "Create the project") {
+                    if isPath { model.addProject(of: typed) } else { model.addProject(typed) }
+                }
+                Group {
+                    if isPath { Text(Makes.there).font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1) } else { Place(folder: model.settings?.projectsFolder ?? "~/projects", name: typed.isEmpty ? "…" : typed) }
+                }
+                .padding(.leading, 25)
+            }
+            .padding(.leading, 9).padding(.trailing, 4).padding(.vertical, 5)
+            Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8)
+            Onward(symbol: "folder", weight: .regular, name: Makes.choose, action: choose)
         }
-        .padding(.leading, 9).padding(.trailing, 4).padding(.vertical, 5)
     }
 
     /// Where it will be. A click takes another folder for it, and for those after it.
@@ -386,7 +394,7 @@ private struct FolderPath: View {
     var body: some View {
         let typed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 3) {
-            Asked(symbol: "folder", prompt: "Path of the folder", text: $path, ready: typed.hasPrefix("/") || typed.hasPrefix("~"), does: Makes.folder) { model.addProject(of: typed) }
+            Asked(symbol: "folder", prompt: "Path of the folder", text: $path, ready: typed.hasPrefix("/") || typed.hasPrefix("~"), does: Makes.there) { model.addProject(of: typed) }
             Text("Where bb runs, from ~ or /").font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1).padding(.leading, 25)
         }
         .padding(.leading, 9).padding(.trailing, 4).padding(.vertical, 5)

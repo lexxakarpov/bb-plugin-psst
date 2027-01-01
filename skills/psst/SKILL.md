@@ -50,7 +50,7 @@ Psst is bb in the notch: a small Mac app where the user reads and answers thread
 - The line at the foot of the sidebar shows the limits of the accounts in use, asked once a minute: from the Account Pooler plugin (`bb pool status --json`) if it is on, otherwise those of the accounts bb is signed in with. No line means that nobody knows them.
 - `bb plugin logs psst`: voice service errors, build failures and models that did not answer.
 
-New projects go into the folder in the setting `projectsFolder` (`~/projects` at first; “Projects folder” in the window's settings menu and in the first steps) on the machine of the bb server, under their name; a folder that already exists there is used as it is. “Add a folder” at the foot of the list of projects makes a project of any folder that is there already, without changing anything in it; if it belongs to a project, that one is chosen.
+New projects go into the folder in the setting `projectsFolder` (`~/projects` at first; “Projects folder” in the window's settings menu and in the first steps) on the machine of the bb server, under their name; a folder that already exists there is used as it is. “Choose a folder…” below the name of a new project, or a path in place of the name, makes a project of any folder that is there already, without changing anything in it; if it belongs to a project, that one is chosen.
 
 If screen recording is switched on in System Settings and Psst still asks for it, the entry belongs to a build with another signature. `tccutil reset ScreenCapture app.psst.island` followed by `bb psst restart` removes it; the user then allows it once more. The same goes for `Accessibility`.
 

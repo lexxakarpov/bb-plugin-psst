@@ -248,7 +248,7 @@ final class PanelController {
         choose("Choose", folder: "New projects get their folders in here.") { [self] in model.set("projectsFolder", ($0 as NSString).abbreviatingWithTildeInPath) }
     }
     private func addFolder() {
-        choose("Add", folder: "The folder becomes a project. Nothing in it changes.") { [self] in model.addProject(of: $0) }
+        choose("Choose", folder: "The folder becomes a project. Nothing in it changes.") { [self] in model.addProject(of: $0) }
     }
     private func choose(_ verb: String, folder message: String, then take: @escaping @MainActor (String) -> Void) {
         choose(verb) { picker in

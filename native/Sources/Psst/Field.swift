@@ -93,9 +93,9 @@ enum Way {
     }
 }
 
-/// What makes a project, at the foot of the list of them.
+/// What makes a project: a name, or a folder that is there already.
 enum Makes {
-    static let new = "New project", folder = "Add a folder"
+    static let new = "New project", choose = "Choose a folder…", there = "A folder you already have"
 }
 
 /// Send, under a button that stays down.

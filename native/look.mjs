@@ -91,9 +91,9 @@ ${cases(field.ways, ({ sign }) => words(field.SIGNS[sign][0]))}
     }
 }
 
-/// What makes a project, at the foot of the list of them.
+/// What makes a project: a name, or a folder that is there already.
 enum Makes {
-    static let new = ${words(field.folderWords.make)}, folder = ${words(field.folderWords.add)}
+    static let new = ${words(field.folderWords.make)}, choose = ${words(field.folderWords.choose)}, there = ${words(field.folderWords.there)}
 }
 
 /// Send, under a button that stays down.
