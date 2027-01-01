@@ -1,6 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { modeOf, MODES } from "bb-plugin-quiet-input/core";
-import { createProject, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-input/server";
+import { addFolder, createProject, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-input/server";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
 import { answer, answerAsk } from "./asks.ts";
@@ -263,8 +263,9 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   // What a “/” and an “@” offer while a message is being written.
   post("commands", commandsQuery, async (where) => ({ commands: await findCommands(bb.sdk, where, state.known) }));
   post("paths", pathsQuery, async (where) => ({ paths: await findPaths(bb.sdk, where, state.known) }));
-  post("project", z.strictObject({ name: projectName }), async ({ name }) => {
-    const created = await createProject(bb, name, folderOf(services.settings().projectsFolder));
+  // A new one in the folder for projects, or one made of a folder that is there already.
+  post("project", z.union([z.strictObject({ name: projectName }), z.strictObject({ path: z.string().trim().regex(/^(~|\/)/).max(4000) })]), async (wanted) => {
+    const created = "path" in wanted ? await addFolder(bb, wanted.path) : await createProject(bb, wanted.name, folderOf(services.settings().projectsFolder));
     await state.reload();
     // The model has to learn the new name before it is said.
     void services.router.warm();

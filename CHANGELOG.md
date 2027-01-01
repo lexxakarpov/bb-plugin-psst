@@ -18,6 +18,7 @@
 - **Hold Send** for the other way to send: into the queue, right into the work of the agent, or, for a new task, and open it in bb.
 - **Commands and skills.** Type “/” in any field, and a list shows the skills and commands the agent has there, with a line about
   each: for a new task and in an open thread. “$” lists the skills alone. “/clear” and “/compact” go as soon as you choose them.
+- **Add a folder.** At the foot of the list of projects, beside “New project”: a folder you already have becomes a project.
 - **Files and folders with “@”.** Beside threads and projects, “@” now finds the files and folders of the project. In the message
   stands only the name, the agent gets the whole path. In a sent message a click on the name opens the file.
 

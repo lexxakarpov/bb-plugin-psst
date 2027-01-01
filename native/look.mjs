@@ -30,7 +30,7 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 const does = ({ name, short = name, about }) => `(name: ${words(name)}, short: ${words(short)}, about: ${words(about)})`;
 const WEIGHTS = { 400: "regular", 500: "medium", 600: "semibold", 700: "bold" };
 // The notch is dark, always.
-const shades = `${made("core/look.ts, core/signs.ts and core/queue.ts of the plugin Quiet Input")}
+const shades = `${made("core/look.ts, core/signs.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input")}
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -89,6 +89,11 @@ ${cases(field.ways, ({ about }) => words(about))}
 ${cases(field.ways, ({ sign }) => words(field.SIGNS[sign][0]))}
         }
     }
+}
+
+/// What makes a project, at the foot of the list of them.
+enum Makes {
+    static let new = ${words(field.folderWords.make)}, folder = ${words(field.folderWords.add)}
 }
 
 /// Send, under a button that stays down.

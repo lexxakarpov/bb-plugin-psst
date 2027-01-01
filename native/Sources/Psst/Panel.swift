@@ -181,6 +181,7 @@ final class PanelController {
         model.onLeave = { [weak self] in self?.leaves = true }
         model.onChoose = { [weak self] in self?.choose() }
         model.onChooseFolder = { [weak self] in self?.chooseFolder() }
+        model.onAddFolder = { [weak self] in self?.addFolder() }
         geometry.onStill = { [weak model] in model?.moving = !$0 }
         observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -244,16 +245,22 @@ final class PanelController {
         choose("Attach") { $0.allowsMultipleSelection = true } then: { [self] in model.take($0.map { .file($0) }, for: thread) }
     }
     private func chooseFolder() {
-        choose("Choose") { picker in
+        choose("Choose", folder: "New projects get their folders in here.") { [self] in model.set("projectsFolder", ($0 as NSString).abbreviatingWithTildeInPath) }
+    }
+    private func addFolder() {
+        choose("Add", folder: "The folder becomes a project. Nothing in it changes.") { [self] in model.addProject(of: $0) }
+    }
+    private func choose(_ verb: String, folder message: String, then take: @escaping @MainActor (String) -> Void) {
+        choose(verb) { picker in
             picker.canChooseFiles = false
             picker.canChooseDirectories = true
             picker.canCreateDirectories = true
-            picker.message = "New projects get their folders in here."
+            picker.message = message
             // One that is not there yet: it is made with the first project.
             let now = URL(filePath: ((model.settings?.projectsFolder ?? "~") as NSString).expandingTildeInPath, directoryHint: .isDirectory)
             picker.directoryURL = (try? now.checkResourceIsReachable()) == true ? now : .homeDirectory
-        } then: { [self] in
-            if let folder = $0.first { model.set("projectsFolder", (folder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath) }
+        } then: {
+            if let folder = $0.first { take(folder.path(percentEncoded: false)) }
         }
     }
     private func choose(_ verb: String, _ prepare: (NSOpenPanel) -> Void, then take: @escaping @MainActor ([URL]) -> Void) {

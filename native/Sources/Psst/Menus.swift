@@ -239,12 +239,15 @@ private struct TagMenu: View {
 private struct ProjectMenu: View {
     @Environment(IslandModel.self) private var model
     @State private var query = ""
-    @State private var naming = false
-    @State private var hovering = false
+    @State private var making: Making?
+    private enum Making { case new, folder }
     private var known: Bool { model.projects.contains { $0.label.localizedCaseInsensitiveCompare(query) == .orderedSame } }
 
     var body: some View {
-        if naming { NewProject(name: query.isEmpty ? model.route?.newProject ?? "" : query) } else {
+        switch making {
+        case .new: NewProject(name: query.isEmpty ? model.route?.newProject ?? "" : query)
+        case .folder: FolderPath()
+        case nil:
             VStack(spacing: 4) {
                 OptionList(prompt: "Project", query: $query,
                            options: model.projects.filter { query.isEmpty || $0.label.localizedCaseInsensitiveContains(query) },
@@ -253,24 +256,42 @@ private struct ProjectMenu: View {
                     Text(project.label).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
                 }
                 Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8)
-                Button(action: name) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).frame(width: 15)
-                        Text(query.isEmpty || known ? "New project" : "Create “\(query)”").font(.system(size: 12.5)).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(hovering ? Ink.text : Ink.soft)
-                    .padding(.horizontal, 10).frame(height: 29)
-                    .background(hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .contentShape(Rectangle())
+                VStack(spacing: 0) {
+                    Way(symbol: "plus", weight: .semibold, name: query.isEmpty || known ? Makes.new : "Create “\(query)”", action: name)
+                    Way(symbol: "folder", weight: .regular, name: Makes.folder, action: addFolder)
                 }
-                .buttonStyle(.plain).onHover { hovering = $0 }
             }
         }
     }
     private func name() {
         if known { query = "" }
-        withAnimation(Motion.small) { naming = true }
+        withAnimation(Motion.small) { making = .new }
+    }
+    /// With the window of macOS, if the folders of this Mac are those of bb.
+    private func addFolder() {
+        guard model.snapshot?.here == true else { return withAnimation(Motion.small) { making = .folder } }
+        model.closeMenu()
+        model.onAddFolder?()
+    }
+
+    private struct Way: View {
+        let symbol: String, weight: Font.Weight, name: String
+        let action: () -> Void
+        @State private var hovering = false
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol).font(.system(size: 11, weight: weight)).frame(width: 15)
+                    Text(name).font(.system(size: 12.5)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(hovering ? Ink.text : Ink.soft)
+                .padding(.horizontal, 10).frame(height: 29)
+                .background(hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }
+        }
     }
 }
 
@@ -334,29 +355,14 @@ private struct WorkspaceMenu: View {
 private struct NewProject: View {
     @Environment(IslandModel.self) private var model
     @State var name: String
-    @FocusState private var typing: Bool
-    private var ready: String? {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? nil : name
-    }
     var body: some View {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
-                Image(systemName: "folder.badge.plus").font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.project).frame(width: 17)
-                TextField("Project name", text: $name).textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Ink.text)
-                    .focused($typing).onSubmit(create).onKeyPress(.escape) { model.closeMenu(); return .handled }
-                Button(action: create) {
-                    Image(systemName: "arrow.up").font(.system(size: 10.5, weight: .bold)).foregroundStyle(ready == nil ? Ink.faint : .black)
-                        .frame(width: 22, height: 22).background(ready == nil ? Ink.fill : .white, in: Circle())
-                }
-                .buttonStyle(.plain).disabled(ready == nil).accessibilityLabel("Create the project")
-            }
-            Place(folder: model.settings?.projectsFolder ?? "~/projects", name: ready ?? "…").padding(.leading, 25)
+            Asked(symbol: "folder.badge.plus", prompt: "Project name", text: $name, ready: !typed.isEmpty, does: "Create the project") { model.addProject(typed) }
+            Place(folder: model.settings?.projectsFolder ?? "~/projects", name: typed.isEmpty ? "…" : typed).padding(.leading, 25)
         }
         .padding(.leading, 9).padding(.trailing, 4).padding(.vertical, 5)
-        .onAppear { typing = true }
     }
-    private func create() { if let ready { model.addProject(ready) } }
 
     /// Where it will be. A click takes another folder for it, and for those after it.
     private struct Place: View {
@@ -370,6 +376,43 @@ private struct NewProject: View {
             .buttonStyle(.plain).disabled(model.snapshot?.here != true)
             .onHover { hovering = $0 && model.snapshot?.here == true }.help(hovering ? "Choose another folder" : "")
         }
+    }
+}
+
+/// bb runs on another machine, and this Mac cannot show the folders there.
+private struct FolderPath: View {
+    @Environment(IslandModel.self) private var model
+    @State private var path = ""
+    var body: some View {
+        let typed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(alignment: .leading, spacing: 3) {
+            Asked(symbol: "folder", prompt: "Path of the folder", text: $path, ready: typed.hasPrefix("/") || typed.hasPrefix("~"), does: Makes.folder) { model.addProject(of: typed) }
+            Text("Where bb runs, from ~ or /").font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1).padding(.leading, 25)
+        }
+        .padding(.leading, 9).padding(.trailing, 4).padding(.vertical, 5)
+    }
+}
+
+/// One line to type, and an arrow that is white once there is enough in it.
+private struct Asked: View {
+    @Environment(IslandModel.self) private var model
+    let symbol: String, prompt: String
+    @Binding var text: String
+    let ready: Bool, does: String
+    let action: () -> Void
+    @FocusState private var typing: Bool
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.project).frame(width: 17)
+            TextField(prompt, text: $text).textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Ink.text)
+                .focused($typing).onSubmit { if ready { action() } }.onKeyPress(.escape) { model.closeMenu(); return .handled }
+            Button(action: action) {
+                Image(systemName: "arrow.up").font(.system(size: 10.5, weight: .bold)).foregroundStyle(ready ? .black : Ink.faint)
+                    .frame(width: 22, height: 22).background(ready ? .white : Ink.fill, in: Circle())
+            }
+            .buttonStyle(.plain).disabled(!ready).accessibilityLabel(does)
+        }
+        .onAppear { typing = true }
     }
 }
 

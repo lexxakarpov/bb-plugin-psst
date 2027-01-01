@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts and core/queue.ts of the plugin Quiet Input. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input. Change it there.
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -91,6 +91,11 @@ enum Way {
         case .steer: "arrow.turn.down.right"
         }
     }
+}
+
+/// What makes a project, at the foot of the list of them.
+enum Makes {
+    static let new = "New project", folder = "Add a folder"
 }
 
 /// Send, under a button that stays down.

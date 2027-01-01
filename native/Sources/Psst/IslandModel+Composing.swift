@@ -255,7 +255,12 @@ extension IslandModel {
         if !opening { question = nil }
     }
     /// From the picker: the project is made at once and chosen.
-    func addProject(_ name: String) {
+    func addProject(_ name: String) { add { [self] in try await makeProject(name) } }
+    /// So is one of a folder that is there already. If it has one, that is chosen.
+    func addProject(of folder: String) {
+        add { [self] in try await project(from: ["path": folder], named: (folder as NSString).lastPathComponent) }
+    }
+    private func add(_ make: @escaping @MainActor () async throws -> Project) {
         closeMenu()
         guard !busy else { return }
         busy = true
@@ -263,7 +268,7 @@ extension IslandModel {
         let left = task
         perform { [self] in
             defer { busy = false }
-            let project = try await makeProject(name)
+            let project = try await make()
             settle(in: project, task: left)
         }
     }
@@ -274,11 +279,12 @@ extension IslandModel {
         question = task.isEmpty ? "Project \(project.name) is ready. What should be done in it?" : nil
     }
     /// Makes the folder and the project, and waits until it is in the list here.
-    func makeProject(_ name: String) async throws -> Project {
+    func makeProject(_ name: String) async throws -> Project { try await project(from: ["name": name], named: name) }
+    private func project(from wanted: [String: String], named name: String) async throws -> Project {
         struct Created: Decodable { let projectId: String }
         makingProject = true
         defer { makingProject = false }
-        let id = try JSONDecoder().decode(Created.self, from: try await client.post("project", ["name": name])).projectId
+        let id = try JSONDecoder().decode(Created.self, from: try await client.post("project", wanted)).projectId
         for _ in 0..<60 {
             if let project = projects.first(where: { $0.id == id }) { return project }
             try await Task.sleep(for: .milliseconds(50))

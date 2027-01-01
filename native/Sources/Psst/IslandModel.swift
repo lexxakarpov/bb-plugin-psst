@@ -303,6 +303,7 @@ final class IslandModel {
     /// The window chooses files with what the Mac has for that.
     @ObservationIgnored var onChoose: (() -> Void)?
     @ObservationIgnored var onChooseFolder: (() -> Void)?
+    @ObservationIgnored var onAddFolder: (() -> Void)?
     /// Shows a picture over all of the window, or with nil no longer.
     @ObservationIgnored var onView: ((Viewing?) -> Void)?
     @ObservationIgnored var viewing = false
