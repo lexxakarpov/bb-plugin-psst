@@ -30,7 +30,7 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 const signed = (one) => words(field.SIGNS[one][0]);
 const does = ({ name, sign, about }) => `(name: ${words(name)}, ${sign ? `sign: ${signed(sign)}, ` : ""}about: ${words(about)})`;
 // The notch is dark, always.
-const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/plus.ts and core/folders.ts of the plugin Quiet Input")}
+const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts and core/folders.ts of the plugin Quiet Input")}
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -64,6 +64,56 @@ ${cases(field.kindSigns, (sign) => (sign ? signed(sign) : "nil"))}
         }
     }
     static let stop = (name: ${words(field.stopWords.name)}, about: ${words(field.stopWords.about)}), stopping = ${words(field.stopWords.stopping)}
+}
+
+/// What has come of a chat in its project: the files that have changed, and its pull request. Their buttons come after those of what goes
+/// on and of what waits.
+enum Outcome: String, CaseIterable {
+    case ${Object.keys(field.results).join(", ")}
+    var name: String {
+        switch self {
+${cases(field.results, words)}
+        }
+    }
+    /// It is there only when it is wanted.
+    var setting: (name: String, info: String) {
+        switch self {
+${cases(field.resultSettings, ({ label, description }) => `(${words(label)}, ${words(description)})`)}
+        }
+    }
+    static let changesSign = ${signed(field.resultSigns.changes)}, outSign = ${signed(field.outSign)}
+    /// macOS has no sign for it. Lines on a square of 16.
+    static let pullSign = ${words(field.OWN[field.resultSigns.pull])}
+    /// Where not all buttons have room, the last one has the rest behind it.
+    static let rest = (name: ${words(field.restName)}, sign: ${signed(field.restSign)})
+}
+
+/// What can be done with a pull request.
+enum PullAct: String, Decodable {
+    case ${Object.keys(field.pullActs).join(", ")}
+    var name: String {
+        switch self {
+${cases(field.pullActs, ({ name }) => words(name))}
+        }
+    }
+    var going: String {
+        switch self {
+${cases(field.pullActs, ({ going }) => words(going))}
+        }
+    }
+}
+
+/// The thread that a chat has come from.
+struct Origin: Decodable, Equatable {
+    enum Kind: String, Decodable { case ${Object.keys(field.originWords).join(", ")} }
+    let id: String, kind: Kind
+    var words: String {
+        switch kind {
+${cases(field.originWords, words)}
+        }
+    }
+    /// A parent needs none here: it stands before the name, as the folder of a file does.
+    var sign: String? { kind == .fork ? ${signed(field.originSigns.fork)} : nil }
 }
 
 /// What the plus offers to add to a message, in this order.

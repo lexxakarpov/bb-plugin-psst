@@ -1,7 +1,7 @@
 import Foundation
 import PsstCore
 
-// Mirrors core/threads.ts, core/arrange.ts and core/limits.ts of the plugin Quiet Sidebar, and here lib/state.ts, lib/background.ts, lib/queue.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/asks.ts.
+// Mirrors core/threads.ts, core/arrange.ts and core/limits.ts of the plugin Quiet Sidebar, and here lib/state.ts, lib/background.ts, lib/queue.ts, lib/results.ts, lib/chat.ts, lib/steps.ts, lib/parts.ts, lib/route-prompt.ts and lib/asks.ts.
 
 enum ThreadStatus: String, Decodable {
     case needs, failed, running, done, idle
@@ -17,7 +17,7 @@ enum ThreadStatus: String, Decodable {
 
 struct Snapshot: Decodable {
     struct Settings: Decodable, Equatable {
-        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, widen: Bool, workspace: Workspace, permissionMode: String, allAlerts: Bool, groupByProject: Bool, projectsFolder: String, darkness: Int, liveEyes: Bool, sounds: Bool
+        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, showChanges: Bool, showPullRequest: Bool, widen: Bool, workspace: Workspace, permissionMode: String, allAlerts: Bool, groupByProject: Bool, projectsFolder: String, darkness: Int, liveEyes: Bool, sounds: Bool
     }
     let revision: Int
     let settings: Settings
@@ -158,6 +158,8 @@ struct ThreadInfo: Decodable, Identifiable, Equatable {
     var background = false
     /// The branch of the copy of the project it works in. Nil: it works in the project itself.
     var worktree: String?
+    /// The thread it has come from.
+    var origin: Origin?
     /// The helpers of an agent report to it, and matter only when they are stuck.
     var standsAlone: Bool { parentId == nil || side || status == .needs }
     var projectLabel: String { projectName == "Personal" ? "No project" : projectName }
@@ -359,6 +361,25 @@ struct Chat: Decodable, Equatable {
         return self
     }
 }
+/// What has come of a chat in its project.
+struct Results: Decodable, Equatable {
+    let changes: Changes?, pulls: [PullRequest]
+}
+/// The files that have changed: those that are not committed, or else what the branch has of its own.
+struct Changes: Decodable, Equatable {
+    struct File: Decodable, Identifiable, Equatable {
+        let path: String, name: String, folder: String, added: Int, removed: Int, status: String
+        var id: String { path }
+    }
+    /// `more`: that there are more than are told.
+    let about: String, count: Int, files: [File], more: String?
+}
+struct PullRequest: Decodable, Identifiable, Equatable {
+    /// `says`: how it stands. `failed`: nothing goes on with it before somebody does something.
+    let environmentId: String, number: Int, title: String, url: String, says: String, failed: Bool, acts: [PullAct]
+    var id: String { url }
+}
+
 /// The name bb has for a place in the history.
 struct PageBefore: Decodable, Equatable { let anchorSeq: Int, anchorId: String }
 struct Page: Decodable { let items: [ChatItem], before: PageBefore? }

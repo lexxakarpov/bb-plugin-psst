@@ -2,6 +2,14 @@
 
 ## Not released yet
 
+**New**
+
+- **Where a thread has come from** stands before its name: the parent thread, or the one it was forked from. A click opens it.
+- **Changed files and the pull request** can have a button each in the field, as in Quiet Input. Switch them on in the settings of the
+  window; both are off at first. A click on a file shows what is new in it beside the chat. The pull request says how it stands,
+  opens on GitHub, and can be merged or marked as a draft or as ready.
+- Where not all buttons have room, “…” holds the rest.
+
 **Fixed**
 
 - Psst can be built again on a Mac that has only the Command Line Tools for macOS 27, without Xcode.

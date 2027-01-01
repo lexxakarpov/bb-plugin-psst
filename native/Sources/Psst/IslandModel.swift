@@ -8,10 +8,17 @@ enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 enum Desk { case composer, chat }
 /// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent, of one kind. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `plus`: what can be added to the text of a desk.
 enum MenuKind: Hashable {
-    case project, model, runs, goings(Beside), waits, workspace, settings, thread, which, plus(Desk), send(Desk)
+    case project, model, runs, goings(Beside), waits, outcome(Outcome), rest, workspace, settings, thread, which, plus(Desk), send(Desk)
     static let modelsWidth: CGFloat = 286
     /// It is about the chat in front.
-    var ofChat: Bool { if case .goings = self { true } else { [.runs, .waits, .plus(.chat), .send(.chat)].contains(self) } }
+    var ofChat: Bool { isList || [.runs, .plus(.chat), .send(.chat)].contains(self) }
+    /// It is a list about that, and its button has a number.
+    var isList: Bool {
+        switch self {
+        case .goings, .waits, .outcome, .rest: true
+        default: false
+        }
+    }
     /// What else Send can do.
     var ofSending: Bool { if case .send = self { true } else { false } }
     var isPlus: Bool { if case .plus = self { true } else { false } }
@@ -158,6 +165,12 @@ final class IslandModel {
     var forking: String?
     /// The chats whose older messages are on their way.
     var digging: Set<String> = []
+    /// What has come of the chats in their projects.
+    var results: [String: Results] = [:]
+    /// When that was looked for, and whether the agent was at work then.
+    @ObservationIgnored var resultsLooked: [String: (at: TimeInterval, running: Bool)] = [:]
+    /// For how many buttons with a number there is room in the field of a chat.
+    var listRoom = 6
     /// A thread on its way to a place in the window, and which one it is.
     var carried: Carried?
     var carriedId: String?
@@ -518,7 +531,7 @@ final class IslandModel {
         if let unseen, late || !keepsOrder { take(unseen) }
     }
     func take(_ next: Snapshot) {
-        let had = hasSidebar
+        let had = hasSidebar, shown = Outcome.allCases.map(shows)
         var now = next
         if !keepsOrder { now.list = next.fresh }
         let info = Dictionary(uniqueKeysWithValues: next.threads.map { ($0.id, $0) })
@@ -532,6 +545,7 @@ final class IslandModel {
         if !leaving.isEmpty { leaving.formIntersection(next.threads.map(\.id)) }
         // Switched on or off, it comes and goes before the user's eyes.
         if had != hasSidebar { settleSidebar() }
+        if shown != Outcome.allCases.map(shows), let pinnedId { readResults(of: pinnedId, fresh: false) }
     }
     /// The rows of the sidebar stay where they are until the window opens again. With every event in bb another thread
     /// is the most pressing one, and rows that change places all the time can neither be read nor hit. The dots tell the

@@ -161,7 +161,19 @@ struct Reader {
         passages.flatMap { passage in passage.quoted ? [StackBlock(passage.blocks.map { words($0, Paint.soft) }, .init(lead: 11, hugs: true, bar: true))] : passage.blocks.map { words($0, ink) } }
     }
     private static func code(_ block: Markdown.Block, _ ink: CGColor) -> NSAttributedString {
-        Paint.words(String(block.text.characters).trimmingCharacters(in: .newlines), .monospacedSystemFont(ofSize: 11.5, weight: .regular), ink)
+        let text = Paint.words(String(block.text.characters).trimmingCharacters(in: .newlines), .monospacedSystemFont(ofSize: 11.5, weight: .regular), block.diff ? Paint.soft : ink)
+        guard block.diff else { return text }
+        let all = NSMutableAttributedString(attributedString: text), words = text.string as NSString
+        words.enumerateSubstrings(in: NSRange(location: 0, length: words.length), options: .byLines) { line, range, _, _ in
+            let ink: CGColor? = switch line?.first {
+            case "+": Paint.status(.done)
+            case "-": Paint.status(.failed)
+            case "@", "⋯": Paint.faint
+            default: nil
+            }
+            if let ink { all.addAttribute(.ink, value: ink, range: range) }
+        }
+        return all
     }
     fileprivate static func words(_ block: Markdown.Block, _ ink: CGColor) -> Block {
         switch block.kind {

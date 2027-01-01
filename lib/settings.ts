@@ -1,6 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { MODES } from "bb-plugin-quiet-input/core";
+import { MODES, resultSettings } from "bb-plugin-quiet-input/core";
 import { READERS } from "bb-plugin-quiet-input/server";
 
 const readAfter = z.number().min(0).max(3600);
@@ -33,6 +33,8 @@ export function defineSettings(bb: BbPluginApi) {
       experimental_optionLabels: { below: "Below the thread", beside: "Beside the thread" },
       default: "below",
     },
+    showChanges: { type: "boolean", ...resultSettings.changes, default: false },
+    showPullRequest: { type: "boolean", ...resultSettings.pull, default: false },
 
     workspace: {
       type: "select",
@@ -113,6 +115,8 @@ export const settingsPatch = z
     readAfterSeconds: readAfter,
     sidebar: z.boolean(),
     sideChat: z.enum(["below", "beside"]),
+    showChanges: z.boolean(),
+    showPullRequest: z.boolean(),
     workspace: z.enum(["folder", "worktree"]),
     permissionMode: z.enum(MODES),
     allAlerts: z.boolean(),

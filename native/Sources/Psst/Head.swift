@@ -261,6 +261,87 @@ final class RunsButton: NSView {
     override func accessibilityPerformPress() -> Bool { action(); return true }
 }
 
+/// The thread that this one has come from, before its name. A click opens it.
+@MainActor
+private final class OriginButton: NSView {
+    private static let height: CGFloat = 22, margin: CGFloat = 6
+    /// For the sign that leads from it to the name.
+    private static let way: CGFloat = 18
+    private let ground = PlainLayer(), glyph = GlyphLayer(), title = LabelLayer(), arrow = LabelLayer()
+    private var from: HeadView.Face.From?, area: NSTrackingArea?, down = false
+    private let action: () -> Void
+    private var hovering = false { didSet { if hovering != oldValue { paint() } } }
+    init(action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        ground.cornerRadius = Self.height / 2
+        ground.backgroundColor = Paint.hover
+        ground.opacity = 0
+        for next in [ground, glyph, title, arrow] { layer?.addSublayer(next) }
+        arrow.write(Paint.words("›", .systemFont(ofSize: 13), Paint.faint))
+        isHidden = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.link)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func show(_ next: HeadView.Face.From?) {
+        from = next
+        guard let next else { return }
+        glyph.isHidden = next.origin.sign == nil
+        if let sign = next.origin.sign { glyph.show(sign, 9.5, .semibold) }
+        toolTip = "\(next.origin.words): \(next.title)"
+        setAccessibilityLabel(toolTip)
+        paint()
+    }
+    private var lead: CGFloat { from?.origin.sign == nil ? 0 : 15 }
+    /// Its words begin at `left`. `name`: what the name beside it would like to have, which is cut only after this has become short.
+    /// The answer is how much of the room it takes.
+    func put(left: CGFloat, middle: CGFloat, room: CGFloat, name: CGFloat, wide: Bool) -> CGFloat {
+        let full = lead + title.width + Self.way, least = min(full, wide ? 80 : 64), takes = min(full, max(least, room - name))
+        isHidden = from == nil || room - takes < 70 || !wide && room - name < least
+        guard !isHidden else { return 0 }
+        let words = takes - Self.way
+        frame = CGRect(x: left - Self.margin, y: middle - Self.height / 2, width: takes + Self.margin, height: Self.height)
+        ground.frame = CGRect(x: 0, y: 0, width: words + 2 * Self.margin, height: Self.height)
+        glyph.position = CGPoint(x: Self.margin + 5, y: Self.height / 2)
+        title.place(CGPoint(x: Self.margin + lead, y: Self.height / 2 - 8), room: words - lead)
+        arrow.place(CGPoint(x: Self.margin + words + 6, y: Self.height / 2 - 8.5))
+        return takes
+    }
+    private func paint() {
+        now {
+            title.write(Paint.words(from?.title ?? "", .systemFont(ofSize: 13), hovering ? Paint.white(0.94) : Paint.soft))
+            glyph.opacity = hovering ? 0.94 : 0.62
+            ground.opacity = hovering ? down ? 1.6 : 1 : 0
+        }
+    }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard area == nil else { return }
+        let next = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(next)
+        area = next
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    func look() { hovering = window.map { bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false && !isHiddenOrHasHiddenAncestor }
+    override func mouseDown(with event: NSEvent) { down = true; hovering = true; paint() }
+    override func mouseDragged(with event: NSEvent) { hovering = bounds.contains(convert(event.locationInWindow, from: nil)) }
+    override func mouseUp(with event: NSEvent) {
+        guard down else { return }
+        down = false
+        paint()
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override func accessibilityPerformPress() -> Bool { action(); return true }
+}
+
 /// The branch a thread works on, when it has a copy of the project for itself. It looks like the button of the same choice
 /// below a new task, and is part of the head it stands in.
 @MainActor
@@ -311,7 +392,7 @@ final class HeadView: NSView {
     private var back: GlyphButton!, outside: GlyphButton!, close: GlyphButton!
     private let buttons = NSView()
     private let name = LabelLayer(), project = LabelLayer(), icon = GlyphLayer(), branch = BranchTag(), spinner = SpinLayer(10)
-    private var runs: RunsButton!
+    private var runs: RunsButton!, origin: OriginButton!
     private let dot: NSHostingView<AnyView>
     private var field: NSHostingView<AnyView>?
     private var area: NSTrackingArea?
@@ -320,7 +401,11 @@ final class HeadView: NSView {
     /// What it shows.
     struct Face: Equatable {
         /// `worktree`: the branch of the copy of the project it works in.
-        var thread = "", title = "", project = "", worktree = "", model = "", effort = ""
+        var thread = "", title = ""
+        /// The thread it has come from.
+        struct From: Equatable { let origin: Origin, title: String }
+        var from: From?
+        var project = "", worktree = "", model = "", effort = ""
         var context: ContextUse?
         var status = ThreadStatus.idle, background = false, unread = false, forking = false
         /// The new name so far, while it is being changed.
@@ -356,6 +441,11 @@ final class HeadView: NSView {
             self.model.focus(face.thread, keyboard: false)
             self.model.toggleMenu(.runs)
         }
+        origin = OriginButton { [weak self] in
+            guard let self, let from = face.from else { return }
+            self.model.focus(face.thread, keyboard: false)
+            self.model.openChat(from.origin.id)
+        }
         for label in [name, project, icon, spinner] { layer?.addSublayer(label) }
         icon.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         icon.opacity = 0.70
@@ -366,6 +456,7 @@ final class HeadView: NSView {
         addSubview(back)
         addSubview(dot)
         addSubview(runs)
+        addSubview(origin)
         addSubview(branch)
         buttons.wantsLayer = true
         [outside, close].forEach { buttons.addSubview($0!) }
@@ -385,6 +476,7 @@ final class HeadView: NSView {
         now {
             // Out of sight while the name is being changed, it still says how much room the new one takes.
             name.write(Paint.words(next.typed.map { $0.isEmpty ? NameField.empty : $0 } ?? next.title, .systemFont(ofSize: 13, weight: .semibold), Paint.white(1)))
+            origin.show(next.from)
             project.write(Paint.words(next.project, .systemFont(ofSize: 12), Paint.faint))
             runs.show(next.model, next.effort, next.context)
             runs.held = next.choosing
@@ -453,6 +545,8 @@ final class HeadView: NSView {
             runs.put(right: end, middle: middle)
             end -= runs.width + 8
         }
+        // The project goes before this one gets shorter, and this one before the name does.
+        left += origin.put(left: left, middle: middle, room: max(0, end - left), name: name.width, wide: wide)
         let room = max(0, end - left)
         name.place(CGPoint(x: left, y: middle - 8), room: room)
         // Its caret stands up to 6 points behind it, and is to keep away from what comes next.
@@ -492,6 +586,7 @@ final class HeadView: NSView {
         hovering = window.map { bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
         [back, outside, close].forEach { $0?.look() }
         runs.look()
+        origin.look()
     }
     /// Buttons that are out of sight are not there to be hit.
     override func hitTest(_ point: NSPoint) -> NSView? {

@@ -17,16 +17,18 @@ extension Going {
 struct CountButton<Sign: View>: View {
     @Environment(IslandModel.self) private var model
     let menu: MenuKind, count: Int
+    /// In the place of the number.
+    var says: String?
     var tint: Color?
     let help: String, label: String
     @ViewBuilder let sign: (Color) -> Sign
     @Kept private var hovering = false
     var body: some View {
-        let lit = hovering || model.menu == menu, color = tint ?? (lit ? Ink.text : Ink.soft)
+        let lit = hovering || model.menu == menu, color = tint ?? (lit ? Ink.text : Ink.soft), says = says ?? "\(count)"
         Button { model.toggleMenu(menu) } label: {
             HStack(spacing: 4) {
                 sign(color).frame(minWidth: 14)
-                Text("\(count)").font(.system(size: 12, weight: .medium)).monospacedDigit().contentTransition(.numericText())
+                if !says.isEmpty { Text(says).font(.system(size: 12, weight: .medium)).monospacedDigit().contentTransition(.numericText()) }
             }
             .foregroundStyle(color)
             .padding(.horizontal, 7).frame(height: 26)
@@ -39,22 +41,40 @@ struct CountButton<Sign: View>: View {
     }
 }
 
-/// Such a list under its name. More than fit are scrolled, and fade where there are more. `seen`: the row to begin with.
+/// Such a list under its name. `about`: what else there is to say of all of it. `seen`: the row to begin with.
 struct MenuList<Rows: View>: View {
+    @Environment(\.stacked) private var stacked
     let name: String
+    var about: String?
+    var seen: String?
+    @ViewBuilder let rows: Rows
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.soft).accessibilityAddTraits(.isHeader)
+                if let about { Text(about).font(.system(size: 11)).foregroundStyle(Ink.faint) }
+            }
+            .padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 4)
+            if stacked { VStack(alignment: .leading, spacing: 0) { rows } } else { MenuScroll(seen: seen) { VStack(alignment: .leading, spacing: 0) { rows } } }
+        }
+    }
+}
+private struct StackedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// A list stands with others in one menu, which is scrolled as a whole.
+    var stacked: Bool {
+        get { self[StackedKey.self] }
+        set { self[StackedKey.self] = newValue }
+    }
+}
+/// More than fit are scrolled, and fade where there are more.
+struct MenuScroll<Rows: View>: View {
     var seen: String?
     @ViewBuilder let rows: Rows
     /// There are more above, and below.
     @Kept private var beyond = [false, false]
     private static var most: CGFloat { 358 }
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.soft)
-                .padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
-            list
-        }
-    }
-    private var list: some View {
         ScrollViewReader { scroll in
             ScrollView { rows.frame(maxWidth: .infinity, alignment: .leading) }
                 .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
@@ -69,6 +89,34 @@ extension View {
     /// A hair above a row, from where its words begin. Beside one that is lit there is none.
     func hair(_ shown: Bool, from start: CGFloat = 10) -> some View {
         overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1).padding(.leading, start).padding(.trailing, 10).opacity(shown ? 1 : 0).allowsHitTesting(false) }
+    }
+}
+
+/// Rows with a hair between them, but for the one under the pointer.
+struct MenuRows<Row: Identifiable, Line: View>: View where Row.ID == String {
+    let all: [Row]
+    @ViewBuilder let line: (Row) -> Line
+    @Kept private var lit: String?
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(all.enumerated()), id: \.element.id) { at, row in
+                line(row)
+                    .hair(at > 0 && ![row.id, all[max(at - 1, 0)].id].contains(lit))
+                    .onHover { if $0 { lit = row.id } else if lit == row.id { lit = nil } }
+                    .transition(.opacity)
+            }
+        }
+    }
+}
+/// One of them that only does something.
+struct MenuRow<Label: View>: View {
+    let help: String, action: () -> Void
+    @ViewBuilder let label: Label
+    var body: some View {
+        Lit(help: help, action: action) { _ in
+            HStack(alignment: .firstTextBaseline, spacing: 7) { label }.padding(.horizontal, 10).frame(height: 31)
+        }
+        .font(.system(size: 12.5))
     }
 }
 
@@ -99,22 +147,13 @@ struct GoingsMenu: View {
     /// While the menu goes, it still says what it said.
     @Kept private var last: [Going] = []
     @Kept private var whole: String?
-    @Kept private var lit: String?
     var body: some View {
         let now = model.goings.filter { $0.kind == kind }, all = now.isEmpty ? last : now
         MenuList(name: kind.name) {
-            VStack(spacing: 0) {
-                ForEach(Array(all.enumerated()), id: \.element.id) { at, row in
-                    GoingRow(going: row, whole: whole == row.id) { whole = whole == row.id ? nil : row.id }
-                        .hair(at > 0 && ![row.id, all[max(at - 1, 0)].id].contains(lit))
-                        .onHover { if $0 { lit = row.id } else if lit == row.id { lit = nil } }
-                        .transition(.opacity)
-                }
-            }
+            MenuRows(all: all) { row in GoingRow(going: row, whole: whole == row.id) { whole = whole == row.id ? nil : row.id } }
         }
         .animation(Motion.small, value: all.map(\.id)).animation(Motion.small, value: whole)
         .onChange(of: now, initial: true) { if !now.isEmpty { last = now } }
-        .onChange(of: now.isEmpty) { if $1, model.menu == .goings(kind) { model.closeMenu() } }
     }
 }
 
@@ -158,7 +197,7 @@ private struct GoingRow: View {
     }
 }
 /// A part of a row that lights up under the pointer, and does something.
-private struct Lit<Label: View>: View {
+struct Lit<Label: View>: View {
     let help: String, action: () -> Void
     @ViewBuilder let label: (Bool) -> Label
     @Kept private var hovering = false

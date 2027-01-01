@@ -8,6 +8,8 @@ struct LinkedFile: Decodable {
     let path: String, name: String, place: String, mark: String, parts: [ChatPart]?, outside: Bool, here: Bool, at: Place?
     /// It was sent with a message, and bb keeps it for that.
     let attached: Bool
+    /// `parts` say what is new in it, and not what is in it.
+    let changed: Bool
 }
 
 /// A file that is open beside the thread it was opened from. It is read like a chat with one message.
@@ -24,14 +26,17 @@ struct Sheet: Equatable {
     /// The files that led to it.
     var trail: [String]
     private(set) var mark: String, chat: Chat
+    /// What is new in it was asked for, and that is what is shown. A file that is new itself is shown whole.
+    private(set) var asksChanges = false, changed = false
     /// A page out of a message. It has all of the tile and scrolls in itself.
     var page: ChatPart? { chat.items[0].parts.count == 1 ? chat.items[0].parts.first { $0.isWeb } : nil }
 
     /// Nil: there is nothing to show of it.
-    init?(_ file: LinkedFile, visit: Int, trail: [String], back: Bool) {
+    init?(_ file: LinkedFile, visit: Int, trail: [String], back: Bool, asksChanges: Bool) {
         guard let parts = file.parts else { return nil }
         (path, name, place, here, attached, mark) = (file.path, file.name, file.place, file.here, file.attached, file.mark)
         (self.visit, self.trail, plan) = (visit, trail, false)
+        (self.asksChanges, changed) = (asksChanges, file.changed)
         goal = if back { .back } else if let line = file.at?.line { .line(line) } else if let heading = file.at?.heading { .heading(heading) } else if let text = file.at?.text { .text(text) } else { .top }
         chat = Self.chat(file.path, parts, visit)
     }
@@ -53,7 +58,7 @@ struct Sheet: Equatable {
     /// It has changed while it is open.
     mutating func take(_ file: LinkedFile) {
         guard let parts = file.parts else { return }
-        (mark, chat) = (file.mark, Self.chat(path, parts, visit))
+        (mark, chat, changed) = (file.mark, Self.chat(path, parts, visit), file.changed)
     }
     private static func chat(_ path: String, _ parts: [ChatPart], _ visit: Int) -> Chat {
         // Pictures may have been drawn anew since the last time.

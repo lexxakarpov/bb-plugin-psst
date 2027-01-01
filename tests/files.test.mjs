@@ -61,7 +61,7 @@ test("a path counts from the document it stands in, then from the folder of the 
 test("a document comes as the parts of a message", async () => {
   const bb = files({ "/w/robot/knowledge/plan.md": "# Plan\n\n![map](img/map.png)\n\nGo." });
   assert.deepEqual(await open(bb, "knowledge/plan.md"), {
-    path: "/w/robot/knowledge/plan.md", name: "plan.md", place: "robot/knowledge", mark: "sha of /w/robot/knowledge/plan.md", outside: false, here: true, attached: false, at: null,
+    path: "/w/robot/knowledge/plan.md", name: "plan.md", place: "robot/knowledge", mark: "sha of /w/robot/knowledge/plan.md", outside: false, here: true, attached: false, changed: false, at: null,
     parts: [{ kind: "text", text: "# Plan" }, { kind: "image", source: "absolute", path: "/w/robot/knowledge/img/map.png", alt: "map" }, { kind: "text", text: "Go." }],
   });
   assert.deepEqual(bb.asked, [{ path: "/w/robot/knowledge/plan.md", hostId: "mac" }]);

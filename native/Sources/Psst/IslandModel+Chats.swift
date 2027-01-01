@@ -155,6 +155,8 @@ extension IslandModel {
     }
     /// Opens what was sent with a message.
     func open(_ part: ChatPart, in thread: String) { if let path = part.path { openFile(path, in: thread, trail: [], attached: part.name ?? "") } }
+    /// Opens what is new in a file of the project.
+    func open(change path: String, in thread: String) { openFile(Link.to(path), in: thread, trail: [], changed: true) }
     /// Opens a page of a message, to scroll in it.
     func open(page part: ChatPart, in thread: String) {
         visits += 1
@@ -172,12 +174,12 @@ extension IslandModel {
         if let plan = chat(of: thread)?.asks.first(where: { $0.id == last }) { return open(plan, in: thread, back: true) }
         openFile(Link.to(last), in: thread, trail: sheets[thread]!.trail.dropLast(), back: true)
     }
-    private func openFile(_ link: String, in thread: String, from: String? = nil, trail: [String], back: Bool = false, attached: String? = nil) {
+    private func openFile(_ link: String, in thread: String, from: String? = nil, trail: [String], back: Bool = false, attached: String? = nil, changed: Bool = false) {
         visits += 1
         let visit = visits
         perform(in: thread) { [self] in
             let file: LinkedFile
-            do { file = try await client.file(link, in: thread, from: from, attached: attached) } catch {
+            do { file = try await client.file(link, in: thread, from: from, attached: attached, changed: changed) } catch {
                 // It is gone, and the next step back leads past it.
                 if back { sheets[thread]?.trail = trail }
                 throw error
@@ -191,7 +193,7 @@ extension IslandModel {
             }
             // Another place in the same file is no step.
             let now = sheets[thread], trail = now?.path == file.path ? now!.trail : trail
-            guard let next = Sheet(file, visit: visit, trail: trail, back: back) else { return }
+            guard let next = Sheet(file, visit: visit, trail: trail, back: back, asksChanges: changed) else { return }
             await Markdown.prepare(file.parts!.compactMap { $0.text.map { .init(text: $0, typed: false) } })
             // Pictures that are quickly there are there at once.
             let patience = ContinuousClock.now + .milliseconds(300)
@@ -238,7 +240,7 @@ extension IslandModel {
     private func watcher(of thread: String) -> Task<Void, Never> {
         Task { [weak self] in
             while !Task.isCancelled, let self {
-                if let sheet = sheets[thread], sheet.page == nil, !sheet.plan, let file = try? await client.file(Link.to(sheet.path), in: thread, known: sheet.mark), let parts = file.parts, file.path == sheet.path {
+                if let sheet = sheets[thread], sheet.page == nil, !sheet.plan, let file = try? await client.file(Link.to(sheet.path), in: thread, known: sheet.mark, changed: sheet.asksChanges), let parts = file.parts, file.path == sheet.path {
                     await Markdown.prepare(parts.compactMap { $0.text.map { .init(text: $0, typed: false) } })
                     while moving, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(30)) }
                     if !Task.isCancelled, sheets[thread]?.visit == sheet.visit { sheets[thread]?.take(file) }
@@ -290,6 +292,7 @@ extension IslandModel {
                 await reloadChat(id)
                 guard !Task.isCancelled else { return }
                 let status = chat(of: id)?.status, running = status == .running
+                if id == pinnedId { lookForResults(of: id, running: running) }
                 // The one that is written to is the one that is waited for.
                 var pause = Duration.milliseconds(running ? id == pinnedId ? 500 : 900 : 2000)
                 if running { unread = true }

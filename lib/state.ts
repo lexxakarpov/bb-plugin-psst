@@ -16,7 +16,7 @@ import {
   toThreads,
   UNNAMED,
 } from "bb-plugin-quiet-sidebar/core";
-import { type Extra, type Filled, filledOf, type Inside, type Mode, type ModelInfo, namedIn, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-input/core";
+import { type Extra, type Filled, filledOf, type Inside, isShown, type Mode, type ModelInfo, namedIn, type Origin as From, originOf, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-input/core";
 import { Choices, type ListedCommand, type Speech } from "bb-plugin-quiet-input/server";
 import { type Ask, askOf } from "./asks.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
@@ -31,6 +31,8 @@ export interface ThreadInfo extends Thread {
   projectName: string;
   /** The branch of the copy of the project it works in. Null: it works in the project itself. */
   worktree: string | null;
+  /** The thread it has come from: its parent, or the one it was forked from. */
+  origin: From | null;
 }
 export interface Alert {
   id: number;
@@ -299,8 +301,13 @@ export class State {
     for (const row of rows) this.titles.set(row.id, titleOf(row));
     const names = new Map(this.choices.projects.map((project) => [project.id, project.name]));
     const copies = new Map(rows.flatMap((row) => (row.environmentIsWorktree ? [[row.id, row.environmentBranchName ?? "worktree"]] : [])));
+    const all = new Map(rows.map((row) => [row.id, row]));
+    const cameFrom = (id: string) => {
+      const [row, from] = [all.get(id)!, originOf(all.get(id)!)], other = from && all.get(from.id);
+      return other && isShown(from, row, other) ? from : null;
+    };
     this.threads = orderThreads(
-      toThreads(rows.map(sourceOf)).map((thread) => ({ ...thread, projectName: names.get(thread.projectId) ?? "", worktree: copies.get(thread.id) ?? null })),
+      toThreads(rows.map(sourceOf)).map((thread) => ({ ...thread, projectName: names.get(thread.projectId) ?? "", worktree: copies.get(thread.id) ?? null, origin: cameFrom(thread.id) })),
     );
   }
 

@@ -52,6 +52,7 @@ struct MenuLayer: View {
                 case .model, .runs: MenuKind.modelsWidth
                 case .goings: 300
                 case .waits: 400
+                case .outcome, .rest: 360
                 case .workspace: 292
                 case .thread: model.tagSearch?.sign == "@" ? 340 : 400
                 case .which: 320
@@ -67,8 +68,7 @@ struct MenuLayer: View {
                     case .project: ProjectMenu()
                     case .model: ModelMenu()
                     case .runs: RunsMenu()
-                    case let .goings(beside): GoingsMenu(kind: beside)
-                    case .waits: WaitsMenu()
+                    case .goings, .waits, .outcome, .rest: ListMenu(kind: kind)
                     case .workspace: WorkspaceMenu()
                     case .settings: SettingsMenu()
                     case .thread: TagMenu()
@@ -740,10 +740,15 @@ private extension EnvironmentValues {
 /// The sign, the name and the words of a setting.
 private struct SettingName: View {
     let title: String, symbol: String, info: String
+    private var outcome: Outcome?
     init(_ title: String, _ symbol: String, _ info: String) { (self.title, self.symbol, self.info) = (title, symbol, info) }
+    init(_ outcome: Outcome) {
+        self.init(outcome.setting.name, "", outcome.setting.info)
+        self.outcome = outcome
+    }
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: symbol).font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
+            Group { if let outcome { OutcomeSign(kind: outcome, size: 11) } else { Image(systemName: symbol).font(.system(size: 11.5)) } }.foregroundStyle(Ink.faint).frame(width: 17)
             Text(title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
             Info(text: info)
         }
@@ -780,6 +785,8 @@ private struct SettingsMenu: View {
                 row("Sidebar", "sidebar.left", settings.sidebar, "sidebar", "The list of threads stands at the left, beside an open chat, too. Without it the list is below the field of a new thread, and the window is smaller.")
                 row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen", "The window gets wider while chats or files stand side by side, and goes back after that.")
                 SideChats(beside: settings.sideChat == "beside")
+                Row(name: SettingName(.changes), on: settings.showChanges) { model.set("showChanges", !settings.showChanges) }
+                Row(name: SettingName(.pull), on: settings.showPullRequest) { model.set("showPullRequest", !settings.showPullRequest) }
                 MenuTitle("Threads and projects")
                 row("Tell about all threads", "bell", settings.allAlerts, "allAlerts", "When a thread ends, fails or asks you something, a note drops out of the notch. Turned off, that is only for threads you started in Psst.")
                 row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject", "In the list, the threads of a project stand together below its name.")

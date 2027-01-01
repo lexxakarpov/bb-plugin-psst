@@ -1,12 +1,14 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Nodes } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { posix } from "node:path";
 import { z } from "zod";
 import { givenName, isAttachment, placeOfAttachment } from "./attachments.ts";
 import { root } from "./media.ts";
 import { type ChatPart, splitMessage } from "./parts.ts";
+import { readPatch } from "./results.ts";
 
 /** More than this nobody reads in a notch, and laying it out would hold the window up. */
 const MAX_CHARS = 300_000;
@@ -21,6 +23,8 @@ export const fileQuery = z.strictObject({
   known: z.string().max(100).optional(),
   /** What a file that was sent with a message is called. `link` is its path among the attachments then. */
   attached: z.string().min(1).max(1000).optional(),
+  /** What is new in it is asked for, and not the file itself. `link` is its path in the project then. */
+  changed: z.literal("1").optional(),
 });
 type FileQuery = z.infer<typeof fileQuery>;
 /** A file by its full path, as `readFile` has found it. */
@@ -42,6 +46,8 @@ export interface LinkedFile {
   here: boolean;
   /** bb keeps it for the message it was sent with. It should stay as it was then. */
   attached: boolean;
+  /** `parts` say what is new in it, and not what is in it. */
+  changed: boolean;
   /** Where in the file the link leads: a line of code, or a heading or other words that stand there. */
   at: { line: number } | { heading: string } | { text: string } | null;
 }
@@ -154,10 +160,19 @@ async function machine(bb: BbPluginApi, threadId: string) {
 }
 
 /** `mac`: where the app is, if not on the machine of bb. */
-export async function readFile(bb: BbPluginApi, { threadId, link, from, known, attached }: FileQuery, mac?: string): Promise<LinkedFile> {
+export async function readFile(bb: BbPluginApi, { threadId, link, from, known, attached, changed }: FileQuery, mac?: string): Promise<LinkedFile> {
   const target = readLink(link);
   const { folder, primaryHostId, hostOf } = await machine(bb, threadId);
   const folderPath = folder?.rootPath ?? null;
+  if (changed && folder) {
+    const full = posix.resolve(folder.rootPath, decoded(link));
+    const patch = await readPatch(bb, threadId, posix.relative(folder.rootPath, full));
+    if (patch) {
+      const mark = createHash("sha256").update(patch.text).digest("hex");
+      const parts = (): ChatPart[] => [{ kind: "text", text: fenced(patch.text, "diff") }, ...(patch.whole ? [] : [{ kind: "text" as const, text: "*More has changed than is shown here.*" }])];
+      return { path: full, name: posix.basename(full), place: placeOf(full, folder.rootPath), mark, parts: mark === known ? null : parts(), outside: false, here: folder.hostId === (mac ?? primaryHostId), attached: false, changed: true, at: null };
+    }
+  }
   const away = folder && folder.hostId !== primaryHostId && target.path.startsWith("~/");
   const home = away ? (await bb.sdk.hosts.directory({ hostId: folder.hostId })).directory : undefined;
   const paths =
@@ -167,7 +182,7 @@ export async function readFile(bb: BbPluginApi, { threadId, link, from, known, a
       : [link.startsWith("/") ? link : placeOfAttachment(bb, (await bb.sdk.threads.get({ threadId })).projectId, link)];
   for (const path of new Set(paths)) {
     const kept = isAttachment(bb, path), hostId = hostOf(path), here = hostId === (mac ?? primaryHostId);
-    const about = { path, name: attached ?? (kept ? givenName(path) : posix.basename(path)), place: kept ? "attached" : placeOf(path, folderPath), here, attached: kept };
+    const about = { path, name: attached ?? (kept ? givenName(path) : posix.basename(path)), place: kept ? "attached" : placeOf(path, folderPath), here, attached: kept, changed: false };
     const elsewhere = (): LinkedFile => ({ ...about, mark: "", parts: null, outside: true, at: null });
     const isFolder = () => (hostId ? bb.sdk.hosts.directory({ hostId, path }).then(() => true, () => false) : false);
     const file = await bb.sdk.files.read({ path, hostId }).catch(async (error) => {

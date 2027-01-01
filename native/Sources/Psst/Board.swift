@@ -56,7 +56,7 @@ final class BoardView: FlatView {
                 guard let sheet = model.sheets[owner] else { continue }
                 tile.head.show(.init(
                     thread: owner, title: sheet.name, project: sheet.place, front: owner == front, several: several, first: false, movable: movable, keys: keys,
-                    file: .init(path: sheet.plan ? "" : sheet.path, name: sheet.name, icon: sheet.plan ? "checklist" : sheet.isPicture ? "photo" : sheet.page != nil ? "doc.richtext" : "doc.text", here: sheet.here, attached: sheet.attached, back: !sheet.trail.isEmpty, page: sheet.page)))
+                    file: .init(path: sheet.plan ? "" : sheet.path, name: sheet.name, icon: sheet.plan ? "checklist" : sheet.changed ? Outcome.changesSign : sheet.isPicture ? "photo" : sheet.page != nil ? "doc.richtext" : "doc.text", here: sheet.here, attached: sheet.attached, back: !sheet.trail.isEmpty, page: sheet.page)))
                 tile.stand(front: !several || owner == front, waits: owner == front && model.pinnedId != front, taken: model.carriedId == id, shown)
                 tile.page.show(sheet, pull)
                 continue
@@ -64,8 +64,10 @@ final class BoardView: FlatView {
             // The name is there before the messages are.
             let thread = id == front ? model.pinnedId ?? id : id, chat = model.chat(of: thread), info = model.info(thread), runs = model.runs(of: thread)
             let project = chat?.projectName ?? info?.projectName ?? ""
+            // What is open beside it needs no way there.
+            let from = info?.origin.flatMap { one in shares.contains(one.id) ? nil : model.name(of: one.id).map { HeadView.Face.From(origin: one, title: $0) } }
             tile.head.show(.init(
-                thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", project: project == "Personal" ? "" : project, worktree: info?.worktree ?? "",
+                thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", from: from, project: project == "Personal" ? "" : project, worktree: info?.worktree ?? "",
                 model: runs?.model ?? "", effort: Effort.words(runs?.effort, runs?.speed), context: chat?.context, status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
                 forking: model.forking == thread, typed: model.renaming.flatMap { $0.id == thread ? $0.name : nil },
                 front: id == front, several: several, first: id == first, movable: movable, keys: keys, choosing: model.menu == .runs && thread == model.pinnedId))
@@ -428,7 +430,11 @@ final class ReplyHost: NSView {
         if !moves || height != BoardView.answer || length > width - state.tail - 2 * Self.margin - 24 { settle() }
     }
     func rest() { place(); settle() }
+    /// What else stands in the line: room for some words, and what comes after the buttons with a number. Then each of those.
+    private static let words: CGFloat = 320, button: CGFloat = 42
     private func settle() {
+        let most = max(3, min(6, Int((width - Self.words) / Self.button)))
+        if model.listRoom != most { model.listRoom = most }
         guard frame.width != width else { return }
         setFrameSize(CGSize(width: width, height: Self.most))
         field.frame = bounds
@@ -518,14 +524,11 @@ private struct ReplyTail: View {
     let state: ReplyHost.State
     let told: (CGFloat) -> Void
     var body: some View {
-        let all = model.goings, kinds = Beside.allCases.filter { kind in all.contains { $0.kind == kind } }, waits = model.chat?.queue.isEmpty == false
+        let lists = model.lists, buttons = lists.seen + (lists.rest.isEmpty ? [] : [.rest])
         HStack(spacing: 6) {
             if state.fold.folded { FoldButton(fold: state.fold) }
-            if !kinds.isEmpty || waits {
-                HStack(spacing: 1) {
-                    ForEach(kinds, id: \.self) { GoingsButton(kind: $0).transition(.scale(scale: 0.8).combined(with: .opacity)) }
-                    if waits { WaitsButton().transition(.scale(scale: 0.8).combined(with: .opacity)) }
-                }
+            if !buttons.isEmpty {
+                HStack(spacing: 1) { ForEach(buttons, id: \.self) { ListButton(kind: $0).transition(.scale(scale: 0.8).combined(with: .opacity)) } }
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
             // The round button is 28 high inside its ring: 4 points are left above, below and beside it.
@@ -533,7 +536,9 @@ private struct ReplyTail: View {
             SendCluster(desk: .chat)
         }
         .fixedSize()
-        .animation(Motion.small, value: kinds).animation(Motion.small, value: waits)
+        .animation(Motion.small, value: buttons)
+        // A list whose button has gone has nothing to hang from.
+        .onChange(of: buttons) { if let menu = model.menu, menu.isList, !buttons.contains(menu) { model.closeMenu() } }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { told($0) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
     }

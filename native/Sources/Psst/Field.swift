@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/plus.ts and core/folders.ts of the plugin Quiet Input. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts and core/folders.ts of the plugin Quiet Input. Change it there.
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -56,6 +56,67 @@ enum Beside: String, Decodable, CaseIterable {
         }
     }
     static let stop = (name: "Stop", about: "Stop only this. The agent goes on"), stopping = "stopping"
+}
+
+/// What has come of a chat in its project: the files that have changed, and its pull request. Their buttons come after those of what goes
+/// on and of what waits.
+enum Outcome: String, CaseIterable {
+    case changes, pull
+    var name: String {
+        switch self {
+        case .changes: "Changed files"
+        case .pull: "Pull request"
+        }
+    }
+    /// It is there only when it is wanted.
+    var setting: (name: String, info: String) {
+        switch self {
+        case .changes: ("Changed files in the field", "A button with how many there are, where a thread works in a project with Git. It opens the list of them.")
+        case .pull: ("Pull request in the field", "A button with its number, where the branch of a thread has one on GitHub. It says how the request stands, and merges it.")
+        }
+    }
+    static let changesSign = "plus.forwardslash.minus", outSign = "arrow.up.right"
+    /// macOS has no sign for it. Lines on a square of 16.
+    static let pullSign = "M5.8 3.8a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM5.8 12.2a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM14 12.2a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM3.9 5.7v4.6M12.1 10.3V6.4c0-1.6-1-2.6-2.6-2.6H8M9.8 1.8l-2 2 2 2"
+    /// Where not all buttons have room, the last one has the rest behind it.
+    static let rest = (name: "More", sign: "ellipsis")
+}
+
+/// What can be done with a pull request.
+enum PullAct: String, Decodable {
+    case ready, merge, squash, rebase, draft
+    var name: String {
+        switch self {
+        case .ready: "Mark ready"
+        case .merge: "Merge"
+        case .squash: "Squash merge"
+        case .rebase: "Rebase and merge"
+        case .draft: "Convert to draft"
+        }
+    }
+    var going: String {
+        switch self {
+        case .ready: "Marking ready…"
+        case .merge: "Merging…"
+        case .squash: "Merging…"
+        case .rebase: "Merging…"
+        case .draft: "Converting to draft…"
+        }
+    }
+}
+
+/// The thread that a chat has come from.
+struct Origin: Decodable, Equatable {
+    enum Kind: String, Decodable { case parent, fork }
+    let id: String, kind: Kind
+    var words: String {
+        switch kind {
+        case .parent: "Parent thread"
+        case .fork: "Forked from"
+        }
+    }
+    /// A parent needs none here: it stands before the name, as the folder of a file does.
+    var sign: String? { kind == .fork ? "arrow.triangle.branch" : nil }
 }
 
 /// What the plus offers to add to a message, in this order.

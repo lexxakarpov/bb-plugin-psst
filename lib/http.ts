@@ -15,6 +15,7 @@ import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
 import { onQueue, queueAction } from "./queue.ts";
+import { Outcomes, pullAction, resultsQuery } from "./results.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { SeenElsewhere } from "./seen.ts";
 import type { State } from "./state.ts";
@@ -147,6 +148,21 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
       return c.json({ error: why(error, "The chat is unavailable") }, 409);
     }
   });
+
+  const outcomes = new Outcomes(bb, () => {
+    const { showChanges, showPullRequest } = services.settings();
+    return { changes: showChanges, pull: showPullRequest };
+  });
+  route("GET", "/results", async (c) => {
+    const query = resultsQuery.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid request: results" }, 400);
+    try {
+      return c.json(await outcomes.read(query.data.id, query.data.fresh !== undefined));
+    } catch (error) {
+      return c.json({ error: why(error, "Git did not answer") }, 409);
+    }
+  });
+  post("pull", pullAction, (action) => outcomes.act(action));
 
   // What came before the messages the island has.
   route("GET", "/history", async (c) => {

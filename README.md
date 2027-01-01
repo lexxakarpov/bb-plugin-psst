@@ -127,6 +127,8 @@ has the same settings in the same order, and a few more.
 | Sidebar | on | the list of threads at the left; without it, below the field |
 | Widen for two columns | on | for as long as chats or files stand side by side |
 | Side chats and files | below | the thread, or beside it |
+| Changed files in the field | off | a button for what has changed in the project of a thread; a click on a file shows what is new in it |
+| Pull request in the field | off | a button for the pull request of the branch: how it stands, GitHub, merging |
 | Tell about all threads | on | a note drops out of the notch for every thread; off, only for those started in Psst |
 | Group by project | on | in the list |
 | Mark as read after | 5 s | that a finished thread was open; bb itself marks it at once |

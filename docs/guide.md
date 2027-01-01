@@ -121,7 +121,16 @@ are: a person for other agents, and a terminal for commands. A click on it opens
 only this one, not the agent of the thread. A click on a long name shows all of it.
 
 **Child threads.** When an agent has started threads of its own, those at work have a sign in the field, too: a dot with a light going
-round it. Its list opens one with a click. If one waits for you, the dot is orange, and the list says which.
+round it. Its list opens one with a click. If one waits for you, the dot is orange, and the list says which. Above its chat such a
+thread has the name of the one that started it before its own, and a click leads there. A fork says in the same way what it was
+made from.
+
+**Changed files and the pull request.** Switch them on in the window's settings, and both have a button in the field. The first lists
+the files that are not committed yet, or else what the branch has of its own. A click opens one beside the chat with what is
+new in it, and it follows the agent. The second says how the pull request stands and turns red when checks fail or somebody has to do
+something. Its list opens it on GitHub, merges it, or marks it as a draft or as ready.
+
+Where not all buttons have room, the last one is “…” and has the lists of the others.
 
 **Tagging threads and projects.** Type **@** in a message or a new task, and the projects and threads come up. Go on typing a
 part of the name, or the project of a thread, choose with ↓ and ↑, and take one with Enter, Tab or a click. The tag is one

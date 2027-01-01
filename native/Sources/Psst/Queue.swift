@@ -31,7 +31,6 @@ struct WaitsMenu: View {
         MenuList(name: Waits.waits, seen: rows.first(where: \.failed)?.id) { lines(rows, in: model.chat?.id ?? "") }
         .animation(Motion.small, value: rows.map(\.id))
         .onChange(of: now, initial: true) { if !now.isEmpty { last = now } }
-        .onChange(of: now.isEmpty) { if $1, model.menu == .waits { model.closeMenu() } }
     }
     private func lines(_ rows: [Queued], in thread: String) -> some View {
         let heights = rows.map(WaitRow.height), from = drag.flatMap { drag in rows.firstIndex { $0.id == drag.id } }

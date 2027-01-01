@@ -8,6 +8,12 @@ test("by default Claude reads the words, then Codex, then Gemini from either of 
   assert.deepEqual(parseChain(router.default).map((key) => key.split("/")[0]), ["claude-code", "codex", "acp-gemini", "acp-antigravity"]);
 });
 
+test("changed files and the pull request are in the field only after they were switched on", () => {
+  const { showChanges, showPullRequest } = defineSettings({ settings: { define: (settings) => settings } });
+  assert.deepEqual([showChanges.default, showPullRequest.default], [false, false]);
+  assert.deepEqual(settingsPatch.parse({ showChanges: true, showPullRequest: true }), { showChanges: true, showPullRequest: true });
+});
+
 test("the window may switch the sidebar and set the reading time and its darkness, within bounds", () => {
   assert.deepEqual(settingsPatch.parse({ sidebar: true, readAfterSeconds: 12.5 }), { sidebar: true, readAfterSeconds: 12.5 });
   assert.equal(settingsPatch.safeParse({ readAfterSeconds: -1 }).success, false);

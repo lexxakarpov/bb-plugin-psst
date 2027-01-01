@@ -123,6 +123,13 @@ test("side chats and child threads stand below their thread, and nothing else hi
   ]);
 });
 
+test("a thread says where it has come from, as long as that is there to go to", async () => {
+  const fork = (id, from) => thread(id, { originKind: "fork", sourceThreadId: from });
+  const state = bbWith([thread("a"), thread("child", { parentThreadId: "a" }), fork("copy", "a"), fork("lone", "gone"), side("mine", "a")]);
+  await state.refresh();
+  assert.deepEqual(Object.fromEntries(state.threads.map(({ id, origin }) => [id, origin && [origin.kind, origin.id]])), { a: null, child: ["parent", "a"], copy: ["fork", "a"], lone: null, mine: ["fork", "a"] });
+});
+
 test("the window gets its list ready to draw, and the next one, too", async () => {
   const rows = [thread("a"), thread("b", { projectId: "q", updatedAt: old + 1 })];
   const state = bbWith(rows);

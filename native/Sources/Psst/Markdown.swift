@@ -30,6 +30,8 @@ struct Markdown: View {
         var kind: Kind
         /// Of a heading, 1 for the topmost.
         var level = 0
+        /// Code that says what has changed.
+        var diff = false
         /// It stands in a file, where headings are larger than in a message.
         var large = false
         var text = AttributedString()
@@ -119,7 +121,7 @@ struct Markdown: View {
             for component in path {
                 switch component.kind {
                 case .header(let level): (block.kind, block.level) = (.heading, level)
-                case .codeBlock: block.kind = .code
+                case .codeBlock(let language): (block.kind, block.diff) = (.code, language == "diff")
                 case .thematicBreak: block.kind = .rule
                 case .listItem(let number):
                     // The innermost item is the one this paragraph belongs to.

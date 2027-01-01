@@ -77,16 +77,21 @@ final class Client {
         try await get("chat", query: [URLQueryItem(name: "id", value: id)])
     }
 
+    /// What has come of it in its project. `fresh`: GitHub is asked anew.
+    func results(_ id: String, fresh: Bool) async throws -> Results {
+        try await get("results", query: [URLQueryItem(name: "id", value: id)] + (fresh ? [URLQueryItem(name: "fresh", value: "1")] : []))
+    }
+
     /// The messages before those the island has.
     func history(_ id: String, before: PageBefore) async throws -> Page {
         try await get("history", query: [URLQueryItem(name: "id", value: id), URLQueryItem(name: "anchorSeq", value: String(before.anchorSeq)), URLQueryItem(name: "anchorId", value: before.anchorId)])
     }
 
     /// `link`: as it is written in a message, or in the file `from`. `known`: the mark of what the island shows already.
-    /// `attached`: what a file is called that was sent with a message, and `link` is where bb keeps it.
-    func file(_ link: String, in thread: String, from: String? = nil, known: String? = nil, attached: String? = nil) async throws -> LinkedFile {
+    /// `attached`: what a file is called that was sent with a message, and `link` is where bb keeps it. `changed`: only what is new in it.
+    func file(_ link: String, in thread: String, from: String? = nil, known: String? = nil, attached: String? = nil, changed: Bool = false) async throws -> LinkedFile {
         try await get("file", query: [URLQueryItem(name: "threadId", value: thread), URLQueryItem(name: "link", value: link)]
-            + [("from", from), ("known", known), ("attached", attached)].compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } })
+            + [("from", from), ("known", known), ("attached", attached), ("changed", changed ? "1" : nil)].compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } })
     }
 
     /// A file that is not on this Mac, by its full path there.
