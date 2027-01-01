@@ -27,7 +27,8 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 }
 `;
 
-const does = ({ name, about }) => `(name: ${words(name)}, about: ${words(about)})`;
+const signed = (one) => words(field.SIGNS[one][0]);
+const does = ({ name, sign, about }) => `(name: ${words(name)}, ${sign ? `sign: ${signed(sign)}, ` : ""}about: ${words(about)})`;
 // The notch is dark, always.
 const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input")}
 import SwiftUI
@@ -41,19 +42,25 @@ ${Object.entries(field.tints).map(([name, [, dark]]) => `    static let ${name} 
 
 /// The messages that wait: the sign of their button, and all that is said of them.
 enum Waits {
-    static let sign = ${words(field.SIGNS.waits[0])}
+    static let sign = ${signed("waits")}
     static let sendNow = ${does(field.queueWords.send.now)}, sendReady = ${does(field.queueWords.send.ready)}
     static let edit = ${does(field.queueWords.edit)}, delete = ${does(field.queueWords.delete)}, leave = ${does(field.queueWords.leave)}
 ${Object.entries(field.queueWords).filter(([, one]) => typeof one === "string").map(([name, text]) => `    static let ${name} = ${words(text)}`).join("\n")}
 }
 
-/// What goes on beside the agent of a chat, in the order of its list.
+/// What goes on beside the agent of a chat, in the order of the buttons in the field.
 enum Beside: String, Decodable, CaseIterable {
     case ${Object.keys(field.kinds).join(", ")}
-    /// What stands above those of a kind.
+    /// What stands above the list of a kind.
     var name: String {
         switch self {
 ${cases(field.kinds, words)}
+        }
+    }
+    /// Nil: the light that goes round the dot of such a thread.
+    var sign: String? {
+        switch self {
+${cases(field.kindSigns, (sign) => (sign ? signed(sign) : "nil"))}
         }
     }
     static let stop = (name: ${words(field.stopWords.name)}, about: ${words(field.stopWords.about)}), stopping = ${words(field.stopWords.stopping)}

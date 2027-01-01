@@ -82,8 +82,8 @@ until the agent is done. If “Default thread followup behavior” in the settin
 too. Hold the send button down, and it offers the same other way. “Send it” by voice does the same as Enter. If a message cannot be sent, your words and files stay in the field.
 
 **The queue.** When messages wait, a small bubble with their number stands in the field. It opens them in the order they go, the same
-as in bb and with whatever you change there. Point at one for “Send now”, “Edit” and “Delete”. A click on it edits it, too, and so
-does **↑** in the empty field for the last one: it goes back into the field with its files and is not sent until you press Enter, Esc
+as in bb and with whatever you change there. Point at one for three small signs: send it now, edit it, delete it. A click on it edits
+it, too, and so does **↑** in the empty field for the last one: it goes back into the field with its files and is not sent until you press Enter, Esc
 or “Cancel”. If you fold the window for more than two minutes meanwhile, bb may send it as it was, and what you have changed waits
 in the field. Drag a message up or down to change the order. ⌘Enter in the empty field sends the first one right into the work of the
 agent.
@@ -116,12 +116,12 @@ marks a thread read as soon as you open it.
 
 **In the background.** When a thread has a watcher, a long command, a helper or a workflow running beside its agent, a light
 goes round its dot, in the list, above the chat and beside the folded notch. The dot keeps its colour, so you still see
-whether the thread is unread or its agent works. In an open thread the same sign stands in the field, with the number of all that
-runs there. A click on it opens the list: other agents and commands, each with its age and a square that ends only this one, not the
-agent of the thread. A click on a long name shows all of it.
+whether the thread is unread or its agent works. In an open thread there is a sign in the field for each kind, with how many there
+are: a person for other agents, and a terminal for commands. A click on it opens the list, each with its age and a square that ends
+only this one, not the agent of the thread. A click on a long name shows all of it.
 
-**Threads below this one.** When an agent has started threads of its own, those at work are in that list, too, above the others. A
-click opens one. If one waits for you, the dot in the field is orange, and the list says which.
+**Child threads.** When an agent has started threads of its own, those at work have a sign in the field, too: a dot with a light going
+round it. Its list opens one with a click. If one waits for you, the dot is orange, and the list says which.
 
 **Tagging threads and projects.** Type **@** in a message or a new task, and the projects and threads come up. Go on typing a
 part of the name, or the project of a thread, choose with ↓ and ↑, and take one with Enter, Tab or a click. The tag is one

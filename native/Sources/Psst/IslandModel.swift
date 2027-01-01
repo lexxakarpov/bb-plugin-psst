@@ -6,12 +6,12 @@ import SwiftUI
 enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 /// Where typed and spoken words go. It outlives the window, so a dictation can go on while it is closed.
 enum Desk { case composer, chat }
-/// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `attach`: to the text of a desk.
+/// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent, of one kind. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `attach`: to the text of a desk.
 enum MenuKind: Hashable {
-    case project, model, runs, goings, waits, workspace, settings, thread, which, attach(Desk), send(Desk)
+    case project, model, runs, goings(Beside), waits, workspace, settings, thread, which, attach(Desk), send(Desk)
     static let modelsWidth: CGFloat = 286
     /// It is about the chat in front.
-    var ofChat: Bool { [.runs, .goings, .waits, .attach(.chat), .send(.chat)].contains(self) }
+    var ofChat: Bool { if case .goings = self { true } else { [.runs, .waits, .attach(.chat), .send(.chat)].contains(self) } }
     /// What else Send can do.
     var ofSending: Bool { if case .send = self { true } else { false } }
     /// It opens in its own line, and nothing hangs from the button.

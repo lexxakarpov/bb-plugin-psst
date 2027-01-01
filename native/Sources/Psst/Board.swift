@@ -518,17 +518,19 @@ private struct ReplyTail: View {
     let state: ReplyHost.State
     let told: (CGFloat) -> Void
     var body: some View {
-        let runs = !model.goings.isEmpty, waits = model.chat?.queue.isEmpty == false
+        let all = model.goings, kinds = Beside.allCases.filter { kind in all.contains { $0.kind == kind } }, waits = model.chat?.queue.isEmpty == false
         HStack(spacing: 6) {
             if state.fold.folded { FoldButton(fold: state.fold) }
             // The round button is 28 high inside its ring: 4 points are left above, below and beside it.
-            if runs { GoingsButton().transition(.scale(scale: 0.8).combined(with: .opacity)) }
-            if waits { WaitsButton().transition(.scale(scale: 0.8).combined(with: .opacity)) }
+            HStack(spacing: 1) {
+                ForEach(kinds, id: \.self) { GoingsButton(kind: $0).transition(.scale(scale: 0.8).combined(with: .opacity)) }
+                if waits { WaitsButton().transition(.scale(scale: 0.8).combined(with: .opacity)) }
+            }
             AttachButton(desk: .chat)
             SendCluster(desk: .chat)
         }
         .fixedSize()
-        .animation(Motion.small, value: [runs, waits])
+        .animation(Motion.small, value: kinds).animation(Motion.small, value: waits)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { told($0) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
     }

@@ -13,7 +13,7 @@ extension Going {
     init(_ thread: ThreadInfo) { self.init(id: thread.id, kind: .child, title: thread.title, asks: thread.status == .needs) }
 }
 
-/// A button in the field that opens a list about the chat: a sign, and how many there are if they are several.
+/// A button in the field that opens a list about the chat: a sign, and how many there are in it. What they are is told by the list.
 struct CountButton<Sign: View>: View {
     @Environment(IslandModel.self) private var model
     let menu: MenuKind, count: Int
@@ -24,12 +24,12 @@ struct CountButton<Sign: View>: View {
     var body: some View {
         let lit = hovering || model.menu == menu, color = tint ?? (lit ? Ink.text : Ink.soft)
         Button { model.toggleMenu(menu) } label: {
-            HStack(spacing: 6) {
-                sign(color)
-                if count > 1 { Text("\(count)").font(.system(size: 12, weight: .medium)).monospacedDigit().contentTransition(.numericText()).transition(.opacity) }
+            HStack(spacing: 4) {
+                sign(color).frame(minWidth: 14)
+                Text("\(count)").font(.system(size: 12, weight: .medium)).monospacedDigit().contentTransition(.numericText())
             }
             .foregroundStyle(color)
-            .padding(.horizontal, count > 1 ? 8 : 0).frame(minWidth: 26).frame(height: 26)
+            .padding(.horizontal, 7).frame(height: 26)
             .background(tint.map { $0.opacity(lit ? 0.24 : 0.15) } ?? (lit ? Ink.hover : .clear), in: Capsule()).contentShape(Capsule())
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
@@ -39,16 +39,24 @@ struct CountButton<Sign: View>: View {
     }
 }
 
-/// The rows of such a list. More than fit are scrolled, and fade where there are more. `seen`: the row to begin with.
+/// Such a list under its name. More than fit are scrolled, and fade where there are more. `seen`: the row to begin with.
 struct MenuList<Rows: View>: View {
+    let name: String
     var seen: String?
     @ViewBuilder let rows: Rows
     /// There are more above, and below.
     @State private var beyond = [false, false]
     private static var most: CGFloat { 358 }
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.soft)
+                .padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+            list
+        }
+    }
+    private var list: some View {
         ScrollViewReader { scroll in
-            ScrollView { VStack(alignment: .leading, spacing: 6) { rows }.frame(maxWidth: .infinity, alignment: .leading) }
+            ScrollView { rows.frame(maxWidth: .infinity, alignment: .leading) }
                 .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: Self.most).fixedSize(horizontal: false, vertical: true)
                 .onScrollGeometryChange(for: [Bool].self) { [$0.visibleRect.minY > 4, $0.visibleRect.maxY < $0.contentSize.height - 4] } action: { beyond = $1 }
@@ -57,59 +65,62 @@ struct MenuList<Rows: View>: View {
         .mask(LinearGradient(stops: [.init(color: .black.opacity(beyond[0] ? 0.15 : 1), location: 0), .init(color: .black, location: 0.08), .init(color: .black, location: 0.92), .init(color: .black.opacity(beyond[1] ? 0.15 : 1), location: 1)], startPoint: .top, endPoint: .bottom))
     }
 }
-struct MenuSection<Rows: View>: View {
-    let name: String
-    @ViewBuilder let rows: Rows
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.faint)
-                .padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 3).accessibilityAddTraits(.isHeader)
-            rows
-        }
+extension View {
+    /// A hair above a row, from where its words begin. Beside one that is lit there is none.
+    func hair(_ shown: Bool, from start: CGFloat = 10) -> some View {
+        overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1).padding(.leading, start).padding(.trailing, 10).opacity(shown ? 1 : 0).allowsHitTesting(false) }
     }
 }
 
-/// The button that says something goes on, with the light that goes round the dot of such a thread.
+/// The button that says something of a kind goes on.
 struct GoingsButton: View {
     @Environment(IslandModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.asleep) private var asleep
+    let kind: Beside
     var body: some View {
-        let all = model.goings, asks = all.contains(where: \.asks)
-        CountButton(menu: .goings, count: all.count, help: all.map(\.title).joined(separator: "\n"), label: "Running: \(all.count)") { color in
-            Circle().fill(asks ? Ink.needs : color).frame(width: 5, height: 5)
-                .frame(width: Orbit.size, height: Orbit.size)
-                .overlay { Orbit(turns: !still && !asleep) }
+        let all = model.goings.filter { $0.kind == kind }, asks = all.contains(where: \.asks)
+        CountButton(menu: .goings(kind), count: all.count, help: ([kind.name] + all.map(\.title)).joined(separator: "\n"), label: "\(kind.name): \(all.count)") { color in
+            if let sign = kind.sign {
+                Image(systemName: sign).font(.system(size: 11.5, weight: .semibold))
+            } else {
+                Circle().fill(asks ? Ink.needs : color).frame(width: 5, height: 5)
+                    .frame(width: Orbit.size, height: Orbit.size)
+                    .overlay { Orbit(turns: !still && !asleep) }
+            }
         }
     }
 }
 
-/// What it opens: each of them under the name of its kind. A thread is there to look into, and the others to be stopped.
+/// What it opens. A thread is there to look into, and the others to be stopped.
 struct GoingsMenu: View {
     @Environment(IslandModel.self) private var model
+    let kind: Beside
     /// While the menu goes, it still says what it said.
     @State private var last: [Going] = []
     @State private var whole: String?
+    @State private var lit: String?
     var body: some View {
-        let now = model.goings, all = now.isEmpty ? last : now
-        MenuList {
-            ForEach(Beside.allCases, id: \.self) { kind in
-                let rows = all.filter { $0.kind == kind }
-                if !rows.isEmpty {
-                    MenuSection(name: kind.name) {
-                        ForEach(rows) { row in GoingRow(going: row, whole: whole == row.id) { whole = whole == row.id ? nil : row.id }.transition(.opacity) }
-                    }
+        let now = model.goings.filter { $0.kind == kind }, all = now.isEmpty ? last : now
+        MenuList(name: kind.name) {
+            VStack(spacing: 0) {
+                ForEach(Array(all.enumerated()), id: \.element.id) { at, row in
+                    GoingRow(going: row, whole: whole == row.id) { whole = whole == row.id ? nil : row.id }
+                        .hair(at > 0 && ![row.id, all[max(at - 1, 0)].id].contains(lit))
+                        .onHover { if $0 { lit = row.id } else if lit == row.id { lit = nil } }
+                        .transition(.opacity)
                 }
             }
         }
         .animation(Motion.small, value: all.map(\.id)).animation(Motion.small, value: whole)
         .onChange(of: now, initial: true) { if !now.isEmpty { last = now } }
-        .onChange(of: now.isEmpty) { if $1, model.menu == .goings { model.closeMenu() } }
+        .onChange(of: now.isEmpty) { if $1, model.menu == .goings(kind) { model.closeMenu() } }
     }
 }
 
 private struct GoingRow: View {
     @Environment(IslandModel.self) private var model
+    private static let line: CGFloat = 31
     let going: Going, whole: Bool
     /// Shows all of its words, or one line of them again.
     let unfold: () -> Void
@@ -128,7 +139,7 @@ private struct GoingRow: View {
                     }
                     .font(.system(size: 11.5)).foregroundStyle(Ink.faint).fixedSize()
                 }
-                .padding(.leading, 10).padding(.trailing, going.task?.stoppable == true ? 4 : 10).padding(.vertical, whole ? 6 : 0).frame(minHeight: 29)
+                .padding(.leading, 10).padding(.trailing, going.task?.stoppable == true ? 4 : 10).padding(.vertical, whole ? 6 : 0).frame(minHeight: Self.line)
             }
             if let task = going.task, task.stoppable {
                 Lit(help: Beside.stop.about) {
@@ -137,7 +148,7 @@ private struct GoingRow: View {
                     // Still here: bb has said no.
                     Task { try? await Task.sleep(for: .seconds(8)); halting = false }
                 } label: { lit in
-                    RoundedRectangle(cornerRadius: 2, style: .continuous).fill(lit ? Ink.text : Ink.faint).frame(width: 8, height: 8).frame(width: 29, height: 29)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous).fill(lit ? Ink.text : Ink.faint).frame(width: 8, height: 8).frame(width: Self.line, height: Self.line)
                 }
                 .disabled(halting).accessibilityLabel("\(Beside.stop.name) \(task.title)")
             }

@@ -23,10 +23,9 @@ enum Ink {
 /// The messages that wait: the sign of their button, and all that is said of them.
 enum Waits {
     static let sign = "bubble.right"
-    static let sendNow = (name: "Send now", about: "Send it to the agent now"), sendReady = (name: "Steer when ready", about: "It goes to the agent as soon as that is up")
-    static let edit = (name: "Edit", about: "Change it. It waits until you are done"), delete = (name: "Delete", about: "It is not sent"), leave = (name: "Cancel", about: "Leave the message as it was (Esc)")
-    static let waits = "Waiting"
-    static let waiting = "waiting"
+    static let sendNow = (name: "Send now", sign: "arrow.up", about: "Send it to the agent now"), sendReady = (name: "Steer when ready", sign: "arrow.up", about: "It goes to the agent as soon as that is up")
+    static let edit = (name: "Edit", sign: "square.and.pencil", about: "Change it. It waits until you are done"), delete = (name: "Delete", sign: "trash", about: "It is not sent"), leave = (name: "Cancel", about: "Leave the message as it was (Esc)")
+    static let waits = "In queue"
     static let failed = "not sent"
     static let joined = "Goes together with the next one"
     static let held = "This message waits until you are done"
@@ -37,15 +36,23 @@ enum Waits {
     static let lost = "That message is no longer waiting. Your changes are in the field"
 }
 
-/// What goes on beside the agent of a chat, in the order of its list.
+/// What goes on beside the agent of a chat, in the order of the buttons in the field.
 enum Beside: String, Decodable, CaseIterable {
     case child, helper, command
-    /// What stands above those of a kind.
+    /// What stands above the list of a kind.
     var name: String {
         switch self {
-        case .child: "Threads"
+        case .child: "Child threads"
         case .helper: "Agents"
         case .command: "Commands"
+        }
+    }
+    /// Nil: the light that goes round the dot of such a thread.
+    var sign: String? {
+        switch self {
+        case .child: nil
+        case .helper: "person"
+        case .command: "terminal"
         }
     }
     static let stop = (name: "Stop", about: "Stop only this. The agent goes on"), stopping = "stopping"

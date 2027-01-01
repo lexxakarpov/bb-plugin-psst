@@ -61,13 +61,13 @@ struct MenuLayer: View {
                 }
                 let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : kind.ofSending ? 48 : 370, below = geometry.maxHeight + 50 - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
-                let up = below < tallest && below < anchor.minY, ends = [.settings, .runs, .goings, .waits].contains(kind) || kind.ofSending
+                let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind.ofChat || kind.ofSending
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
                     case .model: ModelMenu()
                     case .runs: RunsMenu()
-                    case .goings: GoingsMenu()
+                    case let .goings(beside): GoingsMenu(kind: beside)
                     case .waits: WaitsMenu()
                     case .workspace: WorkspaceMenu()
                     case .settings: SettingsMenu()

@@ -16,9 +16,9 @@
   As in bb, the choice is kept for each provider, and a model without it goes back to the usual speed.
 - **Context.** A small ring beside the model of an open thread shows how full the context of its agent is. It turns orange at 75 %
   and red at 90 %, as in bb. Point at it for the numbers, here or at the top of the list of models.
-- **All that runs beside an agent is one button in the field.** It says how many there are: the threads the agent has started, other
-  agents and commands in the background. The list behind it opens a thread, or stops one of the others. Nothing takes room above the
-  field any more. If a thread below this one needs you, the button has an orange dot.
+- **What runs beside an agent is in the field.** Child threads, other agents and commands in the background have a small sign each, with
+  how many there are. The list behind it opens a thread, or stops one of the others. Nothing takes room above the field any more. If
+  a child thread needs you, its sign has an orange dot.
 - **Hold Send** for the other way to send: into the queue, right into the work of the agent, or, for a new task, and open it in bb.
 - **Commands and skills.** Type “/” in any field, and a list shows the skills and commands the agent has there, with a line about
   each: for a new task and in an open thread. “$” lists the skills alone. “/clear” and “/compact” go as soon as you choose them.
