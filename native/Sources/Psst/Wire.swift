@@ -268,7 +268,7 @@ struct Ask: Decodable, Identifiable, Equatable {
 
 /// Something that goes on in a thread beside its agent, and often long after the agent has finished its turn.
 struct Background: Decodable, Identifiable, Equatable {
-    let id: String, title: String, startedAt: Double, stoppable: Bool
+    let id: String, sign: LineSign, title: String, startedAt: Double, stoppable: Bool
     /// How long it has been going on.
     func age(at now: Date) -> String {
         let seconds = Int(max(0, now.timeIntervalSince1970 - startedAt / 1000)), minutes = seconds / 60, hours = minutes / 60

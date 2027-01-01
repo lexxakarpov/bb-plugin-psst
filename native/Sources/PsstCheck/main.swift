@@ -408,11 +408,6 @@ expect(Tier.change(from: "fast", to: nil, []), "default", "another model that is
 expect(Tier.change(from: "default", to: "fast", []), nil, "chosen for a model that has it, and the one now has not")
 expect(Tier.change(from: "fast", to: nil, nil), nil, "nobody knows")
 
-expect([ContextUse(used: 288, size: 8192), ContextUse(used: 86_400, size: 200_000), ContextUse(used: 999_600, size: 1_250_000), ContextUse(used: 1_000_000, size: 1_000_000)].map(\.words),
-       ["288 of 8k", "86k of 200k", "1m of 1.3m", "1m of 1m"], "as short as in bb")
-expect([0, 74.4, 74.6, 89.6, 130].map { ContextUse(used: $0, size: 100) }.map { "\($0.percent) \($0.level)" }, ["0 usual", "74 usual", "75 high", "90 full", "100 full"], "it takes a colour when it gets full, and never holds more than all")
-expect(ContextUse(used: 5, size: 0).percent, 0, "nobody knows how much it holds")
-
 // What a “/”, a “$” and an “@” offer.
 expect(["/re", "say (/re", "a /", "$", "cost $5", "src/app", "and/or ", "/re view", "a\u{FFFC}/re", "/usr/bin"].map { Hints.asked(before: $0).map { $0.sign + "|" + $0.query } ?? "" },
        ["/|re", "/|re", "/|", "$|", "$|5", "", "", "", "/|re", "/|usr/bin"], "a sign counts only at the beginning of a word")

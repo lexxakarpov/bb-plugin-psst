@@ -13,7 +13,7 @@ import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";
 import { createProject, folderOf, projectName } from "./projects.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
-import { MODES } from "./mode.ts";
+import { MODES } from "bb-plugin-quiet-home/core";
 import { modeOf, onQueue, queueAction } from "./queue.ts";
 import type { Router } from "./router.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";

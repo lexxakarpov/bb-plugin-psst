@@ -12,8 +12,8 @@ final class QueueStrip {
         var narrow = false
         var most = QueueStrip.most
     }
-    static let line: CGFloat = 22, reason: CGFloat = 16
-    fileprivate static let above: CGFloat = 8, below: CGFloat = 7
+    static let line = Lines.high, reason: CGFloat = 16
+    fileprivate static let above = Lines.above, below = Lines.below
     /// Lines of tasks right above are nearer than messages would be.
     static let nearer: CGFloat = 9
     /// More than this is scrolled. Half of the next one is seen then.
@@ -148,7 +148,7 @@ private struct QueueLine: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             Image(systemName: "arrow.turn.down.right").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Ink.faint)
-                .frame(width: Orbit.size, height: QueueStrip.line)
+                .frame(width: Lines.place, height: QueueStrip.line)
                 .overlay(alignment: .top) {
                     if joined {
                         Rectangle().fill(Ink.faint.opacity(0.7)).frame(width: 1, height: QueueStrip.height(row) - 14).offset(y: 18)
@@ -180,7 +180,7 @@ private struct QueueLine: View {
                     }
                 }
             }
-            .padding(.leading, 8)
+            .padding(.leading, Lines.gap)
         }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 2) {
@@ -192,7 +192,7 @@ private struct QueueLine: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tail = max(0, $0 - 6) }
             .opacity(offers ? 1 : 0).allowsHitTesting(offers)
         }
-        .font(.system(size: 12.5)).lineLimit(1).frame(height: QueueStrip.height(row), alignment: .top)
+        .font(.system(size: Lines.letters)).lineLimit(1).frame(height: QueueStrip.height(row), alignment: .top)
         .background { if held { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Ink.hover).padding(.horizontal, -6) } }
         .opacity(busy || edited ? 0.4 : 1)
         .contentShape(Rectangle())

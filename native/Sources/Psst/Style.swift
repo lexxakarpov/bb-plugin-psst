@@ -1,18 +1,7 @@
 import SwiftUI
 
-enum Ink {
-    static let text = Color.white.opacity(0.94)
-    static let soft = Color.white.opacity(0.70)
-    static let faint = Color.white.opacity(0.48)
-    static let fill = Color.white.opacity(0.08)
-    static let hover = Color.white.opacity(0.13)
-    static let line = Color.white.opacity(0.09)
-    static let project = Color(red: 0.42, green: 0.80, blue: 1.0)
-    static let model = Color(red: 0.80, green: 0.62, blue: 1.0)
-    static let thread = Color(red: 0.45, green: 0.90, blue: 0.68)
+extension Ink {
     static let screen = Color(red: 1.0, green: 0.76, blue: 0.42)
-    /// What bb itself writes “Full Access” in.
-    static let risk = Color(red: 0.99, green: 0.55, blue: 0.27)
     static func status(_ status: ThreadStatus) -> Color {
         switch status {
         case .needs: Look.needs

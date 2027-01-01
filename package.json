@@ -49,6 +49,7 @@
     "look": "node --import ./tests/typescript.mjs native/look.mjs"
   },
   "dependencies": {
+    "bb-plugin-quiet-home": "file:../quiet-home",
     "bb-plugin-quiet-sidebar": "git+https://github.com/lexxakarpov/bb-plugin-quiet-sidebar.git#v0.1.1",
     "mdast-util-directive": "^3.2.1",
     "mdast-util-from-markdown": "^2.1.0",

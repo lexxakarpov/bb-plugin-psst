@@ -2,21 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { registerHttp } from "../lib/http.ts";
 import { State } from "../lib/state.ts";
-import { tiersOf } from "../lib/tiers.ts";
 
 const fast = { id: "fast", label: "Fast", description: "Costs more." }, faster = { id: "ultrafast", label: "Ultrafast" };
 const provider = (serviceTiers, supportsServiceTier = true) => ({ capabilities: { supportsServiceTier, permissionModes: ["full"] }, serviceTiers });
-
-test("how fast a model can be is what its provider declares, as far as the model has it", () => {
-  const ids = (...asked) => tiersOf(...asked).map(({ id }) => id);
-  const both = provider([{ id: "default", label: "Default" }, fast, faster]);
-  assert.deepEqual(tiersOf(both), [{ id: "fast", label: "Fast", about: "Costs more." }, { id: "ultrafast", label: "Ultrafast", about: "" }], "the usual one is no choice of its own");
-  assert.deepEqual(ids(both, {}), ["fast", "ultrafast"], "a model that says nothing has them all");
-  assert.deepEqual(ids(both, { supportedServiceTiers: [] }), [], "one that has none");
-  assert.deepEqual(ids(both, { supportedServiceTiers: [{ id: "ultrafast" }, { id: "fast" }, { id: "warp" }] }), ["fast", "ultrafast"], "in the order of the provider, and nothing it does not know");
-  assert.deepEqual(tiersOf(both, { supportedServiceTiers: [{ id: "fast", label: "Turbo", description: "1.5 times" }] }), [{ id: "fast", label: "Turbo", about: "1.5 times" }], "in the words of the model");
-  assert.deepEqual([ids(provider([fast], false)), ids(provider(undefined)), ids({ capabilities: {} })], [[], [], []]);
-});
 
 const model = (name, supportedServiceTiers) => ({ model: name, displayName: name, isDefault: true, supportedReasoningEfforts: [], defaultReasoningEffort: null, ...(supportedServiceTiers ? { supportedServiceTiers } : {}) });
 

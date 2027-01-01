@@ -377,6 +377,8 @@ final class IslandModel {
         return all.filter { here.contains($0.id) }
     }
     func info(_ id: String) -> ThreadInfo? { threads.first { $0.id == id } ?? newborns.first { $0.id == id } }
+    /// The threads below this one that are at work or wait for an answer. Side chats are not among them.
+    func atWork(below id: String) -> [ThreadInfo] { threads.filter { $0.parentId == id && !$0.side && [.running, .needs].contains($0.status) } }
     /// What there is to show of an open thread.
     func chat(of id: String) -> Chat? { chat?.id == id ? chat : tiled[id] ?? beside.first { $0.id == id } }
     /// The window is shared.

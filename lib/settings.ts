@@ -1,6 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { MODES } from "./mode.ts";
+import { MODES } from "bb-plugin-quiet-home/core";
 
 const readAfter = z.number().min(0).max(3600);
 const darkness = z.number().int().min(0).max(10);

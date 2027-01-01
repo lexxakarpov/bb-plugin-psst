@@ -56,7 +56,7 @@ struct MenuLayer: View {
                 case .settings: 334
                 case .attach: 0
                 }
-                let tallest: CGFloat = kind == .model ? 448 : kind == .runs ? 492 : 370, below = geometry.maxHeight + 50 - anchor.maxY
+                let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : 370, below = geometry.maxHeight + 50 - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
                 let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind == .runs
                 Group {
@@ -100,6 +100,8 @@ private struct OptionList<Option, Label: View>: View {
     @Environment(IslandModel.self) private var model
     let prompt: String
     @Binding var query: String
+    /// What stands at the end of the field.
+    var marks: MenuMarks?
     let options: [Option]
     let key: KeyPath<Option, String>
     let chosen: String?
@@ -112,16 +114,18 @@ private struct OptionList<Option, Label: View>: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.faint)
-                TextField(prompt, text: $query).textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Ink.text)
-                    .focused($typing)
-                    .onKeyPress(.downArrow) { move(1) }
-                    .onKeyPress(.upArrow) { move(-1) }
-                    .onKeyPress(.escape) { model.closeMenu(); return .handled }
-                    .onSubmit { if let option = options.first(where: { $0[keyPath: key] == cursor }) ?? options.first { pick(option) } else { missing() } }
+            MarksLine(marks: marks, high: 30) {
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.faint)
+                    TextField(prompt, text: $query).textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Ink.text)
+                        .focused($typing)
+                        .onKeyPress(.downArrow) { move(1) }
+                        .onKeyPress(.upArrow) { move(-1) }
+                        .onKeyPress(.escape) { model.closeMenu(); return .handled }
+                        .onSubmit { if let option = options.first(where: { $0[keyPath: key] == cursor }) ?? options.first { pick(option) } else { missing() } }
+                }
+                .padding(.horizontal, 10).frame(height: 30)
             }
-            .padding(.horizontal, 10).frame(height: 30)
             OptionRows(options: options, key: key, chosen: chosen, cursor: $cursor, pick: pick, label: label)
             if options.isEmpty { Text("Nothing found").font(.system(size: 12)).foregroundStyle(Ink.faint).padding(.vertical, 8) }
         }
@@ -344,26 +348,29 @@ private struct ModelMenu: View {
     private var provider: String? { tab ?? model.model?.providerId ?? providers.first?.id }
 
     var body: some View {
+        let tiers = model.tiers ?? [], marks = MenuMarks(tiers, model.tier, pick: model.speed(up:)), tabs = providers.count > 1 && query.isEmpty
         VStack(spacing: 4) {
-            if providers.count > 1, query.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 2) { ForEach(providers, id: \.id) { tabButton($0.id, $0.name) } }
+            if tabs {
+                MarksLine(marks: marks, high: 24) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 2) { ForEach(providers, id: \.id) { tabButton($0.id, $0.name) } }.padding(.trailing, 10)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .mask { HStack(spacing: 0) { Rectangle(); LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 12) } }
                 }
-                .scrollBounceBehavior(.basedOnSize)
             }
-            OptionList(prompt: "Model", query: $query,
+            OptionList(prompt: "Model", query: $query, marks: tabs ? nil : marks,
                        options: models.filter { query.isEmpty ? $0.providerId == provider : $0.name.localizedCaseInsensitiveContains(query) },
                        key: \.key, chosen: model.model?.key, pick: { model.pick(model: $0); if !query.isEmpty { model.closeMenu() } }) { option in
                 Text(option.name).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
                 if !query.isEmpty { Text(option.providerName).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1) }
             }
             let effort = model.effort.flatMap { level in model.model.flatMap { $0.efforts.count > 1 ? (level, $0.efforts) : nil } }
-            let tiers = model.tiers ?? []
-            if effort != nil || model.mode != nil || !tiers.isEmpty {
+            if effort != nil || model.mode != nil || tiers.count > 1 {
                 Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.top, 2)
             }
             if let (level, levels) = effort { Scale(effort: level, of: levels, pick: model.pick(effort:)) }
-            if let tier = model.tier, !tiers.isEmpty { Speed(tier: tier, tiers: tiers, pick: model.speed(up:)) }
+            if let tier = model.tier, tiers.count > 1 { Scale(speed: tier, of: tiers, pick: model.speed(up:)) }
             if let mode = model.mode { Allowance(provider: model.model?.providerId, mode: mode, modes: model.modes, pick: model.allow) }
         }
     }
@@ -384,8 +391,9 @@ private struct RunsMenu: View {
     @State private var query = ""
     var body: some View {
         if let ahead = model.ahead {
+            let tier = model.pinnedId.flatMap(model.tier(of:)), tiers = model.pinnedId.flatMap(model.tiers(of:)) ?? []
             VStack(spacing: 4) {
-                OptionList(prompt: "Model", query: $query,
+                OptionList(prompt: "Model", query: $query, marks: MenuMarks(tiers, tier, context: model.pinnedId.flatMap(model.chat(of:))?.context, pick: model.goOn(at:)),
                            options: ahead.others.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) },
                            key: \.key, chosen: ahead.model?.key, pick: { model.goOn(with: $0); if !query.isEmpty { model.closeMenu() } }) { option in
                     Text(option.name).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
@@ -394,41 +402,98 @@ private struct RunsMenu: View {
                 if let chosen = ahead.model, let level = ahead.effort, chosen.efforts.count > 1 {
                     Scale(effort: level, of: chosen.efforts) { model.goOn(effort: $0) }
                 }
-                if let id = model.pinnedId, let tier = model.tier(of: id), let tiers = model.tiers(of: id), !tiers.isEmpty { Speed(tier: tier, tiers: tiers, pick: model.goOn(at:)) }
+                if let tier, tiers.count > 1 { Scale(speed: tier, of: tiers, pick: model.goOn(at:)) }
                 if let mode = ahead.mode { Allowance(provider: ahead.model?.providerId, mode: mode, modes: ahead.modes, pick: model.goOn(allowing:)) }
                 Text("From the next turn on").font(.system(size: 11)).foregroundStyle(Ink.faint)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
-                if let context = model.pinnedId.flatMap(model.chat(of:))?.context {
-                    Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8)
-                    Filling(context: context)
-                }
             }
         }
     }
 }
 
-/// How full the head of the agent is: the ring beside the model, with its numbers.
-private struct Filling: View {
-    let context: ContextUse
-    var body: some View {
-        let tint = switch context.level { case .usual: Ink.soft; case .high: Ink.risk; case .full: Look.failed }
-        VStack(spacing: 11) {
-            HStack(spacing: 5) {
-                Text("Context").foregroundStyle(Ink.faint)
-                Spacer(minLength: 8)
-                Text(context.words).foregroundStyle(Ink.faint)
-                Text("\(context.percent)%").foregroundStyle(tint)
-            }
-            .font(.system(size: 11.5, weight: .medium)).monospacedDigit()
-            GeometryReader { place in
-                Capsule().fill(Ink.hover).overlay(alignment: .leading) { Capsule().fill(tint.opacity(0.9)).frame(width: context.percent == 0 ? 0 : max(5, place.size.width * context.share)) }
-            }
-            .frame(height: 5)
-        }
-        .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 9)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Context: \(context.percent)% used, \(context.words) tokens")
-        .help("What the agent still has in mind of this thread. When there is no room left, it is summed up and goes on with that.")
+private struct MenuMarks {
+    /// Nil: there is none, or there are several and they are a scale.
+    let fast: Tier?, isFast: Bool, context: ContextUse?
+    let pick: (String) -> Void
+    init(_ tiers: [Tier], _ tier: String?, context: ContextUse? = nil, pick: @escaping (String) -> Void) {
+        fast = tier != nil && tiers.count == 1 ? tiers.first : nil
+        isFast = fast != nil && fast?.id == tier
+        (self.context, self.pick) = (context, pick)
     }
+}
+/// The signs at the upper end of the menu, in its first line: Fast mode, and how full the context is. Under the pointer the
+/// ring says it in numbers, in the place of whatever else stands in that line.
+private struct MarksLine<Content: View>: View {
+    let marks: MenuMarks?, high: CGFloat
+    @ViewBuilder let content: Content
+    @State private var pointed = false
+    private var tells: Bool { pointed && context != nil }
+    private var fast: Tier? { marks?.fast }
+    private var context: ContextUse? { marks?.context }
+    private var room: CGFloat { CGFloat([fast != nil, context != nil].count(where: \.self)) * Marks.size }
+
+    var body: some View {
+        content.padding(.trailing, room == 0 ? 0 : room + 2).opacity(tells ? 0 : 1).allowsHitTesting(!tells)
+            .overlay(alignment: .leading) { if tells, let context { Told(context: context).transition(.opacity) } }
+            .overlay(alignment: .trailing) {
+                HStack(spacing: 0) {
+                    if let marks, let fast { Bolt(tier: fast, on: marks.isFast) { marks.pick(marks.isFast ? Tier.usual : fast.id) } }
+                    if let context {
+                        Ring(context: context, lit: tells).frame(width: Marks.size, height: high).contentShape(Rectangle())
+                            .background { Capsule().fill(tells ? Ink.hover : .clear).frame(height: 24) }
+                            .onHover { on in withAnimation(.easeOut(duration: 0.14)) { pointed = on } }
+                            .accessibilityElement().accessibilityLabel("Context: \(context.percent)% used, \(context.words) tokens")
+                    }
+                }
+                .frame(height: high)
+            }
+    }
+
+    /// Filled: it is fast. Another click, and it goes at the usual speed.
+    private struct Bolt: View {
+        let tier: Tier, on: Bool, action: () -> Void
+        @State private var hovering = false
+        var body: some View {
+            Button(action: action) {
+                Image(systemName: on ? Marks.fast : Marks.usual).font(.system(size: Marks.sign, weight: .medium)).contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(on ? Ink.model : hovering ? Ink.text : Ink.faint).frame(width: Marks.size, height: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }
+            .animation(Motion.small, value: on)
+            .help(["\(tier.label) mode", tier.about].filter { !$0.isEmpty }.joined(separator: ". "))
+            .accessibilityLabel("\(tier.label) mode").accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
+        }
+    }
+    private struct Told: View {
+        let context: ContextUse
+        var body: some View {
+            HStack(spacing: 6) {
+                Text("Context").foregroundStyle(Ink.faint)
+                Text(context.words).foregroundStyle(Ink.soft)
+                Text("\(context.percent)%").foregroundStyle(context.tint ?? Ink.text)
+            }
+            .font(.system(size: 11.5, weight: .medium)).monospacedDigit().lineLimit(1).fixedSize().padding(.leading, 9)
+        }
+    }
+    /// The one that stands beside the model in the chat.
+    private struct Ring: View {
+        let context: ContextUse, lit: Bool
+        var body: some View {
+            let wide = Marks.ring * 2.5 / 11
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.18), lineWidth: wide)
+                // The round end alone would already look like a few percent.
+                if context.percent > 0 {
+                    Circle().trim(from: 0, to: max(context.share, 0.01)).stroke(context.tint ?? (lit ? Ink.text : Ink.soft), style: StrokeStyle(lineWidth: wide, lineCap: .round)).rotationEffect(.degrees(-90))
+                }
+            }
+            .frame(width: Marks.ring - wide, height: Marks.ring - wide)
+        }
+    }
+}
+private extension ContextUse {
+    /// Nil: there is enough of it left.
+    var tint: Color? { switch level { case .soft: nil; case .risk: Ink.risk; case .failed: Ink.failed } }
 }
 
 /// How hard the model thinks, or how much it may do by itself, as a scale to click on. The pointer previews a level's name.
@@ -480,27 +545,11 @@ extension Scale where Level == String {
     }
 }
 
-/// How fast the model answers. Most have a single speed beside the usual one, so that is on or off.
-private struct Speed: View {
-    let tier: String, tiers: [Tier]
-    let pick: (String) -> Void
-    var body: some View {
-        if tiers.count == 1, let only = tiers.first {
-            let on = tier == only.id
-            Button { pick(on ? Tier.usual : only.id) } label: {
-                HStack(spacing: 0) {
-                    Text("\(only.label) mode").foregroundStyle(Ink.faint)
-                    Spacer(minLength: 8)
-                    Switch(on: on).scaleEffect(0.8, anchor: .trailing).frame(height: 15)
-                }
-                .font(.system(size: 11.5, weight: .medium)).padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 6).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(only.about)
-            .accessibilityLabel("\(only.label) mode").accessibilityValue(on ? "On" : "Off")
-        } else {
-            Scale(title: "Speed", levels: [Tier.usual] + tiers.map(\.id), level: tier, tint: { _ in Ink.model },
-                  name: { id in tiers.first { $0.id == id }?.label ?? "Default" }, about: { id in tiers.first { $0.id == id }?.about ?? "" }, pick: pick)
-        }
+extension Scale where Level == String {
+    /// How fast the model answers, where there is more to it than on and off.
+    init(speed: String, of tiers: [Tier], pick: @escaping (String) -> Void) {
+        func one(_ id: String) -> Tier? { tiers.first { $0.id == id } }
+        self.init(title: "Speed", levels: [Tier.usual] + tiers.map(\.id), level: speed, tint: { _ in Ink.model }, name: { one($0)?.label ?? Tier.usualName }, about: { one($0)?.about ?? "" }, pick: pick)
     }
 }
 

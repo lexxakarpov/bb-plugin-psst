@@ -3,8 +3,8 @@ public struct Tier: Decodable, Equatable, Sendable {
     public let id: String, label: String, about: String
     public init(id: String, label: String, about: String) { (self.id, self.label, self.about) = (id, label, about) }
 
-    /// bb's name for the usual speed.
-    public static let usual = "default"
+    /// bb's name for the usual speed, and what it is called.
+    public static let usual = Said.usualTier, usualName = Said.usualSpeed
 
     /// What comes of a choice with this model. One that it does not have falls back to the usual speed, as in bb. Nil: nobody
     /// knows what there is, and bb decides.

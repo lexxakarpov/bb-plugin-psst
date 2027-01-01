@@ -60,13 +60,13 @@ cross closes a chat. A click in the sidebar opens a thread in place of the one i
 back together when you open one of them.
 
 **Another model.** Click the model beside the name of a thread, or press **⌘M**, and the thread goes on with another one, or
-with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread. Below
-the effort stand **Fast mode**, if there is one, and what its agent may do by itself. What you choose of these two goes along
-with your next message, as in bb.
+with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread. The bolt
+at the top is **Fast mode**, if there is one, and below the effort stands what its agent may do by itself. What you choose of
+these two goes along with your next message, as in bb.
 
 **Context.** The ring to the left of the model shows how much of its context the agent has used. It is orange from 75 % on and red
-from 90 % on: soon the agent sums up what came before and goes on with that. Point at it for the numbers, or find them at the foot
-of the list of models. Without a ring, the agent has not said yet.
+from 90 % on: soon the agent sums up what came before and goes on with that. Point at it for the numbers, here or at the top of
+the list of models. Without a ring, the agent has not said yet.
 
 **Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌥]**, make the window 1.6 times as
 wide, and narrow again. It stays as you left it. A narrow window also widens by itself for as long as chats, files or pages
@@ -115,8 +115,12 @@ marks a thread read as soon as you open it.
 
 **In the background.** When a thread has a watcher, a long command, a helper or a workflow running beside its agent, a light
 goes round its dot, in the list, above the chat and beside the folded notch. The dot keeps its colour, so you still see
-whether the thread is unread or its agent works. A line above the field says what is running and for how long; “Stop”
-ends only that, not the agent. With several tasks the line keeps the oldest one, and “2 more” unfolds the others below it.
+whether the thread is unread or its agent works. A line above the field says what is running and for how long, with a window
+before a command and two people before a helper; “Stop” ends only that, not the agent. With several tasks the line keeps the
+oldest one, and “2 more” unfolds the others below it.
+
+**Threads below this one.** When an agent has started threads of its own, those at work stand above these lines with a green
+bubble. One that waits for you comes first and says so. A click opens it.
 
 **Tagging threads and projects.** Type **@** in a message or a new task, and the projects and threads come up. Go on typing a
 part of the name, or the project of a thread, choose with ↓ and ↑, and take one with Enter, Tab or a click. The tag is one
@@ -198,8 +202,8 @@ beside its name on the same page.
 If you choose by hand and then say something else, the last word wins.
 
 **Fast mode.** Some providers answer faster for a higher price. Where the provider and the model offer that, the list of models
-has a switch for it below the effort, and “Fast” stands beside the model while it is on. Point at the switch to read what the
-provider says about it. A provider with more than one such speed shows them as a scale. What you choose stays for the next
+has a bolt at the top: a click fills it, and “Fast” stands beside the model while it is on. Point at it to read what the
+provider says about it. A provider with more than one such speed shows them as a scale below the effort. What you choose stays for the next
 tasks with this provider; until then a new thread is as fast as the last one of its project in bb. A model without it works at
 the usual speed. If “Allow faster service tiers” is off in bb, under Settings → Providers, Psst shows none of this either.
 

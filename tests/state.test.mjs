@@ -116,7 +116,7 @@ test("a chat tells how full the head of its agent is, as far as the provider has
   };
   let said = usage;
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
-  assert.deepEqual((await state.chat("thr")).context, { used: 86_400, size: 200_000 });
+  assert.deepEqual((await state.chat("thr")).context, { share: 0.432, percent: 43, words: "86k of 200k", level: "soft" });
   said = null;
   assert.equal((await state.chat("thr")).context, null);
 });

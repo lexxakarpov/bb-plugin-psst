@@ -9,7 +9,13 @@ The list of threads is only drawn here. Its order, the states of the threads, th
 `core/` in [Quiet Sidebar](https://github.com/lexxakarpov/bb-plugin-quiet-sidebar). `npm run look` writes the sizes into
 `native/Sources/Psst/Look.swift`; run it after a change in `core/look.ts` there.
 
-To work on both at once, put them side by side and run `npm install ../bb-plugin-quiet-sidebar --no-save` here.
+The field is shared in the same way with the plugin Quiet Home, which draws it in bb itself. Its `core/` knows what goes on
+beside an agent, how fast and how free it may be, how full its context is, and has the colours, sizes, signs and words for all
+of that. `npm run look` writes them into `native/Sources/Psst/Field.swift` and `native/Sources/PsstCore/Said.swift`. Whatever is to
+change in both places is changed there. Until Quiet Home has a release of its own, its folder has to lie beside this one as
+`quiet-home`.
+
+To work on all of them at once, put them side by side and link them in `node_modules`.
 
 ## A Mac that the server is not on
 
@@ -47,7 +53,8 @@ installs it when the user says so.
 
 1. Set the new version in `package.json` and `package-lock.json` (`npm version X.Y.Z --no-git-tag-version`), and tell in
    `CHANGELOG.md` what is new for the user. A fix is the last number, something new the middle one.
-2. Is something new in the core of Quiet Sidebar? Then release that first, and take its new tag into `dependencies`.
+2. Is something new in the core of Quiet Sidebar or of Quiet Home? Then release that first, and take its new tag into
+   `dependencies`. A folder (`file:`) must not be in there: nobody else has it.
 3. Run the checks above and `bb plugin publish --check`, and commit.
 4. `git tag vX.Y.Z && git push origin main vX.Y.Z`
 

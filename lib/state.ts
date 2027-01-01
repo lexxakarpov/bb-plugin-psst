@@ -18,17 +18,16 @@ import {
   toThreads,
   UNNAMED,
 } from "bb-plugin-quiet-sidebar/core";
+import { type Filled, filledOf, type Mode, modesOf, type Tier, tiersOf, type Work, worksOf } from "bb-plugin-quiet-home/core";
 import { type Ask, askOf } from "./asks.ts";
-import { type Background, inBackground } from "./background.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
 import type { Actions, Listed as Told } from "./hints.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
-import { type Mode, modesOf } from "./mode.ts";
 import type { ChatPart } from "./parts.ts";
 import { namedIn, type Queued, toQueue } from "./queue.ts";
 import type { Catalog, Inside } from "./route-prompt.ts";
 import { parseAliases, type PsstSettings } from "./settings.ts";
-import { Chosen, type Tier, tiersOf } from "./tiers.ts";
+import { Chosen } from "./tiers.ts";
 import type { Update } from "./updates.ts";
 import type { Speech } from "./voice.ts";
 
@@ -117,8 +116,8 @@ export interface Chat {
   tiers: Tier[] | null;
   /** The machine it works on. */
   hostId: string | null;
-  /** How many tokens its agent has in mind, and how many it can. Null: its provider has not said. */
-  context: { used: number; size: number } | null;
+  /** How full the context of its agent is. Null: its provider has not said. */
+  context: Filled | null;
   /** Its agent can go back to an earlier message. */
   editable: boolean;
   items: ChatItem[];
@@ -126,7 +125,7 @@ export interface Chat {
   before: PageBefore | null;
   thinking: boolean;
   /** What goes on in it beside its agent, the oldest first. */
-  background: Background[];
+  background: Work[];
   /** The messages that wait for its agent, in the order they go. */
   queue: Queued[];
   asks: Ask[];
@@ -578,12 +577,12 @@ export class State {
       tier: options?.serviceTier ?? null,
       tiers: !this.fast ? [] : (options && this.speeds.get(speedKey(host, thread.providerId, options.model))) ?? this.speeds.get(speedKey(host, thread.providerId)) ?? null,
       hostId: host,
-      context: usage && { used: usage.usedTokens, size: usage.modelContextWindow },
+      context: usage && filledOf({ used: usage.usedTokens, size: usage.modelContextWindow }),
       editable: thread.canEditMessages,
       items,
       before: "timelinePage" in timeline ? timeline.timelinePage.olderCursor : null,
       thinking: "activeThinking" in timeline && timeline.activeThinking != null,
-      background: inBackground(timeline),
+      background: worksOf(timeline),
       queue: toQueue(waiting, { nameOf: this.nameOf, pluginName: (id) => this.plugins.get(id) ?? id, display: thread.runtime?.displayStatus, asking: cards.length > 0 }),
       asks: cards.map(askOf),
     };

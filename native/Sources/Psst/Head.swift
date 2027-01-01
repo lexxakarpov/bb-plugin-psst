@@ -170,9 +170,9 @@ final class RingLayer: CALayer {
         // The round end alone would already look like a few percent.
         (fill.strokeEnd, fill.isHidden) = (max(context.share, 0.01), context.percent == 0)
         fill.strokeColor = switch context.level {
-        case .usual: lit ? Paint.white(0.94) : Paint.soft
-        case .high: NSColor(Ink.risk).cgColor
-        case .full: NSColor(Look.failed).cgColor
+        case .soft: lit ? Paint.white(0.94) : Paint.soft
+        case .risk: NSColor(Ink.risk).cgColor
+        case .failed: NSColor(Ink.failed).cgColor
         }
     }
 }

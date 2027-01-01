@@ -9,11 +9,12 @@
   it, or drag it to another place. You see why one waits or could not be sent, and everything is the same in bb.
 - ⌘Enter in the empty field sends the first waiting message at once, and ↑ takes the last one back into the field. It does not go
   out while you change it.
-- **Fast mode.** Where the provider and the model offer it, the list of models has a switch for it, between the effort and the
-  permissions: for a new task, and for an open thread from its next message on. While it is on, “Fast” stands beside the effort.
+- **Fast mode.** Where the provider and the model offer it, the list of models has a bolt for it at the top: for a new task, and for an open thread from its next message on. While it is on, “Fast” stands beside the effort.
   As in bb, the choice is kept for each provider, and a model without it goes back to the usual speed.
 - **Context.** A small ring beside the model of an open thread shows how full the context of its agent is. It turns orange at 75 %
-  and red at 90 %, as in bb. The numbers stand at the foot of the list of models.
+  and red at 90 %, as in bb. Point at it for the numbers, here or at the top of the list of models.
+- **Threads below this one.** Those that an agent has started stand above the field while they work, and say when they need you.
+  Every line there has a sign now: a bubble for a thread, a window for a command, two people for a helper.
 - **Commands and skills.** Type “/” in any field, and a list shows the skills and commands the agent has there, with a line about
   each: for a new task and in an open thread. “$” lists the skills alone. “/clear” and “/compact” go as soon as you choose them.
 - **Files and folders with “@”.** Beside threads and projects, “@” now finds the files and folders of the project. In the message

@@ -1,4 +1,5 @@
 import AppKit
+import PsstCore
 import SwiftUI
 
 /// A new task, or the first steps while the user has not seen them.
@@ -203,7 +204,7 @@ extension Workspace {
 enum Effort {
     /// How hard a model thinks and how fast it answers: "Extra High · Fast".
     static func words(_ level: String?, _ speed: String?) -> String { [level.map(name), speed].compactMap { $0 }.joined(separator: " · ") }
-    static func name(_ level: String) -> String { level == "xhigh" ? "Extra High" : level.capitalized }
+    static func name(_ level: String) -> String { Said.efforts[level] ?? level.capitalized }
 }
 
 /// Microphone and send. The ring around send is the pause that will press it. While an agent works and there is nothing

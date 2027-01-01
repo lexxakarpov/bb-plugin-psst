@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inBackground } from "../lib/background.ts";
 import { readStep, toChatItems } from "../lib/chat.ts";
 import { splitMessage } from "../lib/parts.ts";
 import { parseAliases, settingsPatch } from "../lib/settings.ts";
@@ -159,16 +158,4 @@ test("what other threads write and what becomes of them has a sender, and bb's o
   assert.deepEqual(read("system", "[bb system]\n\nbb restarted while you were running `npm test`."), ["work", "", ["bb restarted while you were running `npm test`.", ""]]);
   const tool = (suppress) => read("system", "Your earlier look tool call has finished. Its result:\n\nok", { systemMessageKind: "tool-result-delivered", systemMessageSubject: { kind: "tool-call", toolName: "look", suppress } });
   assert.deepEqual([tool(false), tool(true)], [["work", "", ["Got the result of", "look"]], undefined]);
-});
-
-test("what goes on in the background is named after what it is for, the oldest first", () => {
-  const task = (itemId, startedAt, rest) => ({ itemId, startedAt, stoppable: true, description: "wait\nfor it", workflowName: null, taskType: "local_bash", ...rest });
-  const watcher = task("b", 20, { presentation: { label: { pending: "Running background command", completed: "Background command finished" }, icon: { glyph: "Terminal" }, title: "Keep waiting" } });
-  const tasks = inBackground({ rows: [], activeWorkflows: [task("w", 30, { workflowName: "refactor", stoppable: false })], activeBackgroundCommands: [watcher, task("a", 10)] });
-  assert.deepEqual(tasks, [
-    { id: "a", title: "wait for it", startedAt: 10, stoppable: true },
-    { id: "b", title: "Keep waiting", startedAt: 20, stoppable: true },
-    { id: "w", title: "refactor", startedAt: 30, stoppable: false },
-  ]);
-  assert.deepEqual(inBackground({ notModified: true }), []);
 });

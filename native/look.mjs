@@ -1,23 +1,86 @@
-// Writes Sources/Psst/Look.swift: how the list of threads looks, as the plugin Quiet Sidebar has it.
+// Writes what the window has from the two plugins beside it: how the list of threads looks, from Quiet Sidebar, and how the
+// field looks and what it says, from Quiet Home. So both look and read the same in bb and in the notch.
+import * as field from "bb-plugin-quiet-home/core";
 import { colors, look, providers } from "bb-plugin-quiet-sidebar/core";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const doc = "// Made by native/look.mjs (npm run look) from core/look.ts of the plugin Quiet Sidebar. Change it there.";
+const made = (from) => `// Made by native/look.mjs (npm run look) from ${from}. Change it there.`;
+const words = JSON.stringify;
 const color = (hex) => `Color(red: ${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((part) => part.toFixed(4)).join(", green: ").replace(/, green: ([\d.]+)$/, ", blue: $1")})`;
-export const file = fileURLToPath(new URL("Sources/Psst/Look.swift", import.meta.url));
-export const swift = `${doc}
+const numbers = (all, type = () => "CGFloat") => Object.entries(all).map(([name, value]) => `    static let ${name}: ${type(name)} = ${value}`).join("\n");
+const cases = (all, one) => Object.entries(all).map(([name, value]) => `        case .${name}: ${one(value, name)}`).join("\n");
+const table = (all) => `[\n${Object.entries(all).map(([name, value]) => `        ${words(name)}: ${words(value)},`).join("\n")}\n    ]`;
+
+const sidebar = `${made("core/look.ts of the plugin Quiet Sidebar")}
 import SwiftUI
 
 enum Look {
-${Object.entries(look).map(([name, value]) => `    static let ${name}: ${name === "deepest" ? "Int" : name === "hold" || name === "turn" || name === "beat" ? "Double" : "CGFloat"} = ${value}`).join("\n")}
+${numbers(look, (name) => (name === "deepest" ? "Int" : name === "hold" || name === "turn" || name === "beat" ? "Double" : "CGFloat"))}
 
 ${Object.entries(colors).map(([name, hex]) => `    static let ${name} = ${color(hex)}`).join("\n")}
 
     /// The marks of the providers, as bb shows them, each on a square of \`box\`.
     static let marks: [Limits.Provider: (name: String, box: Int, mark: String)] = [
-${Object.entries(providers).map(([name, { name: title, box, mark }]) => `        .${name}: (${JSON.stringify(title)}, ${box}, ${JSON.stringify(mark)}),`).join("\n")}
+${Object.entries(providers).map(([name, { name: title, box, mark }]) => `        .${name}: (${words(title)}, ${box}, ${words(mark)}),`).join("\n")}
     ]
 }
 `;
-if (process.argv[1] === fileURLToPath(import.meta.url)) writeFileSync(file, swift);
+
+// The notch is dark, always.
+const shades = `${made("core/look.ts and core/signs.ts of the plugin Quiet Home")}
+import SwiftUI
+
+/// White in several strengths, and a tint only for what means something.
+enum Ink {
+${Object.entries(field.inks).map(([name, share]) => `    static let ${name} = Color.white.opacity(${share})`).join("\n")}
+
+${Object.entries(field.tints).map(([name, [, dark]]) => `    static let ${name} = ${color(dark)}`).join("\n")}
+}
+
+/// The lines above the field.
+enum Lines {
+${numbers(field.line)}
+}
+
+/// What goes on beside the agent, by the sign before its line.
+enum LineSign: String, Decodable {
+    case ${Object.keys(field.lineTints).join(", ")}
+    var symbol: String {
+        switch self {
+${cases(field.lineTints, (_, name) => words(field.SIGNS[name][0]))}
+        }
+    }
+    var tint: Color {
+        switch self {
+${cases(field.lineTints, (tint) => `Ink.${tint}`)}
+        }
+    }
+}
+
+/// The signs at the upper end of the menu of models: Fast mode and the context.
+enum Marks {
+${numbers(field.marks)}
+    static let fast = ${words(field.SIGNS[field.fastSigns.on][0])}, usual = ${words(field.SIGNS[field.fastSigns.off][0])}
+}
+
+`;
+
+const agents = new Set([...Object.keys(field.agentNames), ...Object.keys(field.modesSaid).map((one) => one.split(" ")[0])]);
+const allowed = Object.fromEntries([...agents].flatMap((agent) => field.MODES.map((mode) => [`${agent} ${mode}`, field.modeAbout(mode, agent), field.modesInGeneral[mode]])).filter(([, own, general]) => own !== general));
+const said = `${made("core/mode.ts and core/tiers.ts of the plugin Quiet Home")}
+
+public enum Said {
+    static let modes = ${table(field.modeName)}
+    /// What a mode comes to with an agent, by both of their names. Of the others only the general is known.
+    static let allowed = ${table(allowed)}
+    static let inGeneral = ${table(field.modesInGeneral)}
+    /// What bb calls the levels of effort, where that is not their own name.
+    public static let efforts = ${table(field.effortNames)}
+    static let usualTier = ${words(field.USUAL)}, usualSpeed = ${words(field.usualName)}
+}
+`;
+
+const at = (path) => fileURLToPath(new URL(path, import.meta.url));
+export const files = [[at("Sources/Psst/Look.swift"), sidebar], [at("Sources/Psst/Field.swift"), shades], [at("Sources/PsstCore/Said.swift"), said]];
+if (process.argv[1] === fileURLToPath(import.meta.url)) for (const [file, swift] of files) writeFileSync(file, swift);

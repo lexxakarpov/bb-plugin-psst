@@ -2,7 +2,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { randomUUID } from "node:crypto";
 import type { Attachment } from "./attachments.ts";
 import { mentionsIn, placesOf, type Mark, type Tag } from "./mentions.ts";
-import type { Mode } from "./mode.ts";
+import type { Mode } from "bb-plugin-quiet-home/core";
 
 type Threads = BbPluginApi["sdk"]["threads"];
 type Input = Parameters<Threads["editMessage"]>[0]["input"];
