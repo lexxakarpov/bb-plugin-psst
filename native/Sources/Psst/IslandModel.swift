@@ -101,8 +101,6 @@ final class IslandModel {
     var choiceRow: String?
     /// What the user has answered, until it is certain that this was all of it.
     @ObservationIgnored var choice: Answered?
-    /// Who has got the message already, if it did not reach everybody.
-    @ObservationIgnored var reached: (text: String, ids: Set<String>) = ("", [])
     var tagRow: String?
     /// The user has gone to that row.
     @ObservationIgnored var rowMoved = false
@@ -477,7 +475,7 @@ final class IslandModel {
     var otherWay: OtherWay? {
         guard canSend, !dictating else { return nil }
         if desk == .chat { return working && editing == nil ? .to(steers ? .queue : .steer) : nil }
-        return opening || delivers ? nil : .openInBB
+        return opening ? nil : .openInBB
     }
     var attention: Int { Self.count(.needs, in: threads) }
     var runningCount: Int { Self.count(.running, in: threads) }

@@ -101,7 +101,8 @@ closer.
 ### Talk
 
 Hold the second press of ⌥⌥ and speak. The words appear as you go, and a model finds the project, the model, threads and commands
-in them. “Send to the mint thread: the header is broken” goes right there, and if two are called mint, Psst asks which one.
+in them. “Look at what the mint thread did” gives the new agent a link to it, and if two are called mint, Psst asks which one.
+“Open the mint thread” goes there, and “new thread” leads from a chat to a new task.
 “Send it” sends, a pause does not. Fold the window meanwhile and go on working: the notch shows your last words.
 
 ### Make it yours

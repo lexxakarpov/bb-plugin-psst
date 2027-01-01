@@ -270,15 +270,18 @@ the project, the model or a thread is understood, a chip with its name takes the
 **An existing thread by voice.** “Open the mint thread”. If there are several, the window asks for the project: say it, say a
 number, or click the right one. After that the microphone listens to the message for that thread.
 
-**Threads in what you say.** “Send to the mint thread: the header is broken” starts no new thread, the message goes to that one.
-“Look at what the mint thread did and do the same in loop” is a new task, and the agent gets a link to the thread, as after an
-“@”. In an open chat, the agent there always gets the link. If several threads fit, a list opens below the name while you go on
+**Threads in what you say.** “Look at what the mint thread did and do the same in loop” is a new task, and the agent gets a link
+to the thread, as after an “@”. So is “tell the mint thread that the header is broken”: what you say or write in the field for a new
+task always begins a new thread, and its agent passes it on. To write to the mint thread yourself, open it first. In an open chat,
+the agent there gets the link. If several threads fit, a list opens below the name while you go on
 talking: say a number or a project, click one, or press Enter. Your answer does not stay in the text. Several unclear names are
 asked about one after another, and nothing is sent until all of them are clear. “None” or Esc leaves the words as they are.
 
-**Commands in a thread.** Dictation understands them in an open chat, too. “Go to the mint thread” leads to another thread;
-“switch to Sonnet” or “set effort to high” changes the model of this one, from its next answer on. You can say it together
-with a message: “switch to Sonnet and fix the header, send it”. The provider and the project of a thread cannot be changed.
+**Commands in a thread.** Dictation understands them in an open chat, too. “Go to the mint thread” leads to another thread, and “new
+thread” to the field for a new task, where the microphone goes on listening. With more in it, as in “create a new thread and check the
+site there”, it is a message for the agent. “Switch to Sonnet” or “set effort to high” changes the model of this one, from its next
+answer on. You can say it together with a message: “switch to Sonnet and fix the header, send it”. The provider and the project of a
+thread cannot be changed.
 
 ## When bb runs on another machine
 

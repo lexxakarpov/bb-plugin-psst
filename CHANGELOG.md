@@ -1,5 +1,21 @@
 # What is new
 
+## 0.3.2
+
+**Changed**
+
+- **A new task always begins a new thread.** Psst no longer guesses whether your words are a message for a thread you name. That one
+  becomes a link, and the new agent looks at it or writes to it. To write to a thread yourself, say “open the mint thread”: the
+  microphone goes on listening there.
+
+**New**
+
+- **“New thread”**, said in a chat, leads to the field for a new task, and the microphone goes on listening.
+
+**Fixed**
+
+- A thread tagged with “@” is always found. Psst could say “No thread is called …” about it.
+
 ## 0.3.1
 
 **New**

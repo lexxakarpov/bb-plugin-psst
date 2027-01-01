@@ -48,7 +48,7 @@ struct ComposerView: View {
                 .background { if model.makesRoom { Color.clear.contentShape(Rectangle()).onTapGesture(perform: model.focus).pointerStyle(.horizontalText) } }
             AttachmentStrip(attachments: model.draftFiles).padding(.horizontal, 18)
             HStack(spacing: 7) {
-                if model.opening { OpeningLabel() } else if model.delivers { RecipientLabel() } else {
+                if model.opening { OpeningLabel() } else {
                     ChipRow {
                         ProjectChip()
                         ModelChip()
@@ -78,7 +78,6 @@ struct ComposerView: View {
         .animation(Motion.small, value: model.draft)
         .animation(Motion.small, value: highlights)
         .animation(Motion.small, value: model.opening)
-        .animation(Motion.small, value: model.delivers)
     }
 }
 
@@ -133,30 +132,6 @@ private struct OpeningLabel: View {
         if let question = model.question { return question }
         let name = model.route?.threadWords.map { " “\(Tags.plain($0, titleOf: model.name(of:)))”" } ?? ""
         return (model.finding ? "Looking for thread" : "Open thread") + name
-    }
-}
-
-/// Takes the place of the project and the model while the words are a message for a thread that already exists.
-private struct RecipientLabel: View {
-    @Environment(IslandModel.self) private var model
-    var body: some View {
-        let known = model.recipients.compactMap(model.thread(for:)), all = known.count == model.recipients.count
-        HStack(spacing: 7) {
-            ZStack { if model.finding { Spinner(size: 11, color: Ink.thread) } else { Image(systemName: "arrow.turn.down.right").font(.system(size: 11, weight: .semibold)) } }.frame(width: 14)
-            Text(title(known, all)).lineLimit(1).contentTransition(.opacity)
-            if all, known.count == 1, known[0].projectName != "Personal" { Text(known[0].projectName).foregroundStyle(Ink.faint).lineLimit(1) }
-        }
-        .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.thread).frame(minHeight: 26)
-        .animation(Motion.small, value: title(known, all))
-        if !model.dictating {
-            Button("It’s a new task", action: model.treatAsTask).buttonStyle(.plain)
-                .font(.system(size: 12)).foregroundStyle(Ink.soft).help("Start a new thread with this text")
-        }
-    }
-    private func title(_ known: [ThreadInfo], _ all: Bool) -> String {
-        if let question = model.question { return question }
-        if let stranger = model.stranger { return "No thread is called “\(stranger.name)”" }
-        return all ? "To " + known.map { "“\($0.title)”" }.joined(separator: " and ") : "To a thread"
     }
 }
 
@@ -215,10 +190,10 @@ struct SendCluster: View {
     private var open: Bool { model.menu == menu }
     private var stops: Bool { model.working && !model.canSend && !model.busy && !model.dictating }
     private var anywhere: String { model.shortcuts[.talk].first.map { ". From any app: \(ShortcutRow.shown($0, .talk))" } ?? "" }
-    private var title: String { stops ? "Stop" : model.desk == .chat ? "Send" : model.opening ? "Open the thread" : model.delivers ? "Send to the thread" : "Create a thread" }
+    private var title: String { stops ? "Stop" : model.desk == .chat ? "Send" : model.opening ? "Open the thread" : "Create a thread" }
     private var help: String {
         if stops { return "Stop" + model.hint(.stop) }
-        if model.desk == .composer { return model.opening || model.delivers ? title + " (Enter)" : "Create a thread (Enter), or create it and open it in bb" + model.hint(.sendAndOpen) }
+        if model.desk == .composer { return model.opening ? title + " (Enter)" : "Create a thread (Enter), or create it and open it in bb" + model.hint(.sendAndOpen) }
         if model.editing != nil { return Waits.save }
         guard model.working, !model.shortcuts[.sendAndOpen].isEmpty else { return title + " (Enter)" }
         let ways = ["send it to the agent now", "have it wait until the agent is done"], usual = model.steers ? 0 : 1
@@ -314,7 +289,7 @@ struct Notice: View {
                     action("Try again", model.readAgain)
                 }
             }
-        } else if let question = model.question, !model.opening, !model.delivers, model.desk == .composer {
+        } else if let question = model.question, !model.opening, model.desk == .composer {
             Label(question, systemImage: "folder.badge.plus").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.project)
         } else if let problem = model.routerProblem, model.desk == .composer {
             line("Choose the project and the model yourself. \(problem)", "sparkles", .needs)

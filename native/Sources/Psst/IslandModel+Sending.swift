@@ -32,7 +32,7 @@ extension IslandModel {
             forgetDictation()
             // Then they go to the model, and the last picture may still be with the screen: give them a moment.
             let deadline = ContinuousClock.now + .seconds(4)
-            let settled = { [self] in understood || desk == .composer && (pickedProject != nil || projectIsTagged) && pickedModel != nil && !delivers && !missesThread }
+            let settled = { [self] in understood || desk == .composer && (pickedProject != nil || projectIsTagged) && pickedModel != nil && !missesThread }
             // A thread that is named takes a second question.
             while !settled() || capturing > 0 || arriving > 0, ContinuousClock.now < (finding ? deadline + .seconds(8) : deadline) {
                 understandSoon()
@@ -51,6 +51,7 @@ extension IslandModel {
             if spoken || desk == .chat && replyIsSpoken, let command {
                 if command.action == .cancel, !confirmed { busy = false; return cancelDictation() }
                 if desk == .chat, command.action == .open { return await leave(command, listening: spoken) }
+                if desk == .chat, command.action == .new { return begin(listening: spoken) }
                 let message = message(without: command)
                 if desk == .chat, command.switchWords != nil {
                     do { try await switchModel(command) } catch {
@@ -76,16 +77,6 @@ extension IslandModel {
             if opening {
                 busy = false
                 return answerRequest(listening: spoken)
-            }
-            if delivers {
-                guard knowsRecipients else {
-                    busy = false
-                    // The same words are asked about once more.
-                    routedDraft = ""
-                    understandSoon()
-                    return fail("It is not clear yet which thread this is for. Send it in a moment.", in: here)
-                }
-                return deliver(openInBB: other, listening: spoken)
             }
             if !confirmed, pickedProject == nil, !projectIsTagged, !understood || routerProblem != nil {
                 busy = false
@@ -154,6 +145,18 @@ extension IslandModel {
         draft = text
         (route, routedDraft, foundIds) = (request, text, others)
         answerRequest(listening: listening)
+        if listening, !dictating, layer == .composer { startDictation() }
+    }
+
+    /// Said in a chat: "new thread". The microphone stays, and the next words are the task.
+    private func begin(listening: Bool) {
+        let keyboard = layer != .live
+        busy = false
+        // That was all that was said. What is attached stays with the thread.
+        let files = replyFiles
+        clearReply()
+        replyFiles = files
+        openComposer(keyboard: keyboard)
         if listening, !dictating, layer == .composer { startDictation() }
     }
 
@@ -293,35 +296,6 @@ extension IslandModel {
             if layer == .live { go(.collapsed) } else { onLayout?() }
         }
         clearDraftSoon()
-    }
-
-    /// The words are a message for a thread that is there already, or for several.
-    private func deliver(openInBB: Bool, listening: Bool) {
-        if let stranger {
-            busy = false
-            surface()
-            return ask("No thread is called “\(stranger.name)”. Say its name once more.", listening: listening)
-        }
-        let threads = recipients.compactMap(thread(for:)), text = linked(letter(in: trimmed(.composer)), on: .composer), files = draftFiles
-        guard let first = threads.first else { busy = false; return }
-        guard !text.isEmpty || !files.isEmpty else {
-            busy = false
-            enter(first, listening: listening)
-            return clearDraftSoon()
-        }
-        if reached.text != text { reached = (text, []) }
-        perform { [self] in
-            defer { busy = false }
-            for thread in threads where !reached.ids.contains(thread.id) {
-                guard let body = try await message(text, files, to: thread.id, in: thread.projectId) else { return }
-                try await client.post("send", body)
-                reached.ids.insert(thread.id)
-            }
-            reached = ("", [])
-            if settings?.sounds == true { Sounds.play(.sent) }
-            busy = false
-            moveOn(to: first.id, inBB: openInBB)
-        }
     }
 
     /// What was chosen for a thread goes along with whatever is sent to it. Nil: bb did not take the model, and the user knows.

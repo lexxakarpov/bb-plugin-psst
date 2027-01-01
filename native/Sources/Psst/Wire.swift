@@ -122,7 +122,8 @@ struct Model: Decodable, Equatable {
 
 /// What the routing model understood from the words so far.
 struct Route: Decodable, Equatable {
-    enum Action: String, Decodable { case none, send, cancel, open }
+    /// `new`: said in a chat, and nothing but that. The field for a new thread is wanted.
+    enum Action: String, Decodable { case none, send, cancel, open, new }
     let projectId: String?, projectWords: String?
     /// A project to make first. Words without a name: the name has not been said yet.
     let newProject: String?, newProjectWords: String?
@@ -130,11 +131,9 @@ struct Route: Decodable, Equatable {
     let effort: String?, action: Action, actionWords: String?, threadWords: String?
     /// In a chat: the words that ask to go on with the model or the effort above.
     let switchWords: String?
-    /// The threads that the words name. `to`: they are a message for it.
-    struct Named: Decodable, Equatable { let name: String, words: String, to: Bool }
+    /// The threads that the words name.
+    struct Named: Decodable, Equatable { let name: String, words: String }
     let mentions: [Named]
-    /// The part that asks to send the rest there.
-    let toWords: String?
     /// The answer to the question which thread is meant: its number, 0 for none of them, and the words that gave it.
     let pick: Int?, pickWords: String?
     let screens: Int, screenWords: String?

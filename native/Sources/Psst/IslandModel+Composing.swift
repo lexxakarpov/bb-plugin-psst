@@ -221,12 +221,13 @@ extension IslandModel {
     }
 
     /// "…send it" and "…cancel" are at the end of what was said so far. In a chat, the words may also be nothing but
-    /// a request to go to another thread or to go on with another model.
+    /// a request to go to another thread, to begin a new one or to go on with another model.
     var ordered: Bool {
         guard let command, asking == nil else { return false }
-        let message = message(without: command), empty = (desk == .composer && delivers ? letter(in: message) : message).isEmpty && files.isEmpty
+        let message = message(without: command), empty = message.isEmpty && files.isEmpty
         if desk == .chat {
             if command.action == .open { return command.threadWords != nil || command.projectId != nil }
+            if command.action == .new { return true }
             if command.switchWords != nil, empty { return true }
         }
         return command.action == .cancel || command.action == .send && !empty

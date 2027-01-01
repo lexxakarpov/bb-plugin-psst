@@ -203,8 +203,7 @@ struct LiveView: View {
         if model.desk == .chat { return [(model.pinned?.title ?? "Reply", "text.bubble.fill", Ink.thread)] + (which.map { [$0] } ?? []) }
         if model.opening { return [(model.question ?? "Open a thread", "text.bubble.fill", Ink.thread)] }
         if let which { return [which] }
-        if let question = model.question { return [(question, model.delivers ? "text.bubble.fill" : "folder.badge.plus", model.delivers ? Ink.thread : Ink.project)] }
-        if model.delivers { return model.recipients.map { (model.thread(for: $0)?.title ?? $0.name, "arrow.turn.down.right", Ink.thread) } }
+        if let question = model.question { return [(question, "folder.badge.plus", Ink.project)] }
         let project = (model.projectTitle, model.projectIsTagged ? "at" : model.wantsProject ? "folder.badge.plus" : model.projectIsHeard ? "sparkles" : "folder", model.projectIsHeard || model.projectIsTagged ? Ink.project : Ink.faint)
         guard let name = model.model?.name else { return [project] }
         let chosen = model.modelIsHeard || model.effortIsHeard

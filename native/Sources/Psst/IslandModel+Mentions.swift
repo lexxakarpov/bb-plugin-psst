@@ -6,8 +6,6 @@ import SwiftUI
 struct Mention: Equatable {
     /// `words`: the name with whatever else tells which thread it is.
     let name: String, words: String
-    /// The text is a message for this thread.
-    let to: Bool
     /// The words ask to go there.
     var opens = false
     /// The threads that fit, the best one first. Nil: nobody has looked yet, or nobody could tell.
@@ -41,20 +39,14 @@ extension IslandModel {
     /// A name that was taken out of the text by hand is no question any more.
     private func isUnclear(_ mention: Mention) -> Bool { !mention.opens && threads(for: mention).count > 1 && mention.place(in: words) != nil }
 
-    /// The threads a new task is a message for. Then there is nothing to choose a project or a model for.
-    var recipients: [Mention] { opening || insistsOnTask ? [] : mentioned[.composer, default: []].filter { $0.to && !$0.plain } }
-    var delivers: Bool { !recipients.isEmpty }
-    /// Of whom nobody knows: no thread is called like that.
-    var stranger: Mention? { recipients.first { $0.ids?.isEmpty == true || $0.ids != nil && threads(for: $0).isEmpty } }
-    /// These very words are understood, and each of them is one thread or none.
-    var knowsRecipients: Bool { understood && routerProblem == nil && recipients.allSatisfy { $0.ids != nil && threads(for: $0).count < 2 } }
     /// Nobody could tell which thread a name means.
     var missesThread: Bool { mentioned[desk, default: []].contains { $0.ids == nil && !$0.plain && !$0.opens } }
 
     /// In the text a thread that is certain gives way to its chip. Others have the colour until they are.
     func marks(on desk: Desk) -> [PromptField.Highlight] {
-        mentioned[desk, default: []].compactMap { mention in
-            guard !mention.plain, mention.ids?.isEmpty != true || mention.to, !mention.name.hasPrefix("@") else { return nil }
+        if desk == .chat, replyIsSpoken, let order = replyRoute, order.action == .new, let words = order.actionWords { return [.init(words: words, color: NSColor(Ink.thread), chip: nil)] }
+        return mentioned[desk, default: []].compactMap { mention in
+            guard !mention.plain, mention.ids?.isEmpty != true, !mention.name.hasPrefix("@") else { return nil }
             return .init(words: mention.name, color: NSColor(Ink.thread), chip: thread(for: mention).map { .init(symbol: "text.bubble.fill", title: $0.title) }, within: mention.words)
         }
     }
@@ -64,8 +56,8 @@ extension IslandModel {
     /// Finds the threads that the words name now. What is known of one of them stays.
     func take(_ route: Route, from text: String, on desk: Desk) async {
         var known = mentioned[desk, default: []]
-        var next = route.mentions.map { Mention(name: $0.name, words: $0.words, to: $0.to) }
-        if desk == .chat, route.action == .open, let name = route.threadWords { next = [Mention(name: name, words: name, to: false, opens: true)] }
+        var next = route.mentions.map { Mention(name: $0.name, words: $0.words) }
+        if desk == .chat, route.action == .open, let name = route.threadWords { next = [Mention(name: name, words: name, opens: true)] }
         next = next.enumerated().filter { at, one in !next[..<at].contains { $0.isSame(as: one) } }.map { _, one in
             guard let at = known.firstIndex(where: { $0.isSame(as: one) }) ?? known.firstIndex(where: { $0.name == one.name }) ?? known.firstIndex(where: { $0.chosen != nil && ($0.name.contains(one.name) || one.name.contains($0.name)) }) else { return one }
             let old = known.remove(at: at)
@@ -178,10 +170,5 @@ extension IslandModel {
             let before = joins(text[..<place.lowerBound].last) ? " " : "", after = joins(text[place.upperBound...].first) ? " " : ""
             return text.replacingCharacters(in: place, with: before + Tagged.thread(thread).source + after)
         }
-    }
-    /// The message without the words that told where to send it.
-    func letter(in text: String) -> String {
-        guard let words = route?.toWords, let place = text.range(of: words) else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        return text.replacingCharacters(in: place, with: " ").trimmingCharacters(in: Self.seams)
     }
 }
