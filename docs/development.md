@@ -43,6 +43,9 @@ npm run check:native
 bb plugin build . && bb plugin reload psst   # after a change in app.tsx
 ```
 
+`npm run check:native` also compiles the app without the compiler plugins that only Xcode has, since most people build it with the
+Command Line Tools alone. From the SDK of macOS 27 on, `@State` needs such a plugin: write `@Kept` instead (`Kept.swift`).
+
 How well a model reads the words is measured in Quiet Input, in `tests/router-eval.mjs`.
 
 ## Releasing
