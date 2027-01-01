@@ -62,7 +62,8 @@ installs it when the user says so.
    `CHANGELOG.md` what is new for the user. A fix is the last number, something new the middle one.
 2. Is something new in the core of Quiet Sidebar or of Quiet Input? Then release that first, and take its new tag into
    `dependencies`. A folder (`file:`) must not be in there: nobody else has it.
-3. Run the checks above and `bb plugin publish --check`, and commit.
+3. Run the checks above and `bb plugin publish --check`, and commit. Then `npm run check:install`: it builds that commit as bb does when
+   somebody installs it, without the packages that only a developer has. `app.tsx` may take nothing but types from `@get-bb/plugin-sdk`.
 4. `git tag vX.Y.Z && git push origin main vX.Y.Z`
 
 - **A tag never moves.** A mistake is mended with the next version. bb keeps the version before, and goes back to it by itself if the

@@ -46,6 +46,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/typescript.mjs --test tests/*.test.mjs",
     "check:native": "native/check.sh",
+    "check:install": "bash tests/install.sh",
     "look": "node --import ./tests/typescript.mjs native/look.mjs"
   },
   "dependencies": {
