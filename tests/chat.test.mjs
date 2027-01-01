@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readStep, toChatItems } from "../lib/chat.ts";
 import { splitMessage } from "../lib/parts.ts";
-import { parseAliases, settingsPatch } from "../lib/settings.ts";
+import { settingsPatch } from "../lib/settings.ts";
 
 const base = { turnId: "t1", sourceSeqStart: 3, sourceSeqEnd: 4, startedAt: 0, completedAt: 0 };
 const say = (id, role, text) => ({ ...base, id, kind: "conversation", role, text, turnRequest: role === "user" ? { status: "accepted" } : null });
@@ -95,8 +95,7 @@ test("a tool shows what it was called with, a plan is there to be read, and a qu
   assert.deepEqual(asked, ["c1", "c2", "c3", undefined]);
 });
 
-test("aliases and the switches the island may flip", () => {
-  assert.deepEqual(parseAliases("moon = moonlab\n\nno sign\na=b=c\n = x"), [{ alias: "moon", project: "moonlab" }]);
+test("the switches the island may flip", () => {
   assert.equal(settingsPatch.safeParse({ sounds: false }).success, true);
   assert.equal(settingsPatch.safeParse({ router: "x/y" }).success, false);
 });

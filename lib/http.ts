@@ -1,4 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { MODES } from "bb-plugin-quiet-home/core";
+import { createProject, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-home/server";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
 import { answer, answerAsk } from "./asks.ts";
@@ -11,16 +13,12 @@ import { commandsQuery, findCommands, findPaths, pathsQuery } from "./hints.ts";
 import { type Mark, mark, mentionsIn } from "./mentions.ts";
 import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";
-import { createProject, folderOf, projectName } from "./projects.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
-import { MODES } from "bb-plugin-quiet-home/core";
 import { modeOf, onQueue, queueAction } from "./queue.ts";
-import type { Router } from "./router.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { SeenElsewhere } from "./seen.ts";
 import type { State } from "./state.ts";
 import type { Updates } from "./updates.ts";
-import type { Speech } from "./voice.ts";
 
 const id = z.string().min(1).max(200);
 const target = z.object({ threadId: id }).strict();
@@ -85,11 +83,11 @@ const input = (state: State, { text, attachments, marks = [] }: Message) => [
 ];
 
 export async function createThread(bb: BbPluginApi, state: State, body: CreateRequest) {
-  const project = state.projects.find((candidate) => candidate.id === body.projectId);
+  const project = state.choices.projects.find((candidate) => candidate.id === body.projectId);
   if (!project) throw new Error("bb does not have this project.");
   if (!project.personal && !project.hostId) throw new Error("This project has no folder in bb.");
   const own = body.workspace === "worktree" && project.repo;
-  const model = state.models.find(({ providerId, id }) => providerId === body.providerId && id === body.model);
+  const model = state.choices.models.find(({ providerId, id }) => providerId === body.providerId && id === body.model);
   const thread = await bb.sdk.threads.spawn({
     projectId: project.id,
     environment: project.personal
@@ -239,8 +237,8 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   const threads = () => bb.sdk.threads;
   post("warm", z.strictObject({}), async () => {
     void services.router.warm();
-    void state.refreshLast();
-    void state.refreshGeneral();
+    void state.choices.refreshLast();
+    void state.choices.refreshGeneral();
     // The voice service may have been switched in bb since the window was last open.
     const before = services.speech.service;
     if ((await services.speech.refresh()) !== before) news.bump();
@@ -275,7 +273,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   post("create", createBody, (body) => createThread(bb, state, body));
   // bb changes what a thread may do and how fast it is together with a message, and only then. `other`: it goes the way Enter does not send it.
   post("send", z.strictObject({ threadId: id, permissionMode, serviceTier, other: z.boolean().default(false), ...message }).refine(notEmpty), async ({ threadId, permissionMode, serviceTier, other, ...body }) => {
-    const [thread, steers] = await Promise.all([threads().get({ threadId }), state.refreshGeneral()]);
+    const [thread, steers] = await Promise.all([threads().get({ threadId }), state.choices.refreshGeneral()]);
     await threads().send({
       threadId,
       mode: modeOf(thread.runtime.displayStatus, steers, other),

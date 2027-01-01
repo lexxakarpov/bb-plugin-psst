@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join, posix } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   arrange,
@@ -18,53 +16,18 @@ import {
   toThreads,
   UNNAMED,
 } from "bb-plugin-quiet-sidebar/core";
-import { type Filled, filledOf, type Mode, modesOf, type Tier, tiersOf, type Work, worksOf } from "bb-plugin-quiet-home/core";
+import { type Filled, filledOf, type Inside, type Mode, type ModelInfo, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-home/core";
+import { Choices, type Speech } from "bb-plugin-quiet-home/server";
 import { type Ask, askOf } from "./asks.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
-import type { Actions, Listed as Told } from "./hints.ts";
+import type { Listed as Told } from "./hints.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
 import type { ChatPart } from "./parts.ts";
 import { namedIn, type Queued, toQueue } from "./queue.ts";
-import type { Catalog, Inside } from "./route-prompt.ts";
-import { parseAliases, type PsstSettings } from "./settings.ts";
+import type { PsstSettings } from "./settings.ts";
 import { Chosen } from "./tiers.ts";
 import type { Update } from "./updates.ts";
-import type { Speech } from "./voice.ts";
 
-export interface ProjectInfo {
-  id: string;
-  name: string;
-  personal: boolean;
-  /** The machine its folder is on. */
-  hostId: string | null;
-  /** Git keeps it, so a thread can work in a copy of its own. */
-  repo: boolean;
-  providerId: string | null;
-  model: string | null;
-  /** The effort and the permissions last used there; bb's composer starts from them. */
-  effort: string | null;
-  mode: Mode | null;
-  /** The speed last used there, and with whom: another provider has its own. */
-  speed: { providerId: string; tier: string } | null;
-}
-export interface ModelInfo {
-  providerId: string;
-  providerName: string;
-  id: string;
-  name: string;
-  isDefault: boolean;
-  efforts: string[];
-  defaultEffort: string | null;
-  /** Its agent tells the levels of a model only when asked about this very one. */
-  untold: boolean;
-  guarded: boolean;
-  /** The machines that have it, the one of bb first. */
-  hosts: string[];
-  /** What its agent may be allowed to do on each of them. */
-  modes: Record<string, Mode[]>;
-  /** How fast it can be on each of them, beside the usual speed. */
-  tiers: Record<string, Tier[]>;
-}
 export interface ThreadInfo extends Thread {
   projectName: string;
   /** The branch of the copy of the project it works in. Null: it works in the project itself. */
@@ -148,27 +111,14 @@ export function shortTitle(text: string, most = 60) {
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), most / 2)).trimEnd() + "…";
 }
 
-const speedOf = ({ providerId, serviceTier: tier }: { providerId: string; serviceTier: string }) => ({ providerId, tier });
-/** Without a model: what its provider declares for all of them. */
-const speedKey = (hostId: string | null, providerId: string, model = "") => [hostId, providerId, model].join(" ");
-
 export class State {
   threads: ThreadInfo[] = [];
-  projects: ProjectInfo[] = [];
-  models: ModelInfo[] = [];
+  /** The projects and the models. */
+  readonly choices: Choices;
   alerts: Alert[] = [];
   lastError: string | null = null;
-  /** Every provider has told its models. Right after bb starts they may not be up yet. */
-  complete = false;
-  /** A setting of bb, see `Snapshot`. */
-  steers = true;
-  /** bb allows more than the usual speed. */
-  private fast = true;
-  /** The speeds of each model on each machine, those too that bb offers only where they are in use already. */
-  private speeds = new Map<string, Tier[]>();
   readonly chosen: Chosen;
-  /** What bb's field offers with each provider, and what the agent of a thread has named by itself. */
-  private readonly actions = new Map<string, Actions>();
+  /** The commands that the agent of a thread has named by itself. */
   private readonly told = new Map<string, readonly Told[]>();
   /** What a plugin is called that holds messages back. */
   private readonly plugins = new Map<string, string>();
@@ -189,6 +139,7 @@ export class State {
     this.changed = changed;
     this.tellsAll = tellsAll;
     this.chosen = new Chosen(bb);
+    this.choices = new Choices(bb, changed);
   }
 
   listen() {
@@ -253,14 +204,14 @@ export class State {
   }
 
   private readonly nameOf: NameOf = (kind, id) => {
-    const name = kind === "thread" ? this.titles.get(id) : this.projects.find((project) => project.id === id)?.name;
+    const name = kind === "thread" ? this.titles.get(id) : this.choices.projects.find((project) => project.id === id)?.name;
     return !name ? null : name.length > 60 ? name.slice(0, 59).trimEnd() + "…" : name;
   };
 
   /** The threads and projects tagged in a message the user sends. */
   tags(text: string): Tag[] {
     return tagsIn(text, (kind, id) => {
-      const label = kind === "thread" ? this.titles.get(id) : this.projects.find((project) => project.id === id)?.name;
+      const label = kind === "thread" ? this.titles.get(id) : this.choices.projects.find((project) => project.id === id)?.name;
       if (!label) return null;
       if (kind === "project") return { kind, projectId: id, label };
       const projectId = this.threads.find((thread) => thread.id === id)?.projectId;
@@ -270,9 +221,9 @@ export class State {
 
   /** What the lists of commands and files need to know. */
   readonly known = {
-    actionsOf: (providerId: string) => this.actions.get(providerId) ?? [],
-    isPersonal: (projectId: string) => this.projects.some(({ id, personal }) => id === projectId && personal),
-    hostOf: (providerId: string, model?: string) => this.models.find((one) => one.providerId === providerId && (!model || one.id === model))?.hosts[0],
+    actionsOf: (providerId: string) => this.choices.actionsOf(providerId),
+    isPersonal: (projectId: string) => this.choices.isPersonal(projectId),
+    hostOf: (providerId: string, model?: string) => this.choices.models.find((one) => one.providerId === providerId && (!model || one.id === model))?.hosts[0],
     toldIn: (threadId: string) => this.told.get(threadId) ?? [],
   };
 
@@ -318,7 +269,7 @@ export class State {
     }
     this.running = (async () => {
       try {
-        if (forceCatalog || Date.now() - this.catalogAt > CATALOG_TTL) await this.loadCatalog();
+        if (forceCatalog || Date.now() - this.catalogAt > CATALOG_TTL) await this.loadChoices();
         await this.loadThreads();
         this.lastError = null;
       } catch (error) {
@@ -336,12 +287,16 @@ export class State {
     return this.running;
   }
 
+  private async loadChoices() {
+    await this.choices.load();
+    this.catalogAt = this.choices.complete ? Date.now() : 0;
+  }
   private async loadThreads() {
     const rows = await listThreads(this.bb);
     // A project made in bb since the last look.
-    if (rows.some((row) => !this.projects.some((project) => project.id === row.projectId))) await this.loadCatalog();
+    if (rows.some((row) => !this.choices.projects.some((project) => project.id === row.projectId))) await this.loadChoices();
     for (const row of rows) this.titles.set(row.id, titleOf(row));
-    const names = new Map(this.projects.map((project) => [project.id, project.name]));
+    const names = new Map(this.choices.projects.map((project) => [project.id, project.name]));
     const copies = new Map(rows.flatMap((row) => (row.environmentIsWorktree ? [[row.id, row.environmentBranchName ?? "worktree"]] : [])));
     this.threads = orderThreads(
       toThreads(rows.map(sourceOf)).map((thread) => ({ ...thread, projectName: names.get(thread.projectId) ?? "", worktree: copies.get(thread.id) ?? null })),
@@ -380,129 +335,6 @@ export class State {
     this.schedule(0);
   }
 
-  /** Which of these folders have Git, on whatever machine they are. One that is away cannot say, and no thread starts there. */
-  private async withGit<Source extends { hostId: string; path: string }>(sources: Source[], here: string | null) {
-    const found = new Set(sources.filter(({ hostId, path }) => hostId === here && existsSync(join(path, ".git"))));
-    const away = Map.groupBy(sources.filter(({ hostId }) => hostId !== here), ({ hostId }) => hostId);
-    await Promise.all(
-      [...away].map(async ([hostId, there]) => {
-        const git = ({ path }: Source) => posix.join(path, ".git");
-        const { existence } = await this.bb.sdk.hosts.pathsExist({ hostId, paths: there.map(git), signal: AbortSignal.timeout(3000) });
-        for (const source of there) if (existence[git(source)]) found.add(source);
-      }).map((asked) => asked.catch(() => {})),
-    );
-    return found;
-  }
-
-  /** What is set in bb for all threads: how Enter reaches an agent at work, and whether there is more than the usual speed. */
-  private readGeneral(general?: { steerActiveThreadOnEnter?: boolean; allowFastServiceTier?: boolean }) {
-    const [steers, fast] = [general?.steerActiveThreadOnEnter ?? this.steers, general?.allowFastServiceTier ?? this.fast];
-    const news = steers !== this.steers || fast !== this.fast;
-    [this.steers, this.fast] = [steers, fast];
-    return news;
-  }
-  /** It may have been changed in bb a moment ago. Tells how Enter reaches an agent at work. */
-  async refreshGeneral() {
-    const config = await this.bb.sdk.system.config().catch(() => null);
-    if (this.readGeneral(config?.generalSettings)) this.changed();
-    return this.steers;
-  }
-
-  /** A new thread may do what the last one of its project could, and is as fast. bb may have begun that a moment ago. */
-  async refreshLast() {
-    const { projects } = this.bb.sdk;
-    const asked = this.projects.map(async ({ id }) => [id, await projects.defaultExecutionOptions({ projectId: id }).catch(() => null)] as const);
-    const last = new Map(await Promise.all(asked));
-    let news = false;
-    for (const project of this.projects) {
-      const now = last.get(project.id);
-      if (!now || (now.permissionMode === project.mode && now.providerId === project.speed?.providerId && now.serviceTier === project.speed.tier)) continue;
-      [project.mode, project.speed, news] = [now.permissionMode, speedOf(now), true];
-    }
-    if (news) this.changed();
-  }
-
-  /** What there is on a machine, by provider. `models`: null if it does not say. */
-  private async offers(hostId: string | null, there: { hostId: string; signal: AbortSignal } | { hostId?: undefined } = {}) {
-    const { providers, system } = this.bb.sdk;
-    const available = (await providers.list(there)).filter((provider) => provider.available);
-    return Promise.all(
-      available.map(async (provider) => {
-        const { id: providerId, displayName: providerName, capabilities } = provider;
-        const options = await system.executionOptions({ ...there, providerId, preferCached: true }).catch(() => null);
-        const models = options?.models.map((model) => ({
-          providerId,
-          providerName,
-          id: model.model,
-          name: model.displayName,
-          isDefault: model.isDefault,
-          efforts: model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
-          defaultEffort: model.defaultReasoningEffort ?? null,
-          untold: model.reasoningDiscovery === "unknown",
-          guarded: capabilities.permissionModes.includes("accept-edits"),
-          modes: hostId ? { [hostId]: modesOf(capabilities.permissionModes, options.permissionCeiling) } : {},
-          tiers: hostId ? { [hostId]: tiersOf(provider, model) } : {},
-        }));
-        this.actions.set(providerId, provider.composerActions ?? []);
-        this.speeds.set(speedKey(hostId, providerId), tiersOf(provider));
-        for (const model of [...(options?.selectedOnlyModels ?? []), ...(options?.models ?? [])]) this.speeds.set(speedKey(hostId, providerId, model.model), tiersOf(provider, model));
-        return { hostId, providerId, models: models?.length ? models : null };
-      }),
-    );
-  }
-
-  private async loadCatalog() {
-    const { projects, hosts, system } = this.bb.sdk;
-    const [listed, here, machines] = await Promise.all([
-      projects.list({ includePersonal: true }),
-      system.config().then(({ primaryHostId, generalSettings }) => {
-        this.readGeneral(generalSettings);
-        return primaryHostId;
-      }, () => null),
-      hosts.list().catch(() => []),
-    ]);
-    const repos = await this.withGit(listed.flatMap((project) => project.sources), here);
-    this.projects = await Promise.all(
-      listed.map(async (project) => {
-        const [execution, last] = await Promise.all([
-          projects.newThreadExecution({ projectId: project.id }).catch(() => null),
-          projects.defaultExecutionOptions({ projectId: project.id }).catch(() => null),
-        ]);
-        const source = project.sources.find((source) => source.isDefault) ?? project.sources[0];
-        return {
-          id: project.id,
-          name: project.name,
-          personal: project.kind === "personal",
-          hostId: source?.hostId ?? null,
-          repo: source !== undefined && repos.has(source),
-          providerId: execution?.providerId ?? null,
-          model: execution?.model ?? null,
-          effort: last?.reasoningLevel ?? null,
-          mode: last?.permissionMode ?? null,
-          speed: last ? speedOf(last) : null,
-        };
-      }),
-    );
-    // The agents may be on another machine than bb.
-    const others = machines.filter(({ id, status }) => id !== here && status === "connected");
-    const [near, ...far] = await Promise.all([this.offers(here), ...others.map(({ id }) => this.offers(id, { hostId: id, signal: AbortSignal.timeout(5000) }).catch(() => []))]);
-    const all = [...near, ...far.flat()];
-    this.complete = all.length > 0 && near.every(({ models }) => models);
-    const models = new Map<string, ModelInfo>();
-    for (const { hostId, providerId, models: told } of all) {
-      const on = hostId ? [hostId] : [];
-      // A provider that is silent for a moment keeps the models it had.
-      for (const model of told ?? this.models.filter((model) => model.providerId === providerId && on.every((id) => model.hosts.includes(id)))) {
-        const key = `${providerId}/${model.id}`, known = models.get(key);
-        const modes = Object.fromEntries(on.map((id) => [id, model.modes[id] ?? []]));
-        const tiers = Object.fromEntries(on.map((id) => [id, model.tiers[id] ?? []]));
-        models.set(key, known ? { ...known, hosts: [...known.hosts, ...on], modes: { ...known.modes, ...modes }, tiers: { ...known.tiers, ...tiers } } : { ...model, hosts: on, modes, tiers });
-      }
-    }
-    this.models = [...models.values()];
-    this.catalogAt = this.complete ? Date.now() : 0;
-  }
-
   /** `order`: of the list on screen, which has to stay as it is. Null: nobody is looking at it. */
   snapshot(revision: number, settings: PsstSettings, { service, sparing }: Pick<Speech, "service" | "sparing">, limits: Limits[], update: Update | null = null, order: string[] | null = null): Snapshot {
     const { aliases: _aliases, enabled: _enabled, router: _router, ...visible } = settings;
@@ -512,33 +344,16 @@ export class State {
       settings: visible,
       voice: service,
       sparing,
-      steers: this.steers,
+      steers: this.choices.steers,
       limits,
       update,
-      projects: this.projects,
-      models: this.fast ? this.models : this.models.map((model) => ({ ...model, tiers: Object.fromEntries(model.hosts.map((id) => [id, []])) })),
+      projects: this.choices.projects,
+      models: this.choices.offered,
       tiers: this.chosen.all,
       threads: this.threads,
       list: order ? arrange(this.threads, settings.groupByProject, order) : fresh,
       fresh,
       alerts: this.alerts,
-    };
-  }
-
-  /** What the router may choose from. "Opus alias" entries only repeat a real version. */
-  catalog(settings: PsstSettings): Catalog {
-    const aliases = parseAliases(settings.aliases);
-    return {
-      projects: this.projects
-        .filter((project) => !project.personal)
-        .map((project) => ({
-          id: project.id,
-          name: project.name,
-          aliases: aliases
-            .filter((entry) => entry.project.toLowerCase() === project.name.toLowerCase())
-            .map((entry) => entry.alias),
-        })),
-      models: this.models.filter((model) => !/ alias$/i.test(model.name)),
     };
   }
 
@@ -569,13 +384,13 @@ export class State {
       id: thread.id,
       title: titleOf(thread),
       projectId: thread.projectId,
-      projectName: this.projects.find((project) => project.id === thread.projectId)?.name ?? "",
+      projectName: this.choices.projects.find((project) => project.id === thread.projectId)?.name ?? "",
       status,
       runs: options && { providerId: thread.providerId, model: options.model, effort: options.reasoningLevel ?? null },
       mode: options?.permissionMode ?? null,
-      modes: (host && this.models.find((model) => model.providerId === thread.providerId && model.modes[host])?.modes[host]) || [],
+      modes: this.choices.modesOn(host, thread.providerId),
       tier: options?.serviceTier ?? null,
-      tiers: !this.fast ? [] : (options && this.speeds.get(speedKey(host, thread.providerId, options.model))) ?? this.speeds.get(speedKey(host, thread.providerId)) ?? null,
+      tiers: this.choices.tiersOn(host, thread.providerId, options?.model),
       hostId: host,
       context: usage && filledOf({ used: usage.usedTokens, size: usage.modelContextWindow }),
       editable: thread.canEditMessages,

@@ -11,9 +11,10 @@ The list of threads is only drawn here. Its order, the states of the threads, th
 
 The field is shared in the same way with the plugin Quiet Home, which draws it in bb itself. Its `core/` knows what goes on
 beside an agent, how fast and how free it may be, how full its context is, and has the colours, sizes, signs and words for all
-of that. `npm run look` writes them into `native/Sources/Psst/Field.swift` and `native/Sources/PsstCore/Said.swift`. Whatever is to
-change in both places is changed there. Until Quiet Home has a release of its own, its folder has to lie beside this one as
-`quiet-home`.
+of that. `npm run look` writes them into `native/Sources/Psst/Field.swift` and `native/Sources/PsstCore/Said.swift`. What the
+field needs of bb is in its `server/`: the projects and models one can choose, the reading of the words, the voice service, and new
+projects. Whatever is to change in both places is changed there, with its tests. Until Quiet Home has a release of its own, its
+folder has to lie beside this one as `quiet-home`.
 
 To work on all of them at once, put them side by side and link them in `node_modules`.
 
@@ -40,10 +41,10 @@ After half an hour without a word it ends the app.
 npm run typecheck
 npm test
 npm run check:native
-node tests/router-eval.mjs claude-code claude-sonnet-5-6 low   # 168 phrases on a real model, about a minute
-node tests/router-eval.mjs acp-antigravity gemini-4-hydrogen low   # the same on Gemini
-bb plugin build . && bb plugin reload psst                     # after a change in app.tsx
+bb plugin build . && bb plugin reload psst   # after a change in app.tsx
 ```
+
+How well a model reads the words is measured in Quiet Home, in `tests/router-eval.mjs`.
 
 ## Releasing
 

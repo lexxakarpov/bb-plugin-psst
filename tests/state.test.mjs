@@ -10,62 +10,6 @@ const system = { config: async () => ({ primaryHostId: "mac" }) };
 const alone = { list: async () => [{ id: "mac", status: "connected" }] };
 const model = (name) => ({ model: name, displayName: name, isDefault: true, supportedReasoningEfforts: [], defaultReasoningEffort: null });
 
-test("providers that are not up yet are asked again, and one that falls silent keeps its models", async () => {
-  const up = { claude: null, codex: null };
-  let providers = [];
-  const sdk = {
-    projects: { list: async () => [] },
-    providers: { list: async () => providers.map((id) => ({ id, displayName: id, available: true, capabilities: { permissionModes: ["accept-edits"] } })) },
-    hosts: alone,
-    system: { ...system, executionOptions: async ({ providerId }) => { if (!up[providerId]) throw new Error("not connected"); return { models: up[providerId] }; } },
-    threads: { list: async () => [] },
-  };
-  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
-  const look = async () => { await state.refresh(); return [state.complete, state.models.map(({ id }) => id).join(" ")]; };
-  assert.deepEqual(await look(), [false, ""], "no provider yet");
-  providers = ["claude", "codex"];
-  up.codex = [model("sol")];
-  assert.deepEqual(await look(), [false, "sol"], "one of two");
-  up.claude = [model("opus")];
-  assert.deepEqual(await look(), [true, "opus sol"], "asked again without waiting");
-  up.codex = null;
-  await state.refresh(true);
-  assert.deepEqual([state.complete, state.models.map(({ id }) => id).join(" ")], [false, "opus sol"]);
-});
-
-test("a model whose levels its agent has not told yet is marked", async () => {
-  const models = [{ ...model("neon"), reasoningDiscovery: "known" }, { ...model("hydrogen"), reasoningDiscovery: "unknown" }];
-  const sdk = {
-    projects: { list: async () => [] },
-    providers: { list: async () => [{ id: "acp-antigravity", displayName: "Antigravity", available: true, capabilities: { permissionModes: ["accept-edits"] } }] },
-    hosts: alone,
-    system: { ...system, executionOptions: async () => ({ models }) },
-    threads: { list: async () => [] },
-  };
-  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
-  await state.refresh();
-  assert.deepEqual(state.models.map(({ id, untold }) => [id, untold]), [["neon", false], ["hydrogen", true]]);
-});
-
-test("the agents may be on another machine than bb", async () => {
-  const on = { mac: { codex: ["sol"] }, laptop: { claude: ["opus"], codex: ["sol", "luna"] }, slow: {}, asleep: { claude: ["old"] } };
-  const sdk = {
-    projects: { list: async () => [] },
-    providers: { list: async ({ hostId = "mac" }) => { if (hostId === "slow") throw new Error("timeout"); return Object.keys(on[hostId]).map((id) => ({ id, displayName: id, available: true, capabilities: { permissionModes: [] } })); } },
-    hosts: { list: async () => Object.keys(on).map((id) => ({ id, status: id === "asleep" ? "disconnected" : "connected" })) },
-    system: { ...system, executionOptions: async ({ hostId = "mac", providerId }) => ({ models: on[hostId][providerId].map(model) }) },
-    threads: { list: async () => [] },
-  };
-  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
-  const models = () => state.models.map(({ id, hosts }) => `${id}: ${hosts}`);
-  await state.refresh();
-  assert.deepEqual([state.complete, models()], [true, ["sol: mac,laptop", "opus: laptop", "luna: laptop"]]);
-  // None on the machine of bb.
-  on.mac = {};
-  await state.reload();
-  assert.deepEqual([state.complete, models()], [true, ["opus: laptop", "sol: laptop", "luna: laptop"]]);
-});
-
 test("what an agent may be allowed to do is what it knows, up to the limit of the machine", async () => {
   const known = { claude: ["accept-edits", "auto", "full"], grok: ["full", "accept-edits"], pi: ["full"] }, limits = { mac: "full", laptop: "auto" };
   const last = { model: "opus", reasoningLevel: "high", permissionMode: "auto" };
@@ -89,16 +33,16 @@ test("what an agent may be allowed to do is what it knows, up to the limit of th
   };
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
   await state.refresh();
-  assert.deepEqual(Object.fromEntries(state.models.map(({ id, modes }) => [id, modes])), {
+  assert.deepEqual(Object.fromEntries(state.choices.models.map(({ id, modes }) => [id, modes])), {
     claude: { mac: ["accept-edits", "auto", "full"], laptop: ["accept-edits", "auto"] },
     grok: { mac: ["accept-edits", "full"], laptop: ["accept-edits"] },
     // It cannot do with less. Whether it may work there is for bb to say.
     pi: { mac: ["full"], laptop: ["full"] },
   });
-  assert.deepEqual(state.projects.map(({ mode }) => mode), ["auto", null]);
+  assert.deepEqual(state.choices.projects.map(({ mode }) => mode), ["auto", null]);
   last.permissionMode = "accept-edits";
-  await state.refreshLast();
-  assert.deepEqual(state.projects.map(({ mode }) => mode), ["accept-edits", null], "changed in bb a moment ago");
+  await state.choices.refreshLast();
+  assert.deepEqual(state.choices.projects.map(({ mode }) => mode), ["accept-edits", null], "changed in bb a moment ago");
   last.permissionMode = "auto";
   const { mode, modes } = await state.chat("thr");
   assert.deepEqual([mode, modes], ["auto", ["accept-edits", "full"]]);
@@ -252,7 +196,7 @@ test("a project that Git keeps offers a copy of its own, on whatever machine it 
   const threads = { list: async () => [thread("a", { projectId: "repo", environmentIsWorktree: true, environmentBranchName: "bb/tidy" }), thread("b", { projectId: "repo", environmentBranchName: "main" })] };
   const state = new State({ pluginId: "psst", sdk: { projects, threads, providers: { list: async () => [] }, system, hosts }, log: { warn() {} } }, () => {});
   await state.refresh();
-  assert.deepEqual(state.projects.map(({ id, repo }) => [id, repo]), [["repo", true], ["plain", false], ["far", true], ["bare", false], ["asleep", false]]);
+  assert.deepEqual(state.choices.projects.map(({ id, repo }) => [id, repo]), [["repo", true], ["plain", false], ["far", true], ["bare", false], ["asleep", false]]);
   assert.deepEqual(state.threads.map(({ id, worktree }) => [id, worktree]).sort(), [["a", "bb/tidy"], ["b", null]]);
 });
 

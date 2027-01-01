@@ -56,18 +56,18 @@ test("the window hears how fast each model can be, and how fast the last thread 
   const speeds = () => snapshot().projects.map(({ speed }) => speed);
   assert.deepEqual(speeds(), [{ providerId: "claude", tier: "fast" }, null]);
   const before = told();
-  await state.refreshLast();
+  await state.choices.refreshLast();
   assert.equal(told(), before, "nothing new");
   set.last = { ...set.last, serviceTier: "default" };
-  await state.refreshLast();
+  await state.choices.refreshLast();
   assert.deepEqual([speeds()[0], told()], [{ providerId: "claude", tier: "default" }, before + 1], "changed in bb a moment ago");
   // The user has switched it off in bb for all threads.
   set.allowed = false;
-  await state.refreshGeneral();
+  await state.choices.refreshGeneral();
   assert.deepEqual([ids(), told()], [{ opus: { mac: "", laptop: "" }, haiku: { mac: "", laptop: "" }, pi: { mac: "" } }, before + 2]);
   assert.deepEqual((await state.chat("thr")).tiers, []);
   set.allowed = true;
-  await state.refreshGeneral();
+  await state.choices.refreshGeneral();
   assert.equal(ids().opus.mac, "fast", "and on again");
 });
 

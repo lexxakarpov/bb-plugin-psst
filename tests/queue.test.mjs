@@ -158,8 +158,8 @@ test("the chat has the queue with the names in it, and bb's setting is read agai
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => told++);
   const [first, second] = (await state.chat("thr")).queue;
   assert.deepEqual([first.title.text, first.from, second.waits.text], ["Ask Hidden one", "Hidden one", "Held by Quiet hours · night"]);
-  assert.equal(await state.refreshGeneral(), true);
+  assert.equal(await state.choices.refreshGeneral(), true);
   assert.equal(told, 0);
   steers = false;
-  assert.deepEqual([await state.refreshGeneral(), told, state.steers], [false, 1, false]);
+  assert.deepEqual([await state.choices.refreshGeneral(), told, state.choices.steers], [false, 1, false]);
 });

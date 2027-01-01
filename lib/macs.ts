@@ -1,10 +1,10 @@
 import type { BbPluginApi, ExperimentalHostClient } from "@get-bb/plugin-sdk";
+import { THREADS_KEY } from "bb-plugin-quiet-home/server";
 import type { z } from "zod";
 import { cut, farContract, farSignals, Pieces } from "./far-contract.ts";
 import { Keeper } from "./keeper.ts";
 import type { Choice, Macs as Told, MacState, NativeState } from "./native-status.ts";
 import type { HelperCommand, News } from "./news.ts";
-import { THREADS_KEY } from "./router.ts";
 import { ownSources, printOf, readSources, type Sources } from "./sources.ts";
 
 /** Which machines there are, and whether Psst still is on them. A Mac far away takes four times this for silence. */

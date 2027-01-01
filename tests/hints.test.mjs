@@ -81,7 +81,7 @@ test("bb learns of what was picked, wherever it still stands in the message", ()
 test("what was picked goes along with a new thread and with a changed message", async () => {
   const asked = [];
   const bb = { sdk: { threads: { spawn: async (request) => (asked.push(request.input), { id: "thr" }) } } };
-  const state = { projects: [{ id: "repo", personal: false, hostId: "mac" }], tags: () => [], models: [], schedule() {} };
+  const state = { choices: { projects: [{ id: "repo", personal: false, hostId: "mac" }], models: [] }, tags: () => [], schedule() {} };
   const mentions = [{ start: 0, end: 5, resource: command("plan").resource }];
   await createThread(bb, state, { projectId: "repo", text: "/plan it", attachments: [], marks: [command("plan")] });
   assert.deepEqual(asked[0], [{ type: "text", text: "/plan it", mentions }]);

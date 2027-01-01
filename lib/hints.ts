@@ -1,9 +1,9 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Actions } from "bb-plugin-quiet-home/server";
 import { z } from "zod";
 
 type Sdk = Pick<BbPluginApi["sdk"], "projects" | "environments" | "threads">;
 export type Listed = Awaited<ReturnType<Sdk["projects"]["commands"]>>["commands"][number];
-export type Actions = Awaited<ReturnType<BbPluginApi["sdk"]["providers"]["list"]>>[number]["composerActions"];
 type Sign = "/" | "$";
 
 /** A skill or a command the agent knows. The rules for which of them are offered are those of bb's own field. */

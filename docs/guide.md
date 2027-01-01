@@ -331,8 +331,8 @@ thread and the commands by their meaning, not from a list of words. “Send it�
 Project names may sound like anything your language makes of them. If one keeps being misheard, add it under “Other names of
 projects” in the settings of the plugin in bb.
 
-The phrases in `tests/router-eval.mjs` are mostly Russian and English, with a few in Spanish, German, French, Ukrainian and
-Chinese. How well the speech itself is read in your language depends on the voice service chosen in bb.
+The phrases this is tested with are mostly Russian and English, with a few in Spanish, German, French, Ukrainian and Chinese. How
+well the speech itself is read in your language depends on the voice service chosen in bb.
 
 ## How your words are read
 

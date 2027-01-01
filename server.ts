@@ -1,4 +1,5 @@
 import { type BbPluginApi, defineRpcContract } from "@get-bb/plugin-sdk";
+import { Router, Speech } from "bb-plugin-quiet-home/server";
 import { standsAlone } from "bb-plugin-quiet-sidebar/core";
 import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
@@ -6,12 +7,10 @@ import { Macs, NEAR } from "./lib/macs.ts";
 import { type MacState, NATIVE, nativeAgain, nativeChoose, nativeStatus, nativeTurn } from "./lib/native-status.ts";
 import { type HelperCommand, News } from "./lib/news.ts";
 import { nextThread } from "./lib/next.ts";
-import { Router } from "./lib/router.ts";
 import { defineSettings } from "./lib/settings.ts";
 import { State } from "./lib/state.ts";
 import { Tour } from "./lib/tour.ts";
 import { Updates } from "./lib/updates.ts";
-import { Speech } from "./lib/voice.ts";
 
 const COMMANDS = {
   status: "Show on which Macs Psst runs, and if not, why",
@@ -44,10 +43,10 @@ export default async function psst(bb: BbPluginApi) {
   const tour = new Tour();
 
   const router = new Router(bb, {
-    catalog: () => state.catalog(settings),
+    catalog: () => state.choices.catalog(settings.aliases),
     threads: () => state.threads.filter(standsAlone),
     chain: () => settings.router,
-    personalProject: () => state.projects.find((project) => project.personal)?.id ?? null,
+    personalProject: () => state.choices.personalProject,
   });
 
   state.listen();
@@ -101,7 +100,7 @@ export default async function psst(bb: BbPluginApi) {
       let wait = RETRY_FIRST;
       const look = async (catalog = false) => {
         await Promise.all([refresh(catalog), usage.refresh(), updates.refresh()]);
-        wait = state.complete && speech.service ? LOOK_EVERY : Math.min(wait * 2, LOOK_EVERY);
+        wait = state.choices.complete && speech.service ? LOOK_EVERY : Math.min(wait * 2, LOOK_EVERY);
         if (!signal.aborted) next = setTimeout(() => void look(), wait);
       };
       try {
@@ -124,8 +123,8 @@ export default async function psst(bb: BbPluginApi) {
     enabled: settings.enabled,
     ...macs.told,
     lastSeen,
-    projects: state.projects.length,
-    models: state.models.length,
+    projects: state.choices.projects.length,
+    models: state.choices.models.length,
     threads: state.threads.length,
     /** Who turns a dictation into text; null: bb has none. */
     voice: speech.service,
@@ -181,7 +180,7 @@ export default async function psst(bb: BbPluginApi) {
             const wanted = route.action === "open" ? [{ words: text, threadWords: route.threadWords, projectId: route.projectId }] : route.mentions.map(({ name, words }) => ({ words, threadWords: name, projectId: null }));
             const threads: string[] = [];
             for (const { words, ...one } of wanted) threads.push(...((await router.find(words, one)).value ?? []));
-            const project = state.projects.find((candidate) => candidate.id === route.projectId)?.name ?? null;
+            const project = state.choices.projects.find((candidate) => candidate.id === route.projectId)?.name ?? null;
             const answer = { project, newProject: route.newProject, model: route.model, effort: route.effort, action: route.action, screens: route.screens, threads: threads.map((id) => state.threads.find((thread) => thread.id === id)).map((thread) => `${thread?.title} (${thread?.projectName})`), by, ms: Date.now() - started };
             return { exitCode: 0, stdout: JSON.stringify(answer, null, json ? 0 : 2) };
           }

@@ -1,6 +1,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { MODES } from "bb-plugin-quiet-home/core";
+import { READERS } from "bb-plugin-quiet-home/server";
 
 const readAfter = z.number().min(0).max(3600);
 const darkness = z.number().int().min(0).max(10);
@@ -97,7 +98,7 @@ export function defineSettings(bb: BbPluginApi) {
       label: "Models that read your words",
       description: "They find the project, the model and commands in them. The first one that is there is used. A fast one is best.",
       experimental_schema: z.string().max(400),
-      default: "claude-code/claude-sonnet-5-6, codex/gpt-6-luna, acp-gemini/gemini-3.5-flash-lite, acp-antigravity/gemini-4-hydrogen",
+      default: READERS,
     },
   });
 }
@@ -124,11 +125,3 @@ export const settingsPatch = z
     shortcuts,
   })
   .partial();
-
-/** Parses "my shop = webshop" lines into { alias, project } pairs. */
-export function parseAliases(source: string) {
-  return source.split(/\r?\n/).flatMap((line) => {
-    const [alias, project, ...rest] = line.split("=").map((part) => part.trim());
-    return alias && project && !rest.length ? [{ alias, project }] : [];
-  });
-}
