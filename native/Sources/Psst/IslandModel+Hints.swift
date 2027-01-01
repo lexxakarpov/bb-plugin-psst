@@ -41,6 +41,7 @@ extension IslandModel {
     /// The keys that belong to the list while it is open. The caret stays in the text.
     func steer(_ key: Selector) -> Bool {
         if shownMenu == .which { return steerChoice(key) }
+        if menu?.isPlus == true { return steerPlus(key) }
         guard menu == .thread else { return key == #selector(NSResponder.moveUp(_:)) && takeBack() }
         let rows = taggable, at = rows.firstIndex { $0.id == tagRow } ?? 0
         switch key {
@@ -63,6 +64,39 @@ extension IslandModel {
     func forgetMarks() {
         let texts = [draft, reply] + unsent.values.map(\.reply) + edits.values.map(\.reply)
         Tags.marks = Tags.marks.filter { word, _ in texts.contains { $0.contains(word) } }
+    }
+
+    // MARK: The plus
+
+    /// Files and the screen first, and then what the agent knows that the message goes to.
+    var plusRows: [Plus] { Plus.allCases.filter { one in one == .files || one == .screen || extras.contains { $0.kind == one } } }
+    private var extras: [Extra] { (desk == .chat ? pinnedId.flatMap(next)?.providerId : model?.providerId).flatMap { snapshot?.extras[$0] } ?? [] }
+    /// The keys go through the field, so it has them from now on.
+    func togglePlus() {
+        plusRow = nil
+        toggleMenu(.plus(desk))
+        if menu != nil { focus() }
+    }
+    private func steerPlus(_ key: Selector) -> Bool {
+        let rows = plusRows, at = plusRow.flatMap(rows.firstIndex)
+        switch key {
+        case #selector(NSResponder.moveDown(_:)): plusRow = rows[min((at ?? -1) + 1, rows.count - 1)]
+        case #selector(NSResponder.moveUp(_:)): plusRow = rows[max((at ?? rows.count) - 1, 0)]
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
+            guard let at else { return false }
+            add(rows[at])
+        default: return false
+        }
+        return true
+    }
+    func add(_ one: Plus) {
+        let extra = extras.first { $0.kind == one }
+        closeMenu()
+        switch one {
+        case .files: onChoose?()
+        case .screen: captureScreen()
+        default: if let extra { adds[desk]?(extra) }
+        }
     }
 
     // MARK: Asking bb

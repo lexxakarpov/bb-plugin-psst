@@ -7,6 +7,11 @@ public struct Picked: Codable, Equatable, Sendable {
         public var trigger: String?, name: String?, source: String?, origin: String?, argumentHint: String?, entryKind: String?, path: String?
     }
     public let text: String, resource: Resource
+    init(text: String, resource: Resource) { (self.text, self.resource) = (text, resource) }
+    /// A command that bb knows of itself, such as “/plan”.
+    public init(command name: String, behind trigger: String) {
+        self.init(text: trigger + name, resource: .init(kind: "command", label: name, trigger: trigger, name: name, source: "command", origin: "user"))
+    }
 
     public var isPath: Bool { resource.kind == "path" }
     /// As short as it gets in a field: of a file only its name.

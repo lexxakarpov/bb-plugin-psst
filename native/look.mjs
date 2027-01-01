@@ -30,7 +30,7 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 const signed = (one) => words(field.SIGNS[one][0]);
 const does = ({ name, sign, about }) => `(name: ${words(name)}, ${sign ? `sign: ${signed(sign)}, ` : ""}about: ${words(about)})`;
 // The notch is dark, always.
-const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input")}
+const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/plus.ts and core/folders.ts of the plugin Quiet Input")}
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -64,6 +64,22 @@ ${cases(field.kindSigns, (sign) => (sign ? signed(sign) : "nil"))}
         }
     }
     static let stop = (name: ${words(field.stopWords.name)}, about: ${words(field.stopWords.about)}), stopping = ${words(field.stopWords.stopping)}
+}
+
+/// What the plus offers to add to a message, in this order.
+enum Plus: String, Decodable, CaseIterable {
+    case ${Object.keys(field.plusItems).join(", ")}
+    static let about = ${words(field.plusName)}
+    var name: String {
+        switch self {
+${cases(field.plusItems, ({ name }) => words(name))}
+        }
+    }
+    var symbol: String {
+        switch self {
+${cases(field.plusItems, ({ sign }) => signed(sign))}
+        }
+    }
 }
 
 /// The signs at the upper end of the menu of models: Fast mode and the context.

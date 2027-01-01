@@ -19,7 +19,8 @@
 - **What runs beside an agent is in the field.** Child threads, other agents and commands in the background have a small sign each, with
   how many there are. The list behind it opens a thread, or stops one of the others. Nothing takes room above the field any more. If
   a child thread needs you, its sign has an orange dot.
-- **A plus in the field** takes the place of the paperclip, as in bb. It still attaches a screenshot or files.
+- **A plus in the field** takes the place of the paperclip. It opens the same list as in bb: files, skills, a plan, a goal, an
+  automation, a plugin. “Take a screenshot” is there, too, and only in the notch.
 - **Hold Send** for the other way to send: into the queue, right into the work of the agent, or, for a new task, and open it in bb.
 - **Commands and skills.** Type “/” in any field, and a list shows the skills and commands the agent has there, with a line about
   each: for a new task and in an open thread. “$” lists the skills alone. “/clear” and “/compact” go as soon as you choose them.

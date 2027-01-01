@@ -1,28 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { findCommands } from "bb-plugin-quiet-input/server";
 import { toChatItems } from "../lib/chat.ts";
-import { commandsOf, commandsQuery, findCommands, findPaths, pathsQuery } from "../lib/hints.ts";
+import { commandsQuery, findPaths, pathsQuery } from "../lib/hints.ts";
 import { createThread } from "../lib/http.ts";
 import { linkPaths, mark, mentionsIn } from "../lib/mentions.ts";
 import { onQueue, toQueue } from "../lib/queue.ts";
 
 const skill = (name, more) => ({ name, source: "skill", origin: "user", description: `About\n  ${name}`, argumentHint: null, submitOnSelect: false, ...more });
-const builtin = (name) => skill(name, { source: "command", origin: "builtin", submitOnSelect: true });
 const both = [{ kind: "skills", trigger: "/" }, { kind: "skills", trigger: "$" }];
-const plan = { kind: "plan", command: { trigger: "/", name: "plan", trailingText: " " } };
 const offered = (commands) => commands.map(({ name, signs }) => signs.join("") + name);
-
-test("a “/” offers all there is, a “$” only skills, and a new thread has nothing to forget yet", () => {
-  const listed = [skill("review"), skill("tidy", { source: "command", origin: "project", argumentHint: "[file]" }), builtin("clear"), builtin("compact")];
-  const there = commandsOf([...both, plan], listed, [skill("review"), skill("login", { source: "command" })]);
-  assert.deepEqual(offered(there), ["/plan", "/login", "/$review", "/tidy", "/clear", "/compact"]);
-  assert.deepEqual(there[2], { name: "review", about: "About review", hint: null, source: "skill", origin: "user", way: null, signs: ["/", "$"], goes: false });
-  assert.deepEqual([there[0].way, there[3].hint, there[4].goes], ["plan", "[file]", true]);
-  assert.deepEqual(offered(commandsOf([...both, plan], listed, null)), ["/plan", "/$review", "/tidy"]);
-  assert.deepEqual(commandsOf([], listed, []), [], "its provider offers nothing of the kind");
-  assert.deepEqual(offered(commandsOf([{ kind: "skills", trigger: "$" }, plan], listed, null)), ["$review"]);
-  assert.deepEqual(offered(commandsOf([...both, plan], [skill("plan", { source: "command" })], null)), ["/plan"], "once");
-});
 
 const known = { actionsOf: () => both, isPersonal: (id) => id === "mine", hostOf: () => "laptop", toldIn: () => [] };
 test("commands are those of the place the message goes to", async () => {

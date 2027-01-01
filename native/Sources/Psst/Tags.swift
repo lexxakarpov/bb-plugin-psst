@@ -90,6 +90,11 @@ enum Tags {
     static func name(of text: NSAttributedString, at place: Int) -> String? {
         (text.attribute(.attachment, at: place, effectiveRange: nil) as? Piece).map { "\u{FFFC}" + $0.look }
     }
+    /// The text begins with a command that was picked.
+    static func leads(_ text: NSAttributedString) -> Bool {
+        guard text.length > 0, let piece = text.attribute(.attachment, at: 0, effectiveRange: nil) as? Piece else { return false }
+        return marks[piece.source]?.isPath == false
+    }
     /// The same letters, and the same tags and chips.
     static func same(_ one: NSAttributedString, _ i: Int, _ other: NSAttributedString, _ j: Int) -> Bool {
         let letter = (one.string as NSString).character(at: i)

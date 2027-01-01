@@ -1,6 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { modeOf, MODES } from "bb-plugin-quiet-input/core";
-import { addFolder, createProject, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-input/server";
+import { addFolder, createProject, findCommands, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-input/server";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
 import { answer, answerAsk } from "./asks.ts";
@@ -9,7 +9,7 @@ import { MAX_MESSAGE, pageBefore, readStep } from "./chat.ts";
 import { editMessage } from "./edit.ts";
 import { explain, stopAgent } from "./errors.ts";
 import { fileQuery, placeQuery, readBytes, readFile } from "./files.ts";
-import { commandsQuery, findCommands, findPaths, pathsQuery } from "./hints.ts";
+import { commandsQuery, findPaths, pathsQuery } from "./hints.ts";
 import { type Mark, mark, mentionsIn } from "./mentions.ts";
 import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";

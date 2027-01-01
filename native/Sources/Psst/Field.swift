@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/plus.ts and core/folders.ts of the plugin Quiet Input. Change it there.
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -56,6 +56,34 @@ enum Beside: String, Decodable, CaseIterable {
         }
     }
     static let stop = (name: "Stop", about: "Stop only this. The agent goes on"), stopping = "stopping"
+}
+
+/// What the plus offers to add to a message, in this order.
+enum Plus: String, Decodable, CaseIterable {
+    case files, screen, skills, plan, goal, automation, plugin
+    static let about = "Add to the message"
+    var name: String {
+        switch self {
+        case .files: "Attach files"
+        case .screen: "Take a screenshot"
+        case .skills: "Skills"
+        case .plan: "Plan"
+        case .goal: "Goal"
+        case .automation: "Automation"
+        case .plugin: "Plugin"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .files: "paperclip"
+        case .screen: "camera.viewfinder"
+        case .skills: "bolt"
+        case .plan: "checklist"
+        case .goal: "target"
+        case .automation: "repeat"
+        case .plugin: "powerplug"
+        }
+    }
 }
 
 /// The signs at the upper end of the menu of models: Fast mode and the context.

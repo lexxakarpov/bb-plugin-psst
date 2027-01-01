@@ -141,6 +141,10 @@ What is offered is what bb's own field offers: the skills, the commands of the p
 plan first, and in an open thread “/clear” and “/compact”, which go as soon as you choose them. If nothing fits, as with
 “/usr/bin”, the list goes away and the words stay as they are.
 
+**The plus in the field.** It opens the same list as in bb: “Attach files”, “Skills”, “Plan” and, for an agent that has goals,
+“Goal”. “Automation” and “Plugin” begin a message that asks for one, as long as these two plugins of bb run. Only here there is
+“Take a screenshot”, too. The arrows and Enter work in it, and Esc closes it. What other plugins add to the plus of bb stays in bb.
+
 **Beside a thread in the list.** Point at it, and three buttons appear: a side chat, “Archive” and “Open in bb”.
 
 **A new thread in a project.** Click the name of the project in the list; a plus appears at its end when you point at it. The
@@ -237,12 +241,12 @@ project, that one is chosen.
 
 - Drag it to the notch. The folded notch opens for it, and the chat it would go to lights up.
 - Copy it, in Finder for example, and paste it with **⌘V**. A copied picture works, too.
-- Click the plus, then the sheet of paper that slides out beside it.
+- Click the plus in the field, then “Attach files”.
 
 It is sent as it was when you attached it. In the chat it stands above your message with its name and size: click it, and text,
 Markdown and pictures open in the window, everything else in its own app.
 
-**Screenshots.** The plus, then the camera, attaches a picture of the screen the pointer is on, without the Psst
+**Screenshots.** The plus, then “Take a screenshot”, attaches a picture of the screen the pointer is on, without the Psst
 window. So does “capture my screen”, said or typed there, but not in the text of `bb psst say`. There can be several.
 
 **Dictation.** Press ⌥⌥ and hold the second press: the window opens and already listens. In an open window ⌘D or the

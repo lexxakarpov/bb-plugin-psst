@@ -472,7 +472,7 @@ private struct ReplyField: View {
             PromptField(text: model.reply, spoken: model.isSpoken(on: .chat), dictating: model.dictating, placeholder: Self.placeholder(model, state.name), highlights: model.marks(on: .chat),
                         focusRequest: model.desk == .chat ? model.focusRequest : 0, fontSize: 14, maxHeight: fold.folded ? 0 : 200,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
-                        titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.chat] = $0 })
+                        titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.chat] = $0 }, onAdds: { model.adds[.chat] = $0 })
                 .listsThreads()
                 .measured(by: fold)
                 .padding(.leading, 14).padding(.top, 9.5).padding(.bottom, 7.5)
@@ -519,27 +519,22 @@ private struct ReplyTail: View {
     let told: (CGFloat) -> Void
     var body: some View {
         let all = model.goings, kinds = Beside.allCases.filter { kind in all.contains { $0.kind == kind } }, waits = model.chat?.queue.isEmpty == false
-        let open = model.menu == .attach(.chat), room = open ? AttachButton.ways : 0
         HStack(spacing: 6) {
-            // They go aside together with what slides out of the plus. The words hear of the new width once.
-            Group {
-                if state.fold.folded { FoldButton(fold: state.fold) }
-                if !kinds.isEmpty || waits {
-                    HStack(spacing: 1) {
-                        ForEach(kinds, id: \.self) { GoingsButton(kind: $0).transition(.scale(scale: 0.8).combined(with: .opacity)) }
-                        if waits { WaitsButton().transition(.scale(scale: 0.8).combined(with: .opacity)) }
-                    }
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            if state.fold.folded { FoldButton(fold: state.fold) }
+            if !kinds.isEmpty || waits {
+                HStack(spacing: 1) {
+                    ForEach(kinds, id: \.self) { GoingsButton(kind: $0).transition(.scale(scale: 0.8).combined(with: .opacity)) }
+                    if waits { WaitsButton().transition(.scale(scale: 0.8).combined(with: .opacity)) }
                 }
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
-            .offset(x: -room).animation(AttachButton.motion(open), value: open)
             // The round button is 28 high inside its ring: 4 points are left above, below and beside it.
-            AttachButton(desk: .chat, covers: true)
+            PlusButton(desk: .chat)
             SendCluster(desk: .chat)
         }
         .fixedSize()
         .animation(Motion.small, value: kinds).animation(Motion.small, value: waits)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width + room } action: { told($0) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { told($0) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
     }
 }

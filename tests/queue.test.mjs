@@ -92,6 +92,7 @@ test("the chat has the queue with the names in it, and bb's setting is read agai
   const thread = { id: "thr", title: "Thread", projectId: "p", providerId: "x", status: "active", canEditMessages: true, runtime: { displayStatus: "active" } };
   const sdk = {
     projects: { list: async () => [] }, providers: { list: async () => [] }, hosts: { list: async () => [] },
+    plugins: { list: async () => ({ plugins: [] }) },
     system: { config: async () => ({ primaryHostId: "mac", generalSettings: { steerActiveThreadOnEnter: steers } }) },
     plugins: { list: async () => ({ plugins: [{ id: "gate", name: "Quiet hours" }] }) },
     threads: {

@@ -46,7 +46,7 @@ struct MenuLayer: View {
     var body: some View {
         let _ = geometry.nudges
         Placed {
-            if let kind = model.shownMenu, !kind.slidesOut, let anchor = anchor(of: kind) {
+            if let kind = model.shownMenu, let anchor = anchor(of: kind) {
                 let width: CGFloat = switch kind {
                 case .project: 232
                 case .model, .runs: MenuKind.modelsWidth
@@ -57,11 +57,11 @@ struct MenuLayer: View {
                 case .which: 320
                 case .settings: 334
                 case .send: 212
-                case .attach: 0
+                case .plus: 190
                 }
-                let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : kind.ofSending ? 48 : 370, below = geometry.maxHeight + 50 - anchor.maxY
+                let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : kind.ofSending ? 48 : kind.isPlus ? 226 : 370, below = geometry.maxHeight + 50 - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
-                let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind.ofChat || kind.ofSending
+                let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind.ofChat || kind.ofSending || kind.isPlus
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
@@ -74,7 +74,7 @@ struct MenuLayer: View {
                     case .thread: TagMenu()
                     case .which: WhichMenu()
                     case .send: SendMenu()
-                    case .attach: EmptyView()
+                    case .plus: PlusMenu()
                     }
                 }
                 .padding(6)
@@ -236,7 +236,18 @@ private struct TagMenu: View {
     }
     /// The same signs as in bb.
     private static func symbol(of command: Command) -> String {
-        switch command.way { case "plan": "checklist"; case "goal": "target"; default: command.source == "skill" ? "bolt" : "terminal" }
+        switch command.way { case "plan": Plus.plan.symbol; case "goal": Plus.goal.symbol; default: command.source == "skill" ? Plus.skills.symbol : "terminal" }
+    }
+}
+
+/// What can be added to the message, as behind the plus of bb. The caret stays in the text.
+private struct PlusMenu: View {
+    @Environment(IslandModel.self) private var model
+    var body: some View {
+        OptionRows(options: model.plusRows, key: \.rawValue, chosen: nil, cursor: Binding { model.plusRow?.rawValue } set: { model.plusRow = $0.flatMap(Plus.init) }, pick: model.add) { one in
+            Image(systemName: one.symbol).font(.system(size: 11)).foregroundStyle(Ink.faint).frame(width: 15)
+            Text(one.name).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
+        }
     }
 }
 

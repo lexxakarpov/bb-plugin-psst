@@ -37,6 +37,8 @@ struct Snapshot: Decodable {
     let models: [Model]
     /// The speed chosen last for new threads, by provider.
     var tiers: [String: String] = [:]
+    /// What the plus offers to write into a message, by provider.
+    let extras: [String: [Extra]]
     var threads: [ThreadInfo]
     /// Them as the window shows them, and as it will show them the next time it opens.
     var list: ThreadLines, fresh: ThreadLines
@@ -56,6 +58,16 @@ struct ThreadLines: Decodable {
     /// Handed back with the next question, it keeps everything where it is.
     let order: [String]
     var ids: [String] { sections.flatMap { $0.rows.map(\.id) } }
+}
+
+/// Words for a message that the plus offers.
+struct Extra: Decodable, Equatable {
+    struct Word: Decodable, Equatable { let trigger: String, name: String }
+    let kind: Plus
+    /// The sign behind which the list of skills opens, where the caret is. All else begins the message.
+    let text: String
+    /// What begins it is a command, and not mere words.
+    let command: Word?
 }
 
 struct Update: Decodable, Equatable {

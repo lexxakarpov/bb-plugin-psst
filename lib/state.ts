@@ -16,11 +16,10 @@ import {
   toThreads,
   UNNAMED,
 } from "bb-plugin-quiet-sidebar/core";
-import { type Filled, filledOf, type Inside, type Mode, type ModelInfo, namedIn, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-input/core";
-import { Choices, type Speech } from "bb-plugin-quiet-input/server";
+import { type Extra, type Filled, filledOf, type Inside, type Mode, type ModelInfo, namedIn, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-input/core";
+import { Choices, type ListedCommand, type Speech } from "bb-plugin-quiet-input/server";
 import { type Ask, askOf } from "./asks.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
-import type { Listed as Told } from "./hints.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
 import type { ChatPart } from "./parts.ts";
 import { type Queued, toQueue } from "./queue.ts";
@@ -57,6 +56,8 @@ export interface Snapshot {
   models: ModelInfo[];
   /** The speed chosen last for new threads, by provider. */
   tiers: Record<string, string>;
+  /** What the plus offers beside files and the screen, by provider. */
+  extras: Record<string, Extra[]>;
   threads: ThreadInfo[];
   /** Them as the window shows them, and as it will show them the next time it opens. */
   list: List;
@@ -119,7 +120,7 @@ export class State {
   lastError: string | null = null;
   readonly chosen: Chosen;
   /** The commands that the agent of a thread has named by itself. */
-  private readonly told = new Map<string, readonly Told[]>();
+  private readonly told = new Map<string, readonly ListedCommand[]>();
   /** What a plugin is called that holds messages back. */
   private readonly plugins = new Map<string, string>();
   /** Of every thread seen so far, archived and hidden ones too. null: there is no such thread. */
@@ -223,7 +224,7 @@ export class State {
   readonly known = {
     actionsOf: (providerId: string) => this.choices.actionsOf(providerId),
     isPersonal: (projectId: string) => this.choices.isPersonal(projectId),
-    hostOf: (providerId: string, model?: string) => this.choices.models.find((one) => one.providerId === providerId && (!model || one.id === model))?.hosts[0],
+    hostOf: (providerId: string, model?: string) => this.choices.hostOf(providerId, model),
     toldIn: (threadId: string) => this.told.get(threadId) ?? [],
   };
 
@@ -350,6 +351,7 @@ export class State {
       projects: this.choices.projects,
       models: this.choices.offered,
       tiers: this.chosen.all,
+      extras: this.choices.extras,
       threads: this.threads,
       list: order ? arrange(this.threads, settings.groupByProject, order) : fresh,
       fresh,

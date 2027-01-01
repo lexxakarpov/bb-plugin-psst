@@ -37,7 +37,7 @@ struct ComposerView: View {
             PromptField(text: model.draft, spoken: model.isSpoken(on: .composer), dictating: model.dictating, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
                         focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot : 190,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
-                        titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.composer] = $0 })
+                        titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.composer] = $0 }, onAdds: { model.adds[.composer] = $0 })
                 .listsThreads()
                 .measured(by: fold)
                 .padding(.leading, 20).padding(.trailing, 38).padding(.top, 10).padding(.bottom, 14)
@@ -52,15 +52,11 @@ struct ComposerView: View {
                     ChipRow {
                         ProjectChip()
                         ModelChip()
-                        if model.project?.repo == true, !model.wantsProject {
-                            // The plus needs its place while it is open.
-                            let covered = tight && model.menu == .attach(.composer)
-                            WorkspaceChip(short: tight).opacity(covered ? 0 : 1).allowsHitTesting(!covered).animation(Motion.small, value: covered)
-                        }
+                        if model.project?.repo == true, !model.wantsProject { WorkspaceChip(short: tight) }
                     }
                 }
                 Spacer(minLength: 0)
-                AttachButton(desk: .composer, covers: tight)
+                PlusButton(desk: .composer)
                 SendCluster(desk: .composer)
             }
             .padding(.horizontal, 14)

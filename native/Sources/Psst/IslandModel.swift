@@ -6,16 +6,15 @@ import SwiftUI
 enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 /// Where typed and spoken words go. It outlives the window, so a dictation can go on while it is closed.
 enum Desk { case composer, chat }
-/// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent, of one kind. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `attach`: to the text of a desk.
+/// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent, of one kind. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `plus`: what can be added to the text of a desk.
 enum MenuKind: Hashable {
-    case project, model, runs, goings(Beside), waits, workspace, settings, thread, which, attach(Desk), send(Desk)
+    case project, model, runs, goings(Beside), waits, workspace, settings, thread, which, plus(Desk), send(Desk)
     static let modelsWidth: CGFloat = 286
     /// It is about the chat in front.
-    var ofChat: Bool { if case .goings = self { true } else { [.runs, .waits, .attach(.chat), .send(.chat)].contains(self) } }
+    var ofChat: Bool { if case .goings = self { true } else { [.runs, .waits, .plus(.chat), .send(.chat)].contains(self) } }
     /// What else Send can do.
     var ofSending: Bool { if case .send = self { true } else { false } }
-    /// It opens in its own line, and nothing hangs from the button.
-    var slidesOut: Bool { if case .attach = self { true } else { false } }
+    var isPlus: Bool { if case .plus = self { true } else { false } }
 }
 
 /// Everything the island shows and does. Views read it and call it, and change nothing in it themselves; the panel and the
@@ -106,6 +105,10 @@ final class IslandModel {
     @ObservationIgnored var lookingForFiles: Task<Void, Never>?
     /// Where the sign is whose list the user has closed.
     @ObservationIgnored var plainAt: Int?
+    /// The row of the plus that Enter picks. Nil: none yet, and Enter sends.
+    var plusRow: Plus?
+    /// Writes what the plus offers into the field of a desk.
+    @ObservationIgnored var adds: [Desk: @MainActor (Extra) -> Void] = [:]
     /// The thread whose name is being changed, and the name so far.
     var renaming: (id: String, name: String)?
     var busy = false

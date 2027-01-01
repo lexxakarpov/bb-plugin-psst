@@ -11,6 +11,7 @@ extension IslandModel {
         forgetDictation()
         if dictating { endListening() }
         said = Voice.now
+        if menu?.isPlus == true { menu = nil }
         if desk == .chat { replyIsSpoken = false }
         edit(text)
     }

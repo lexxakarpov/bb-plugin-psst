@@ -22,6 +22,7 @@ async function setup() {
     },
     providers: { list: async ({ hostId = "mac" }) => Object.entries(providers[hostId]).map(([id, one]) => ({ id, displayName: id, available: true, ...one })) },
     hosts: { list: async () => Object.keys(providers).map((id) => ({ id, status: "connected" })) },
+    plugins: { list: async () => ({ plugins: [] }) },
     system: {
       config: async () => ({ primaryHostId: "mac", generalSettings: { steerActiveThreadOnEnter: true, ...(set.allowed === undefined ? {} : { allowFastServiceTier: set.allowed }) } }),
       executionOptions: async ({ providerId }) => ({ models: models[providerId], selectedOnlyModels: providerId === "claude" ? [model("old", [])] : [] }),

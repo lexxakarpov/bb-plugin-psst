@@ -7,6 +7,7 @@ import { shortTitle, State } from "../lib/state.ts";
 
 const quiet = { activeBackgroundAgentCount: 0, activeBackgroundCommandCount: 0, activePlanModeCount: 0, activeWorkflowCount: 0 };
 const system = { config: async () => ({ primaryHostId: "mac" }) };
+const plugins = { list: async () => ({ plugins: [] }) };
 const alone = { list: async () => [{ id: "mac", status: "connected" }] };
 const model = (name) => ({ model: name, displayName: name, isDefault: true, supportedReasoningEfforts: [], defaultReasoningEffort: null });
 
@@ -21,6 +22,7 @@ test("what an agent may be allowed to do is what it knows, up to the limit of th
     },
     providers: { list: async () => Object.entries(known).map(([id, permissionModes]) => ({ id, displayName: id, available: true, capabilities: { permissionModes } })) },
     hosts: { list: async () => Object.keys(limits).map((id) => ({ id, status: "connected" })) },
+    plugins,
     system: { ...system, executionOptions: async ({ hostId = "mac", providerId }) => ({ models: [model(providerId)], permissionCeiling: limits[hostId] }) },
     threads: {
       list: async () => [],
@@ -48,6 +50,24 @@ test("what an agent may be allowed to do is what it knows, up to the limit of th
   assert.deepEqual([mode, modes], ["auto", ["accept-edits", "full"]]);
 });
 
+test("the window hears what the plus offers for each agent", async () => {
+  const skills = { kind: "skills", trigger: "/" }, plan = { kind: "plan", command: { trigger: "/", name: "plan", trailingText: " " } };
+  const provider = (id, composerActions) => ({ id, displayName: id, available: true, capabilities: { permissionModes: ["full"] }, composerActions });
+  const sdk = {
+    projects: { list: async () => [] }, threads: { list: async () => [] }, hosts: alone,
+    providers: { list: async () => [provider("claude", [plan, skills]), provider("pi", [])] },
+    plugins: { list: async () => ({ plugins: [{ id: "automations", status: "running" }, { id: "bb-guide", status: "disabled" }] }) },
+    system: { ...system, executionOptions: async ({ providerId }) => ({ models: [model(providerId)] }) },
+  };
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+  await state.refresh();
+  const { extras } = state.snapshot(1, { groupByProject: true }, { service: null, sparing: false }, [], null, null);
+  const words = (id) => extras[id].map(({ kind, text, command }) => [kind, text, command?.name ?? null]);
+  const automation = ["automation", "Create a new bb automation to ", null];
+  assert.deepEqual(words("claude"), [["skills", "/", null], ["plan", "/plan ", "plan"], automation]);
+  assert.deepEqual(words("pi"), [automation]);
+});
+
 test("a chat tells how full the head of its agent is, as far as the provider has said", async () => {
   const usage = { usedTokens: 86_400, modelContextWindow: 200_000, estimated: false };
   const sdk = {
@@ -70,7 +90,7 @@ test("a tagged thread goes to bb with its title and its project", async () => {
   const sdk = {
     projects: { list: async () => [] },
     providers: { list: async () => [] },
-    system, hosts: alone,
+    system, plugins, hosts: alone,
     threads: { list: async () => [row("thr_a", "weekly  stats"), row("thr_c", "child", { parentThreadId: "thr_a" })] },
   };
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
@@ -83,7 +103,7 @@ test("a tagged thread goes to bb with its title and its project", async () => {
 
 const old = 1_000_000;
 const bbWith = (rows, more = {}) => {
-  const sdk = { projects: { list: async () => [] }, providers: { list: async () => [] }, system, hosts: alone, threads: { list: async ({ includeHidden }) => rows.filter((row) => includeHidden || row.visibility === "visible"), ...more } };
+  const sdk = { projects: { list: async () => [] }, providers: { list: async () => [] }, system, plugins, hosts: alone, threads: { list: async ({ includeHidden }) => rows.filter((row) => includeHidden || row.visibility === "visible"), ...more } };
   return new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
 };
 const thread = (id, more) => ({ id, title: id, projectId: "p", visibility: "visible", archivedAt: null, parentThreadId: null, sourceThreadId: null, originKind: null, originPluginId: null, status: "idle", lastReadAt: 1, latestAttentionAt: 0, createdAt: 0, updatedAt: old, activity: quiet, ...more });
@@ -165,7 +185,7 @@ test("a watcher that ends without waking its agent is noticed, and a busy thread
   const rows = [thread("a", { activity: { ...quiet, activeBackgroundCommandCount: 1 } })], heard = {}, asked = [];
   let tasks = [{ itemId: "x" }], reads = 0;
   const sdk = {
-    projects: { list: async () => [] }, providers: { list: async () => [] }, system, hosts: alone,
+    projects: { list: async () => [] }, providers: { list: async () => [] }, system, plugins, hosts: alone,
     threads: { list: async () => (reads++, rows), experimental_backgroundTasks: { list: async ({ threadId }) => (asked.push(threadId), { backgroundTasks: tasks }) } },
   };
   const state = new State({ pluginId: "psst", sdk, log: { warn() {} }, events: { on: (name, handler) => (heard[name] = handler) } }, () => {});
@@ -194,7 +214,7 @@ test("a project that Git keeps offers a copy of its own, on whatever machine it 
     },
   };
   const threads = { list: async () => [thread("a", { projectId: "repo", environmentIsWorktree: true, environmentBranchName: "bb/tidy" }), thread("b", { projectId: "repo", environmentBranchName: "main" })] };
-  const state = new State({ pluginId: "psst", sdk: { projects, threads, providers: { list: async () => [] }, system, hosts }, log: { warn() {} } }, () => {});
+  const state = new State({ pluginId: "psst", sdk: { projects, threads, providers: { list: async () => [] }, system, plugins, hosts }, log: { warn() {} } }, () => {});
   await state.refresh();
   assert.deepEqual(state.choices.projects.map(({ id, repo }) => [id, repo]), [["repo", true], ["plain", false], ["far", true], ["bare", false], ["asleep", false]]);
   assert.deepEqual(state.threads.map(({ id, worktree }) => [id, worktree]).sort(), [["a", "bb/tidy"], ["b", null]]);

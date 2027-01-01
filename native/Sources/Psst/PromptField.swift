@@ -43,6 +43,8 @@ struct PromptField: NSViewRepresentable {
     var onUnfold: () -> Void = {}
     /// Hands over what tells where in the window a letter of the text is.
     var onPlaces: ((@escaping @MainActor (Int) -> CGRect?) -> Void)?
+    /// Hands over what writes into the text what the plus offers.
+    var onAdds: ((@escaping @MainActor (Extra) -> Void) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -70,6 +72,7 @@ struct PromptField: NSViewRepresentable {
         scroll.hasVerticalScroller = false
         scroll.documentView = view
         onPlaces? { [weak view] in view?.place(ofWritten: $0) }
+        onAdds? { [weak view] in view?.add($0) }
         return scroll
     }
 
@@ -372,6 +375,24 @@ final class PromptTextView: NSTextView {
         let piece = NSMutableAttributedString(attributedString: Tags.drawn(meant.source, look) { _ in meant.name })
         if end == text.length || Unicode.Scalar(text.character(at: end)).map(CharacterSet.alphanumerics.contains) == true { piece.append(NSAttributedString(string: " ", attributes: look)) }
         put(piece, at: asked)
+    }
+    /// Skills open their list where the caret is, and a sign does that only where a word begins. All else begins the message: a
+    /// command takes the place of the one before it, and nothing is said twice.
+    func add(_ extra: Extra) {
+        guard let textStorage, !hasMarkedText() else { return }
+        let text = string as NSString
+        guard extra.kind != .skills else {
+            let caret = selectedRange(), before = caret.location > 0 ? Unicode.Scalar(text.character(at: caret.location - 1)) : " "
+            let begins = before.map { CharacterSet.whitespacesAndNewlines.contains($0) || "([{".unicodeScalars.contains($0) } == true
+            return put(NSAttributedString(string: (begins ? "" : " ") + extra.text, attributes: look), at: caret)
+        }
+        if let command = extra.command { Tags.keep([Picked(command: command.name, behind: command.trigger)]) }
+        var from = Tags.leads(textStorage) ? 1 : 0
+        while from < text.length, let next = Unicode.Scalar(text.character(at: from)), CharacterSet.whitespacesAndNewlines.contains(next) { from += 1 }
+        let there = extra.command == nil && text.substring(from: from).hasPrefix(extra.text.trimmingCharacters(in: .whitespaces))
+        put(Tags.drawn(there ? "" : extra.text, look, titleOf: titleOf), at: NSRange(location: 0, length: from))
+        setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+        scrollRangeToVisible(selectedRange())
     }
     /// Counted from the top left corner of the window.
     private func place(of character: Int) -> CGRect? {
