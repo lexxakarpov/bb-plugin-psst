@@ -268,14 +268,15 @@ struct FileChip: View {
     }
 }
 
-/// The paperclip and all to the right of it stay where they are, and its two ways slide out of it to the left. What is there
+/// The plus and all to the right of it stay where they are, and its two ways slide out of it to the left. What is there
 /// learns of the new width once and not at every step: a text would wrap anew each time.
 struct AttachButton: View {
     @Environment(IslandModel.self) private var model
     let desk: Desk
     /// What is to the left does not make room, it goes away for as long.
     var covers = false
-    private static let one: CGFloat = 26, ways = 2 * one
+    static let one: CGFloat = 26, ways = 2 * one
+    static func motion(_ open: Bool) -> Animation { open ? Motion.small : .spring(response: 0.24, dampingFraction: 1) }
     var body: some View {
         let open = model.menu == .attach(desk), room = open ? Self.ways : 0
         Color.clear.frame(width: Self.one + (covers ? 0 : room), height: Self.one).animation(nil, value: open)
@@ -283,14 +284,16 @@ struct AttachButton: View {
                 HStack(spacing: 0) { screen; file }.fixedSize()
                     .offset(x: open ? 0 : Self.ways)
                     .opacity(open ? 1 : 0).allowsHitTesting(open).accessibilityHidden(!open)
-                    // They come out from behind the paperclip, and never lie on it.
+                    // They come out from behind the plus, and never lie on it.
                     .clipped()
                     .padding(.trailing, Self.one)
                     .background(alignment: .trailing) { Capsule().fill(Ink.fill).opacity(open ? 1 : 0).frame(width: Self.one + room) }
                     .overlay(alignment: .trailing) {
-                        IconButton(symbol: "paperclip", help: "Attach a screenshot or files", held: open) { model.toggleMenu(.attach(desk)) }
+                        IconButton(symbol: "plus", help: "Attach a screenshot or files", held: open, turn: .degrees(open ? 45 : 0)) { model.toggleMenu(.attach(desk)) }
                     }
-                    .animation(open ? Motion.small : .spring(response: 0.24, dampingFraction: 1), value: open)
+                    .animation(Self.motion(open), value: open)
+                    // The room grows at once. Without this the plus would leap to the left and glide back.
+                    .geometryGroup()
             }
             // A click past an open menu closes it, and the ways belong to this one also where they cover something.
             .background(alignment: .trailing) { Color.clear.frame(width: Self.one + room).opensMenu(.attach(desk)) }

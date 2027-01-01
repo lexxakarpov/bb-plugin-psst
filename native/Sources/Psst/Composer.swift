@@ -53,7 +53,7 @@ struct ComposerView: View {
                         ProjectChip()
                         ModelChip()
                         if model.project?.repo == true, !model.wantsProject {
-                            // The paperclip needs its place while it is open.
+                            // The plus needs its place while it is open.
                             let covered = tight && model.menu == .attach(.composer)
                             WorkspaceChip(short: tight).opacity(covered ? 0 : 1).allowsHitTesting(!covered).animation(Motion.small, value: covered)
                         }

@@ -237,12 +237,12 @@ project, that one is chosen.
 
 - Drag it to the notch. The folded notch opens for it, and the chat it would go to lights up.
 - Copy it, in Finder for example, and paste it with **⌘V**. A copied picture works, too.
-- Click the paperclip, then the sheet of paper that slides out beside it.
+- Click the plus, then the sheet of paper that slides out beside it.
 
 It is sent as it was when you attached it. In the chat it stands above your message with its name and size: click it, and text,
 Markdown and pictures open in the window, everything else in its own app.
 
-**Screenshots.** The paperclip, then the camera, attaches a picture of the screen the pointer is on, without the Psst
+**Screenshots.** The plus, then the camera, attaches a picture of the screen the pointer is on, without the Psst
 window. So does “capture my screen”, said or typed there, but not in the text of `bb psst say`. There can be several.
 
 **Dictation.** Press ⌥⌥ and hold the second press: the window opens and already listens. In an open window ⌘D or the

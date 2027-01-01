@@ -48,6 +48,8 @@ struct IconButton: View {
     /// There is something new behind it.
     var news = false
     var width: CGFloat = 26
+    /// So far its sign is turned: a plus is a cross then.
+    var turn: Angle = .zero
     let action: () -> Void
     @State private var hovering = false
     /// A symbol is centred together with what sticks out of it: a pencil at the top, a tail at the foot. So the bodies of these
@@ -63,6 +65,7 @@ struct IconButton: View {
         Image(systemName: symbol)
             .font(.system(size: 12.5, weight: .medium))
             .offset(y: Self.shifts[symbol] ?? 0)
+            .rotationEffect(turn)
             .foregroundStyle(active ? Color.black : hovering || held ? Ink.text : Ink.soft)
             .frame(width: width, height: width)
             .background(active ? Color.white : hovering || held ? Ink.hover : .clear, in: Circle())
