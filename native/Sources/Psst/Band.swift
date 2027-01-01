@@ -95,8 +95,11 @@ struct FoldedView: View {
     private static func words(_ model: IslandModel, _ geometry: Geometry) -> CGFloat? {
         guard let title = model.pinned?.title else { return nil }
         let clear = StageView.clear, sides = geometry.free
+        // Not knowing about the icons, it takes no more than the dot needs.
+        if geometry.hasNotch, sides.right == nil { return 0 }
         // Without a notch it stands in the middle, and grows to both sides.
-        let room = (geometry.hasNotch ? sides.right - clear : 2 * (min(sides.left ?? .infinity, sides.right) - clear) - StageView.ear) - near - Look.dot - margin
+        let left = sides.left ?? .infinity, right = sides.right ?? .infinity
+        let room = (geometry.hasNotch ? right - clear : 2 * (min(left, right) - clear) - StageView.ear) - near - Look.dot - margin
         guard room >= 0 else { return nil }
         let wanted = min(most, NSAttributedString(string: title, attributes: [.font: font]).size().width.rounded(.up)), free = (room - gap).rounded(.down)
         return wanted <= free ? wanted : free >= least ? free : 0

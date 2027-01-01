@@ -9,7 +9,7 @@ Press Option twice, over any app, and bb comes out of the notch of your Mac. Rea
 
 ## How it works
 
-Psst is a small Mac app that is built on your Mac when you install the plugin. That takes one to three minutes, and bb tells you when it is ready. Then the window opens with the first steps. It asks for the microphone, for screen recording and for Accessibility, which only tells it where the menus end, and it works without any of them.
+Psst is a small Mac app that is built on your Mac when you install the plugin. That takes one to three minutes, and bb tells you when it is ready. Then the window opens with the first steps. It asks for the microphone, for screen recording and for Accessibility, which only tells it where the menus and icons in the menu bar are, and it works without any of them.
 
 ## Requirements
 

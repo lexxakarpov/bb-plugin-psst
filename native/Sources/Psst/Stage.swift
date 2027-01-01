@@ -196,10 +196,10 @@ final class StageView: NSView {
             let width = ear + words + 2 * shoulder
             return CGRect(x: -width / 2, y: 0, width: width, height: height)
         }
-        let free = geometry.free, side = max(ear, words), behind: CGFloat = -2
+        let free = geometry.free, beside = free.right ?? 0, side = max(ear, words), behind: CGFloat = -2
         // Not knowing about the menus, it takes no more than the mark needs.
         let left = marks(geometry) ? max(ear, min(side, (free.left ?? 0) - clear)) + shoulder : behind
-        let right = words > 0 || model.pinned == nil && free.right >= ear + clear ? max(words, min(side, free.right - clear)) + shoulder : behind
+        let right = words > 0 || model.pinned == nil && beside >= ear + clear ? max(words, min(side, beside - clear)) + shoulder : behind
         return CGRect(x: -notch - left, y: 0, width: left + 2 * notch + right, height: height)
     }
     /// The last menu ends with some empty space.

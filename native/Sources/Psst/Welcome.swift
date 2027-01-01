@@ -28,7 +28,7 @@ struct WelcomeView: View {
                 Step(symbol: "camera.viewfinder", title: "Screen", about: model.permissions[.screen] == .refused ? "Switch Psst on in the list. macOS then starts it again." : "Show an agent what you see.", done: model.permissions[.screen] == .allowed) {
                     Consent(one: .screen)
                 }
-                Step(symbol: "accessibility", title: "Accessibility", about: model.permissions[.menus] == .refused ? "Switch Psst on in the list." : "To see where menus end, and cover none.", done: model.permissions[.menus] == .allowed) {
+                Step(symbol: "accessibility", title: "Accessibility", about: model.permissions[.menus] == .refused ? "Switch Psst on in the list." : "To see menus and icons, and cover none.", done: model.permissions[.menus] == .allowed) {
                     Consent(one: .menus)
                 }
                 if let folder = model.settings?.projectsFolder {
