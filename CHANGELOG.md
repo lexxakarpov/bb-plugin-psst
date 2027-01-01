@@ -1,5 +1,12 @@
 # What is new
 
+## Not released yet
+
+**Fixed**
+
+- Psst can be built again on a Mac that has only the Command Line Tools for macOS 27, without Xcode.
+- If the app cannot be built, the status says why, and the log begins with the errors of the compiler.
+
 ## 0.3.0
 
 https://github.com/user-attachments/assets/2e0e7543-1b6f-4dd3-8456-dfefe3c8651a

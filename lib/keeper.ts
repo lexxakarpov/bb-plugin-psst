@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { App, type Door } from "./app.ts";
+import { failureOf } from "./build-log.ts";
 import type { NativeState } from "./native-status.ts";
 import { printOf, readSources } from "./sources.ts";
 import { checkSomebodyThere, checkTools, Missing, Waiting } from "./tools.ts";
@@ -98,10 +99,11 @@ export class Keeper {
     } catch (error) {
       if (this.making.signal.aborted) throw new Error("Psst was stopped before it was ready");
       const { stdout = "", stderr = "" } = error as { stdout?: string; stderr?: string };
-      this.home.log("native build failed\n" + (stdout + stderr).slice(-6000));
+      const failure = failureOf(stdout + stderr);
+      this.home.log("native build failed\n" + failure.log);
       // The same sources would fail again, after minutes of work. Whoever has changed something says so.
       this.wanted = false;
-      throw new Error("Psst could not be built. Run “bb plugin logs psst” in a terminal on the bb server for details.");
+      throw new Error(`${failure.words} Run “bb plugin logs psst” in a terminal on the bb server for details.`);
     } finally {
       this.making = undefined;
     }
