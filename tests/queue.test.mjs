@@ -15,7 +15,7 @@ const only = (rest, more) => toQueue([row("a", rest)], { ...around, ...more })[0
 test("a message that only waits for its turn says nothing about it", () => {
   assert.deepEqual(only({ content: [words("Then  run\nthe tests")] }), {
     id: "a", title: { text: "Then run the tests", at: null, after: "" }, text: "Then  run\nthe tests", marks: [], files: [], from: null, waits: null, failed: false,
-    sends: "now", moves: true, joined: false, going: false, updatedAt: 7,
+    sends: "now", moves: true, joined: false, going: false, due: null, updatedAt: 7,
   });
 });
 

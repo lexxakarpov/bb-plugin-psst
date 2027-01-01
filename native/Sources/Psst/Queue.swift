@@ -12,12 +12,12 @@ final class QueueStrip {
         var narrow = false
         var most = QueueStrip.most
     }
-    static let line = Lines.high, reason: CGFloat = 16
+    static let line = Lines.high, reason = Waits.reason
     fileprivate static let above = Lines.above, below = Lines.below
     /// Lines of tasks right above are nearer than messages would be.
     static let nearer: CGFloat = 9
     /// More than this is scrolled. Half of the next one is seen then.
-    fileprivate static let most: CGFloat = 5.5 * line, least: CGFloat = 2.5 * line
+    fileprivate static let most = Waits.most * line, least = Waits.least * line
     /// Nobody has to scroll for half a line.
     fileprivate static func seen(_ whole: CGFloat, _ most: CGFloat) -> CGFloat { whole <= most + line / 2 ? whole : most }
     /// Higher than it ever gets.
@@ -147,12 +147,12 @@ private struct QueueLine: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            Image(systemName: "arrow.turn.down.right").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Ink.faint)
-                .frame(width: Lines.place, height: QueueStrip.line)
+            LineSign.message.image.foregroundStyle(Ink.faint)
+                .frame(height: QueueStrip.line)
                 .overlay(alignment: .top) {
                     if joined {
                         Rectangle().fill(Ink.faint.opacity(0.7)).frame(width: 1, height: QueueStrip.height(row) - 14).offset(y: 18)
-                            .help("Goes together with the next one")
+                            .help(Waits.joined)
                     }
                 }
             VStack(alignment: .leading, spacing: 0) {
@@ -184,9 +184,9 @@ private struct QueueLine: View {
         }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 2) {
-                if let way = row.sends { Word(way == .now ? narrow ? "Send" : "Send now" : narrow ? "Steer" : "Steer when ready", way == .now ? "Send it to the agent now" : "It goes to the agent as soon as that is up") { model.sendNow(row, in: thread) } }
-                if row.text != nil { Word("Edit", "Change it. It waits until you are done") { model.change(row, in: thread) } }
-                Word("Delete", "It is not sent") { model.delete(row, in: thread) }
+                if let way = row.sends { Word(way == .now ? Waits.sendNow : Waits.sendReady, narrow) { model.sendNow(row, in: thread) } }
+                if row.text != nil { Word(Waits.edit) { model.change(row, in: thread) } }
+                Word(Waits.delete) { model.delete(row, in: thread) }
             }
             .frame(height: QueueStrip.line).padding(.trailing, -6)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tail = max(0, $0 - 6) }
@@ -202,9 +202,9 @@ private struct QueueLine: View {
         .geometryGroup()
         .accessibilityElement(children: .combine)
         .accessibilityActions {
-            if row.sends != nil { Button("Send now") { model.sendNow(row, in: thread) } }
-            if row.text != nil { Button("Edit") { model.change(row, in: thread) } }
-            Button("Delete") { model.delete(row, in: thread) }
+            if let way = row.sends { Button(way == .now ? Waits.sendNow.name : Waits.sendReady.name) { model.sendNow(row, in: thread) } }
+            if row.text != nil { Button(Waits.edit.name) { model.change(row, in: thread) } }
+            Button(Waits.delete.name) { model.delete(row, in: thread) }
         }
     }
     /// What there is to know beside the words.
@@ -220,7 +220,7 @@ private struct QueueLine: View {
 private struct Word: View {
     let title: String, help: String, action: () -> Void
     @State private var hovering = false
-    init(_ title: String, _ help: String, action: @escaping () -> Void) { (self.title, self.help, self.action) = (title, help, action) }
+    init(_ words: (name: String, short: String, about: String), _ narrow: Bool = false, action: @escaping () -> Void) { (title, help, self.action) = (narrow ? words.short : words.name, words.about, action) }
     var body: some View {
         Button(action: action) {
             Text(title).foregroundStyle(hovering ? Ink.text : Ink.faint)

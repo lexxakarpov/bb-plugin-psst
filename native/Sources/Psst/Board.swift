@@ -508,7 +508,7 @@ private struct ReplyField: View {
     private var fold: Fold { state.fold }
     static func placeholder(_ model: IslandModel, _ name: String?) -> String {
         if model.dictating { return "Speak, then say “send it”" }
-        if model.editing != nil { return "Edit the message…" }
+        if model.editing != nil { return Waits.placeholder }
         return name.map { "Reply to “\($0)”" } ?? "Reply…"
     }
     var body: some View {
@@ -546,17 +546,17 @@ private struct EditLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(words).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Button(action: model.leaveEdit) {
-                Text("Cancel").foregroundStyle(hovering ? Ink.text : Ink.faint)
+                Text(Waits.leave.name).foregroundStyle(hovering ? Ink.text : Ink.faint)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(hovering ? Ink.hover : .clear, in: Capsule()).contentShape(Capsule())
             }
             .buttonStyle(.plain).onHover { hovering = $0 }.fixedSize().padding(.horizontal, -6).padding(.vertical, -2)
-            .opacity(model.editing?.sent == false ? 1 : 0).help("Leave the message as it was (Esc)")
+            .opacity(model.editing?.sent == false ? 1 : 0).help(Waits.leave.about)
         }
         .font(.system(size: 12.5))
     }
     private var words: String {
-        if model.editing?.queued != nil { return "This message waits until you are done" }
+        if model.editing?.queued != nil { return Waits.held }
         let tasks = model.chat?.background.count ?? 0
         return "The agent will start over from here." + (tasks == 0 ? "" : tasks == 1 ? " Its background task will stop." : " Its \(tasks) background tasks will stop.") + " Changed files stay"
     }

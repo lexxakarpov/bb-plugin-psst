@@ -135,12 +135,12 @@ extension IslandModel {
         // Nothing was changed yet, so there is nothing to keep.
         if let message = edit.queued, now.reply.trimmingCharacters(in: .whitespacesAndNewlines) == message.text?.trimmingCharacters(in: .whitespacesAndNewlines), now.files.count == message.files.count, now.files.allSatisfy(\.isKept) {
             endEdit(in: id)
-            return say("That message is no longer waiting", for: 3)
+            return say(Waits.gone, for: 3)
         }
         edits[id] = nil
         let both = (reply: [edit.reply, now.reply].filter { !$0.isEmpty }.joined(separator: "\n\n"), files: edit.files + now.files)
         if addressee == id { (reply, replyFiles) = both } else { unsent[id] = both }
-        say(edit.queued == nil ? "That message is gone" : "That message is no longer waiting. Your changes are in the field", for: 5)
+        say(edit.queued == nil ? "That message is gone" : Waits.lost, for: 5)
     }
 
     func trimmed(_ desk: Desk) -> String { (desk == .chat ? reply : draft).trimmingCharacters(in: .whitespacesAndNewlines) }

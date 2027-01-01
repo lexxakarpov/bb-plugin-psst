@@ -223,7 +223,7 @@ struct SendCluster: View {
     private var help: String {
         if stops { return "Stop" + model.hint(.stop) }
         if model.desk == .composer { return model.opening || model.delivers ? title + " (Enter)" : "Create a thread (Enter), or create it and open it in bb" + model.hint(.sendAndOpen) }
-        if model.editing != nil { return "Save the message (Enter)" }
+        if model.editing != nil { return Waits.save }
         guard model.working, !model.shortcuts[.sendAndOpen].isEmpty else { return title + " (Enter)" }
         let ways = ["send it to the agent now", "have it wait until the agent is done"], usual = model.steers ? 0 : 1
         return ways[usual].prefix(1).uppercased() + ways[usual].dropFirst() + " (Enter), or " + ways[1 - usual] + model.hint(.sendAndOpen)

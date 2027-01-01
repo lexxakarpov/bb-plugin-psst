@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/look.ts and core/signs.ts of the plugin Quiet Input. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts and core/queue.ts of the plugin Quiet Input. Change it there.
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -24,7 +24,6 @@ enum Ink {
 enum Lines {
     static let high: CGFloat = 22
     static let letters: CGFloat = 12.5
-    static let sign: CGFloat = 11
     static let place: CGFloat = 14
     static let gap: CGFloat = 8
     static let apart: CGFloat = 10
@@ -32,23 +31,35 @@ enum Lines {
     static let below: CGFloat = 7
 }
 
-/// What goes on beside the agent, by the sign before its line.
+/// The messages that wait are lines like these. `reason`: one more, smaller, for why one could not go. So many are in sight at once.
+enum Waits {
+    static let reason: CGFloat = 16
+    static let most: CGFloat = 5.5
+    static let least: CGFloat = 2.5
+
+    static let sendNow = (name: "Send now", short: "Send", about: "Send it to the agent now"), sendReady = (name: "Steer when ready", short: "Steer", about: "It goes to the agent as soon as that is up")
+    static let edit = (name: "Edit", short: "Edit", about: "Change it. It waits until you are done"), delete = (name: "Delete", short: "Delete", about: "It is not sent"), leave = (name: "Cancel", short: "Cancel", about: "Leave the message as it was (Esc)")
+    static let joined = "Goes together with the next one"
+    static let held = "This message waits until you are done"
+    static let placeholder = "Edit the message…"
+    static let save = "Save the message (Enter)"
+    static let gone = "That message is no longer waiting"
+    static let attaching = "Wait until the files are attached"
+    static let lost = "That message is no longer waiting. Your changes are in the field"
+}
+
+/// What a line stands for. Its sign has no colour: the shape tells them apart.
 enum LineSign: String, Decodable {
-    case thread, command, helper
-    var symbol: String {
+    case child, command, helper, message
+    private var look: (symbol: String, size: CGFloat, weight: Font.Weight) {
         switch self {
-        case .thread: "text.bubble.fill"
-        case .command: "terminal"
-        case .helper: "person.2"
+        case .child: ("arrow.turn.down.right", 10, .semibold)
+        case .command: ("terminal", 11, .regular)
+        case .helper: ("person.2", 11, .regular)
+        case .message: ("text.append", 11, .medium)
         }
     }
-    var tint: Color {
-        switch self {
-        case .thread: Ink.thread
-        case .command: Ink.running
-        case .helper: Ink.running
-        }
-    }
+    var image: some View { Image(systemName: look.symbol).font(.system(size: look.size, weight: look.weight)).frame(width: Lines.place) }
 }
 
 /// The signs at the upper end of the menu of models: Fast mode and the context.

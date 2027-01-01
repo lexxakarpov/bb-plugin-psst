@@ -11,7 +11,7 @@ struct SideLine: Identifiable, Equatable {
 }
 extension SideLine {
     init(_ task: Background) { self.init(id: task.id, sign: task.sign, title: task.title, task: task) }
-    init(_ thread: ThreadInfo) { self.init(id: thread.id, sign: .thread, title: thread.title, asks: thread.status == .needs) }
+    init(_ thread: ThreadInfo) { self.init(id: thread.id, sign: .child, title: thread.title, asks: thread.status == .needs) }
 }
 
 /// What goes on beside a chat: a line of words between its messages and the field, which stays there while the messages
@@ -168,7 +168,7 @@ private struct LineView<More: View>: View {
     }
     private func name(_ ink: Color) -> some View {
         HStack(spacing: Lines.gap) {
-            Image(systemName: line.sign.symbol).font(.system(size: Lines.sign)).foregroundStyle(line.asks ? Ink.needs : line.sign.tint).frame(width: Lines.place)
+            line.sign.image.foregroundStyle(line.asks ? Ink.needs : Ink.faint)
             Text(line.title).foregroundStyle(ink).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: Lines.high).contentShape(Rectangle())

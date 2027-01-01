@@ -27,8 +27,10 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 }
 `;
 
+const does = ({ name, short = name, about }) => `(name: ${words(name)}, short: ${words(short)}, about: ${words(about)})`;
+const WEIGHTS = { 400: "regular", 500: "medium", 600: "semibold", 700: "bold" };
 // The notch is dark, always.
-const shades = `${made("core/look.ts and core/signs.ts of the plugin Quiet Input")}
+const shades = `${made("core/look.ts, core/signs.ts and core/queue.ts of the plugin Quiet Input")}
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -43,19 +45,24 @@ enum Lines {
 ${numbers(field.line)}
 }
 
-/// What goes on beside the agent, by the sign before its line.
+/// The messages that wait are lines like these. \`reason\`: one more, smaller, for why one could not go. So many are in sight at once.
+enum Waits {
+${numbers(field.queue)}
+
+    static let sendNow = ${does(field.queueWords.send.now)}, sendReady = ${does(field.queueWords.send.ready)}
+    static let edit = ${does(field.queueWords.edit)}, delete = ${does(field.queueWords.delete)}, leave = ${does(field.queueWords.leave)}
+${Object.entries(field.queueWords).filter(([, one]) => typeof one === "string").map(([name, text]) => `    static let ${name} = ${words(text)}`).join("\n")}
+}
+
+/// What a line stands for. Its sign has no colour: the shape tells them apart.
 enum LineSign: String, Decodable {
-    case ${Object.keys(field.lineTints).join(", ")}
-    var symbol: String {
+    case ${Object.keys(field.lineSigns).join(", ")}
+    private var look: (symbol: String, size: CGFloat, weight: Font.Weight) {
         switch self {
-${cases(field.lineTints, (_, name) => words(field.SIGNS[name][0]))}
+${cases(field.lineSigns, ({ sign, size, weight }) => `(${words(field.SIGNS[sign][0])}, ${size}, .${WEIGHTS[weight]})`)}
         }
     }
-    var tint: Color {
-        switch self {
-${cases(field.lineTints, (tint) => `Ink.${tint}`)}
-        }
-    }
+    var image: some View { Image(systemName: look.symbol).font(.system(size: look.size, weight: look.weight)).frame(width: Lines.place) }
 }
 
 /// The signs at the upper end of the menu of models: Fast mode and the context.
