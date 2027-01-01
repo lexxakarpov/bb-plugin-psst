@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input. Change it there.
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -20,25 +20,14 @@ enum Ink {
     static let done = Color(red: 0.3608, green: 0.8588, blue: 0.5608)
 }
 
-/// The lines above the field.
-enum Lines {
-    static let high: CGFloat = 22
-    static let letters: CGFloat = 12.5
-    static let place: CGFloat = 14
-    static let gap: CGFloat = 8
-    static let apart: CGFloat = 10
-    static let above: CGFloat = 8
-    static let below: CGFloat = 7
-}
-
-/// The messages that wait are lines like these. `reason`: one more, smaller, for why one could not go. So many are in sight at once.
+/// The messages that wait: the sign of their button, and all that is said of them.
 enum Waits {
-    static let reason: CGFloat = 16
-    static let most: CGFloat = 5.5
-    static let least: CGFloat = 2.5
-
-    static let sendNow = (name: "Send now", short: "Send", about: "Send it to the agent now"), sendReady = (name: "Steer when ready", short: "Steer", about: "It goes to the agent as soon as that is up")
-    static let edit = (name: "Edit", short: "Edit", about: "Change it. It waits until you are done"), delete = (name: "Delete", short: "Delete", about: "It is not sent"), leave = (name: "Cancel", short: "Cancel", about: "Leave the message as it was (Esc)")
+    static let sign = "bubble.right"
+    static let sendNow = (name: "Send now", about: "Send it to the agent now"), sendReady = (name: "Steer when ready", about: "It goes to the agent as soon as that is up")
+    static let edit = (name: "Edit", about: "Change it. It waits until you are done"), delete = (name: "Delete", about: "It is not sent"), leave = (name: "Cancel", about: "Leave the message as it was (Esc)")
+    static let waits = "Waiting"
+    static let waiting = "waiting"
+    static let failed = "not sent"
     static let joined = "Goes together with the next one"
     static let held = "This message waits until you are done"
     static let placeholder = "Edit the message…"
@@ -48,18 +37,18 @@ enum Waits {
     static let lost = "That message is no longer waiting. Your changes are in the field"
 }
 
-/// What a line stands for. Its sign has no colour: the shape tells them apart.
-enum LineSign: String, Decodable {
-    case child, command, helper, message
-    private var look: (symbol: String, size: CGFloat, weight: Font.Weight) {
+/// What goes on beside the agent of a chat, in the order of its list.
+enum Beside: String, Decodable, CaseIterable {
+    case child, helper, command
+    /// What stands above those of a kind.
+    var name: String {
         switch self {
-        case .child: ("arrow.turn.down.right", 10, .semibold)
-        case .command: ("terminal", 11, .regular)
-        case .helper: ("person.2", 11, .regular)
-        case .message: ("text.append", 11, .medium)
+        case .child: "Threads"
+        case .helper: "Agents"
+        case .command: "Commands"
         }
     }
-    var image: some View { Image(systemName: look.symbol).font(.system(size: look.size, weight: look.weight)).frame(width: Lines.place) }
+    static let stop = (name: "Stop", about: "Stop only this. The agent goes on"), stopping = "stopping"
 }
 
 /// The signs at the upper end of the menu of models: Fast mode and the context.

@@ -6,12 +6,12 @@ import SwiftUI
 enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 /// Where typed and spoken words go. It outlives the window, so a dictation can go on while it is closed.
 enum Desk { case composer, chat }
-/// `runs`: the model of a thread that is there already. `which`: a thread was named, and several are called like that. `attach`: to the text of a desk.
+/// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `attach`: to the text of a desk.
 enum MenuKind: Hashable {
-    case project, model, runs, workspace, settings, thread, which, attach(Desk), send(Desk)
+    case project, model, runs, goings, waits, workspace, settings, thread, which, attach(Desk), send(Desk)
     static let modelsWidth: CGFloat = 286
     /// It is about the chat in front.
-    var ofChat: Bool { [.runs, .attach(.chat), .send(.chat)].contains(self) }
+    var ofChat: Bool { [.runs, .goings, .waits, .attach(.chat), .send(.chat)].contains(self) }
     /// What else Send can do.
     var ofSending: Bool { if case .send = self { true } else { false } }
     /// It opens in its own line, and nothing hangs from the button.
@@ -382,6 +382,8 @@ final class IslandModel {
     func info(_ id: String) -> ThreadInfo? { threads.first { $0.id == id } ?? newborns.first { $0.id == id } }
     /// The threads below this one that are at work or wait for an answer. Side chats are not among them.
     func atWork(below id: String) -> [ThreadInfo] { threads.filter { $0.parentId == id && !$0.side && [.running, .needs].contains($0.status) } }
+    /// What goes on beside the agent of the chat in front: the threads below it, and its own work in the background.
+    var goings: [Going] { chat.map { atWork(below: $0.id).map { Going($0) } + $0.background.map { Going($0) } } ?? [] }
     /// What there is to show of an open thread.
     func chat(of id: String) -> Chat? { chat?.id == id ? chat : tiled[id] ?? beside.first { $0.id == id } }
     /// The window is shared.

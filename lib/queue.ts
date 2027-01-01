@@ -9,7 +9,7 @@ import type { ChatPart } from "./parts.ts";
 
 type Sdk = Pick<BbPluginApi["sdk"], "threads" | "system">;
 
-/** A message bb keeps until the agent can take it, as the window shows it above the field. */
+/** A message bb keeps until the agent can take it, as the window lists it. */
 export interface Queued extends Omit<Line, "files"> {
   /** What was picked for it from a list. */
   marks: Mark[];

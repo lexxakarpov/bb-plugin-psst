@@ -81,15 +81,16 @@ its last line and leaves the room to the chat. Scroll in it to read the other li
 until the agent is done. If “Default thread followup behavior” in the settings of bb is “Queue”, it is the other way round here,
 too. Hold the send button down, and it offers the same other way. “Send it” by voice does the same as Enter. If a message cannot be sent, your words and files stay in the field.
 
-**The queue.** Waiting messages stand right above the field, the next one at the top, the same as in bb and with whatever you
-change there. Point at one for “Send now”, “Edit” and “Delete”. A click on its words edits it, too, and so does **↑** in the empty
-field for the last one: it goes back into the field with its files and is not sent until you press Enter, Esc or “Cancel”. If you
-fold the window for more than two minutes meanwhile, bb may send it as it was, and what you have changed waits in the field. Drag
-a message up or down to change the order. ⌘Enter in the empty field sends the first one right into the work of the agent.
+**The queue.** When messages wait, a small bubble with their number stands in the field. It opens them in the order they go, the same
+as in bb and with whatever you change there. Point at one for “Send now”, “Edit” and “Delete”. A click on it edits it, too, and so
+does **↑** in the empty field for the last one: it goes back into the field with its files and is not sent until you press Enter, Esc
+or “Cancel”. If you fold the window for more than two minutes meanwhile, bb may send it as it was, and what you have changed waits
+in the field. Drag a message up or down to change the order. ⌘Enter in the empty field sends the first one right into the work of the
+agent.
 
-When a message waits for more than its turn, the reason stands beside it, such as the time it was scheduled for in bb, and one
-that could not be sent says why in red. Messages that bb sends together are joined by a line. You put them together, and choose
-a time, in bb. More than five messages are scrolled.
+When a message waits for more than its turn, the reason stands beside it, such as the time it was scheduled for in bb. If one could
+not be sent, the bubble is red, and the list says why. Messages that bb sends together are joined by a line. You put them together,
+and choose a time, in bb.
 
 **Editing a message.** Point at a message of yours and click “Edit”, which appears below it, or press **↑** in the empty
 field for the last one. Holding the button down on the message does the same. It goes back into the field with its files,
@@ -115,12 +116,12 @@ marks a thread read as soon as you open it.
 
 **In the background.** When a thread has a watcher, a long command, a helper or a workflow running beside its agent, a light
 goes round its dot, in the list, above the chat and beside the folded notch. The dot keeps its colour, so you still see
-whether the thread is unread or its agent works. A line above the field says what is running and for how long, with a window
-before a command and two people before a helper; “Stop” ends only that, not the agent. With several tasks the line keeps the
-oldest one, and “2 more” unfolds the others below it.
+whether the thread is unread or its agent works. In an open thread the same sign stands in the field, with the number of all that
+runs there. A click on it opens the list: other agents and commands, each with its age and a square that ends only this one, not the
+agent of the thread. A click on a long name shows all of it.
 
-**Threads below this one.** When an agent has started threads of its own, those at work stand above these lines with a green
-bubble. One that waits for you comes first and says so. A click opens it.
+**Threads below this one.** When an agent has started threads of its own, those at work are in that list, too, above the others. A
+click opens one. If one waits for you, the dot in the field is orange, and the list says which.
 
 **Tagging threads and projects.** Type **@** in a message or a new task, and the projects and threads come up. Go on typing a
 part of the name, or the project of a thread, choose with ↓ and ↑, and take one with Enter, Tab or a click. The tag is one

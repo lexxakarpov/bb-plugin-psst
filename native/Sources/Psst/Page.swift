@@ -160,7 +160,7 @@ final class PageView: NSView, Shelf {
     /// Scrolls just enough to have it in sight, or at least its beginning.
     private func stay() {
         guard let edited, let entry = entries.last(where: { $0.item?.edit == edited }), let first = entry.blocks.first, let last = entry.blocks.last else { return }
-        let hidden = origin + low - (last.y + lift), room = top(of: first) - Self.edge
+        let hidden = origin + edge - (last.y + lift), room = top(of: first) - Self.edge
         if room < 0 { go(to: origin - room) } else if hidden > 0 { go(to: origin - min(hidden, room)) }
     }
     /// How strong everything is. `time`: 0 for what nobody has seen yet.
@@ -313,34 +313,20 @@ final class PageView: NSView, Shelf {
     private var more: Bool { start > 0 || chat?.before != nil }
     /// The room the ring takes that says that there is more to come.
     private var head: CGFloat { more ? 40 : edge }
-    /// So much of its lower end belongs to what stands there. The messages end above it.
-    private var given: CGFloat = 0
-    private var low: CGFloat { edge + given }
     /// What scrolls in itself goes up to the edges, and fades there like everything else.
     private var edge: CGFloat { blocks.first?.fills == true ? 0 : Self.edge }
-    var pane: CGFloat { max(60, clip.bounds.height - given) }
-    func give(_ next: CGFloat, _ pull: Pull?) {
-        guard next != given else { return }
-        let work = { self.given = next; self.veil(pull) }
-        if held == nil { return change(pull, work) }
-        work()
-        if following || !hang() { stand() }
-    }
+    var pane: CGFloat { screen }
     /// What goes past its edges fades away there.
-    private func veil(_ pull: Pull? = nil) {
+    private func veil() {
         guard let shade else { return }
-        let old = (shade.position, shade.bounds), size = CGSize(width: bounds.width, height: max(1, bounds.height - given)), part = Double(min(0.4, Self.edge / size.height))
-        shade.frame = CGRect(origin: .zero, size: size)
+        let part = Double(min(0.4, Self.edge / max(1, bounds.height)))
+        shade.frame = bounds
         shade.locations = [0, NSNumber(value: part), NSNumber(value: 1 - part), 1]
-        guard let pull else { return }
-        shade.glide(from: old.0, pull)
-        shade.glide(fromBounds: old.1, pull)
     }
-    func wheel(_ event: NSEvent) { scroll.scrollWheel(with: event) }
 
     /// Lays out all of it.
     private func settle() {
-        var y = low
+        var y = edge
         for block in blocks.reversed() {
             block.fit(column - block.inset, anew: block.fills)
             block.y = y
@@ -526,7 +512,7 @@ final class PageView: NSView, Shelf {
     }
     /// From the end upwards, as far as it is seen.
     private func stand() {
-        var y = low, seen: Set<ObjectIdentifier> = []
+        var y = edge, seen: Set<ObjectIdentifier> = []
         for block in blocks.reversed() {
             if y > bounds.height + 40 { break }
             if block.flows { block.fit(column - block.inset) }
@@ -552,7 +538,7 @@ final class PageView: NSView, Shelf {
             seen.insert(ObjectIdentifier(block))
             if y + lift < origin - 40 { show(only: seen); return true }
         }
-        guard y + lift > origin + low else { show(only: seen); return true }
+        guard y + lift > origin + edge else { show(only: seen); return true }
         return false
     }
     private func show(only seen: Set<ObjectIdentifier>) {
@@ -664,7 +650,7 @@ final class PageView: NSView, Shelf {
     /// Scrolls just enough to show what has unfolded.
     private func bring(_ key: String) {
         guard let entry = entries.first(where: { $0.made[key] != nil }), let line = entry.made[key]?.block, let last = entry.closing[key] else { return }
-        let hidden = origin + low - (last.y + lift), room = top(of: line) - Self.edge
+        let hidden = origin + edge - (last.y + lift), room = top(of: line) - Self.edge
         if hidden > 0, room > 0 { go(to: origin - min(hidden, room)) }
     }
 

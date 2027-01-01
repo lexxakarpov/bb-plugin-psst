@@ -45,15 +45,10 @@ final class BoardView: FlatView {
 
     // MARK: What is in them
 
-    /// While it runs, lines and waiting messages that take more or less room are noted, and the chats laid out once at its end.
-    private var syncing = false, tasked: Bool?
-
     /// Shows what the model knows by now.
     func sync() {
         // Without tiles it is on its way out, just as it was.
         guard let shares = model.tiles else { return }
-        syncing = true
-        defer { syncing = false; if let seen = tasked { tasked = nil; unfolded(seen) } }
         let front = model.front, keys = model.shortcuts, several = shares.chats.count > 1, movable = model.several, first = shares.chats.first
         let pull: Pull? = shown && geometry.still ? .small : nil
         for (id, tile) in tiles {
@@ -75,9 +70,6 @@ final class BoardView: FlatView {
                 forking: model.forking == thread, typed: model.renaming.flatMap { $0.id == thread ? $0.name : nil },
                 front: id == front, several: several, first: id == first, movable: movable, keys: keys, choosing: model.menu == .runs && thread == model.pinnedId))
             tile.stand(front: !several || id == front, waits: thread != id, taken: model.carriedId == thread, shown)
-            tile.tasks.show(model.chat(of: id)?.background.map { SideLine($0) })
-            tile.kids.show(model.chat(of: id).map { _ in model.atWork(below: id).map { SideLine($0) } })
-            tile.queue.show(model.chat(of: id)?.queue)
             tile.page.show(model.chat(of: id), pull)
             tile.page.edit(model.edits[id]?.seq)
         }
@@ -89,11 +81,7 @@ final class BoardView: FlatView {
     private func make(_ id: String) -> TileView {
         let page: PageView
         if let at = kept.firstIndex(where: { $0.id == id }) { page = kept.remove(at: at); page.rewind() } else { page = PageView(id, model: model, geometry: geometry) }
-        func strip(_ name: String) -> SideStrip { SideStrip(name, in: id, model: model, geometry: geometry) }
-        let tile = TileView(page, HeadView(id, model: model, geometry: geometry), strip("Child threads"), strip(HoldDot.behind), QueueStrip(id, model: model, geometry: geometry))
-        let told: (Bool) -> Void = { [weak self] seen in if let self { if syncing { tasked = (tasked ?? false) || seen } else { unfolded(seen) } } }
-        (tile.kids.onHeight, tile.tasks.onHeight, tile.queue.onHeight) = (told, told, told)
-        for strip in [tile.kids.view, tile.tasks.view, tile.queue.view] { strip.wheel = { [weak page] in page?.wheel($0) } }
+        let tile = TileView(page, HeadView(id, model: model, geometry: geometry))
         page.onHeight = { [weak self] in self?.onHeight?() }
         addSubview(tile, positioned: .below, relativeTo: bar)
         tiles[id] = tile
@@ -210,17 +198,8 @@ final class BoardView: FlatView {
     /// Gives every chat its place. `moves`: the next frame brings another one.
     func layOut(moves: Bool, _ pull: Pull? = nil) {
         let size = CGSize(width: span ?? room, height: geometry.full - answer)
-        for tile in tiles.values { tile.place(in: size, ground: ground, moves: moves, pull) }
-        for tile in leaving { tile.place(in: size, ground: ground, moves: moves, pull) }
-    }
-    /// The lower edge of the window. While a chat is short, that is far above the lower edge of the board.
-    private var floor: CGFloat = 0
-    /// What the chats stand on: the field.
-    private var ground: CGFloat { floor - answer }
-    func stand(on next: CGFloat, _ pull: Pull?) {
-        guard next != floor else { return }
-        floor = next
-        for tile in Array(tiles.values) + leaving { tile.stand(on: ground, pull) }
+        for tile in tiles.values { tile.place(in: size, moves: moves, pull) }
+        for tile in leaving { tile.place(in: size, moves: moves, pull) }
     }
     func set(room next: CGFloat, moves: Bool) {
         if !moves { goal = next }
@@ -248,14 +227,6 @@ final class BoardView: FlatView {
         layOut(moves: Clock.shared.runs(for: self), shown && geometry.still ? .small : nil)
         onHeight?()
     }
-    /// More or fewer lines above the field. The messages, the lines, the field and the window go in one move, and so at once.
-    /// `seen`: that is news, and not how the chat was found.
-    private func unfolded(_ seen: Bool) {
-        let pull: Pull? = seen && shown && geometry.still ? .slide : nil
-        now { layOut(moves: Clock.shared.runs(for: self), pull) }
-        if let pull { onUnfold?(pull) } else { onHeight?() }
-    }
-    var onUnfold: ((Pull) -> Void)?
 
     /// How tall the window is with the chats in it. With one chat it is only as tall as its messages, up to a limit.
     var wanted: CGFloat {
@@ -276,7 +247,7 @@ final class BoardView: FlatView {
 /// One chat in its place.
 @MainActor
 final class TileView: NSView {
-    let page: PageView, head: HeadView, kids: SideStrip, tasks: SideStrip, queue: QueueStrip
+    let page: PageView, head: HeadView
     private let inside = TileRoom(), across = PlainLayer(), down = PlainLayer()
     /// Its place counts the room for the chats as 1 wide and 1 high.
     private var x = Pull.slide.spring(at: 0), y = Pull.slide.spring(at: 0), w = Pull.slide.spring(at: 1), h = Pull.slide.spring(at: 1)
@@ -287,17 +258,14 @@ final class TileView: NSView {
     private var pointed = false { didSet { if pointed != oldValue { paint(0.16) } } }
     private var front = true, waits = false, taken = false
 
-    init(_ page: PageView, _ head: HeadView, _ kids: SideStrip, _ tasks: SideStrip, _ queue: QueueStrip) {
-        (self.page, self.head, self.kids, self.tasks, self.queue) = (page, head, kids, tasks, queue)
+    init(_ page: PageView, _ head: HeadView) {
+        (self.page, self.head) = (page, head)
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         layer?.masksToBounds = true
         inside.addSubview(page)
         inside.addSubview(head)
-        inside.addSubview(kids.view)
-        inside.addSubview(tasks.view)
-        inside.addSubview(queue.view)
         addSubview(inside)
         for line in [across, down] {
             line.backgroundColor = Paint.line
@@ -321,7 +289,7 @@ final class TileView: NSView {
         return [x.settles(within: a), y.settles(within: b), w.settles(within: a), h.settles(within: b)].allSatisfy(\.self)
     }
 
-    func place(in room: CGSize, ground: CGFloat, moves: Bool, _ pull: Pull?) {
+    func place(in room: CGSize, moves: Bool, _ pull: Pull?) {
         /// Edges lie between pixels nowhere.
         func half(_ value: CGFloat) -> CGFloat { (value * 2).rounded() / 2 }
         let left = half(x.value * room.width), top = half(y.value * room.height)
@@ -333,26 +301,10 @@ final class TileView: NSView {
         if head.frame != strip { head.frame = strip }
         if page.frame.origin.y != HeadView.height { page.setFrameOrigin(CGPoint(x: 0, y: HeadView.height)) }
         page.resize(to: CGSize(width: size.width, height: max(1, size.height - HeadView.height)), moves: moves && whole == nil, pull)
-        queue.fit(in: size.height)
-        page.give(queue.height + lift + kids.height, pull)
-        stand(on: ground, pull)
         across.frame = CGRect(x: 0, y: 12, width: 1, height: max(0, next.height - 24))
         down.frame = CGRect(x: 12, y: 0, width: max(0, next.width - 24), height: 1)
         (across.isHidden, down.isHidden) = (x.value < 0.001, y.value < 0.001)
     }
-
-    /// The waiting messages stand on the field, or on the lower edge of the chat if there is another one below it. The tasks
-    /// stand on them, and the threads below this one on those.
-    func stand(on ground: CGFloat, _ pull: Pull?) {
-        let foot = min(inside.frame.height, ground - frame.minY), width = inside.frame.width
-        queue.place(on: foot, width: width, pull)
-        tasks.place(on: foot - queue.height + near, width: width, pull)
-        kids.place(on: foot - queue.height - lift, width: width, pull)
-    }
-    /// How far they reach into the waiting messages.
-    private var near: CGFloat { kids.height + tasks.height > 0 && queue.height > 0 ? QueueStrip.nearer : 0 }
-    /// How much the tasks lift what stands on them.
-    private var lift: CGFloat { (tasks.height > 0 ? tasks.height - (kids.height > 0 ? SideStrip.shared : 0) : 0) - near }
 
     /// `waits`: another chat is being read and will take the place of this one.
     func stand(front: Bool, waits: Bool, taken: Bool, _ seen: Bool) {
@@ -378,7 +330,7 @@ final class TileView: NSView {
     }
     func vanish(_ time: Double) { for part in parts { part.fade(to: 0, time) } }
     /// What is read in it.
-    private var parts: [CALayer] { [page.layer, kids.view.layer, tasks.view.layer, queue.view.layer].compactMap(\.self) }
+    private var parts: [CALayer] { [page.layer].compactMap(\.self) }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -562,16 +514,21 @@ private struct EditLine: View {
     }
 }
 private struct ReplyTail: View {
+    @Environment(IslandModel.self) private var model
     let state: ReplyHost.State
     let told: (CGFloat) -> Void
     var body: some View {
+        let runs = !model.goings.isEmpty, waits = model.chat?.queue.isEmpty == false
         HStack(spacing: 6) {
             if state.fold.folded { FoldButton(fold: state.fold) }
             // The round button is 28 high inside its ring: 4 points are left above, below and beside it.
+            if runs { GoingsButton().transition(.scale(scale: 0.8).combined(with: .opacity)) }
+            if waits { WaitsButton().transition(.scale(scale: 0.8).combined(with: .opacity)) }
             AttachButton(desk: .chat)
             SendCluster(desk: .chat)
         }
         .fixedSize()
+        .animation(Motion.small, value: [runs, waits])
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { told($0) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
     }

@@ -27,10 +27,9 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 }
 `;
 
-const does = ({ name, short = name, about }) => `(name: ${words(name)}, short: ${words(short)}, about: ${words(about)})`;
-const WEIGHTS = { 400: "regular", 500: "medium", 600: "semibold", 700: "bold" };
+const does = ({ name, about }) => `(name: ${words(name)}, about: ${words(about)})`;
 // The notch is dark, always.
-const shades = `${made("core/look.ts, core/signs.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input")}
+const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts and core/folders.ts of the plugin Quiet Input")}
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -40,29 +39,24 @@ ${Object.entries(field.inks).map(([name, share]) => `    static let ${name} = Co
 ${Object.entries(field.tints).map(([name, [, dark]]) => `    static let ${name} = ${color(dark)}`).join("\n")}
 }
 
-/// The lines above the field.
-enum Lines {
-${numbers(field.line)}
-}
-
-/// The messages that wait are lines like these. \`reason\`: one more, smaller, for why one could not go. So many are in sight at once.
+/// The messages that wait: the sign of their button, and all that is said of them.
 enum Waits {
-${numbers(field.queue)}
-
+    static let sign = ${words(field.SIGNS.waits[0])}
     static let sendNow = ${does(field.queueWords.send.now)}, sendReady = ${does(field.queueWords.send.ready)}
     static let edit = ${does(field.queueWords.edit)}, delete = ${does(field.queueWords.delete)}, leave = ${does(field.queueWords.leave)}
 ${Object.entries(field.queueWords).filter(([, one]) => typeof one === "string").map(([name, text]) => `    static let ${name} = ${words(text)}`).join("\n")}
 }
 
-/// What a line stands for. Its sign has no colour: the shape tells them apart.
-enum LineSign: String, Decodable {
-    case ${Object.keys(field.lineSigns).join(", ")}
-    private var look: (symbol: String, size: CGFloat, weight: Font.Weight) {
+/// What goes on beside the agent of a chat, in the order of its list.
+enum Beside: String, Decodable, CaseIterable {
+    case ${Object.keys(field.kinds).join(", ")}
+    /// What stands above those of a kind.
+    var name: String {
         switch self {
-${cases(field.lineSigns, ({ sign, size, weight }) => `(${words(field.SIGNS[sign][0])}, ${size}, .${WEIGHTS[weight]})`)}
+${cases(field.kinds, words)}
         }
     }
-    var image: some View { Image(systemName: look.symbol).font(.system(size: look.size, weight: look.weight)).frame(width: Lines.place) }
+    static let stop = (name: ${words(field.stopWords.name)}, about: ${words(field.stopWords.about)}), stopping = ${words(field.stopWords.stopping)}
 }
 
 /// The signs at the upper end of the menu of models: Fast mode and the context.

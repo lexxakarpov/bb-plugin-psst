@@ -132,7 +132,6 @@ final class StageView: NSView {
         for view in [caption, gauge, buttons, rim] { view.layer?.opacity = 0 }
         for islet in [toast, live, composer] { islet.onHeight = { [weak self] in self?.fit() } }
         board.onHeight = { [weak self] in self?.fit() }
-        board.onUnfold = { [weak self] in self?.fit($0) }
         // The width of the window may still be on its way, too.
         board.onMove = { [weak self] in if let self, $0 || !slides { onMove?($0) } }
         board.onTurn = { [weak self] in if let self, layerNow == .chat, takeWidth() { slide() } }
@@ -318,7 +317,6 @@ final class StageView: NSView {
             board.bar.setFrameOrigin(CGPoint(x: 0, y: foot))
             if let pull, layer == .chat, shown == .chat { board.bar.layer!.glide(from: old, pull) }
         }
-        board.stand(on: foot + ReplyHost.most, layer == .chat && shown == .chat ? pull : nil)
         if !glow.isHidden { glow.frame = shape }
         if viewer.isOpen || !viewer.isHidden { viewer.put(shape, viewer.isOpen ? pull : nil) }
         shown = layer

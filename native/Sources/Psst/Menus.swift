@@ -50,6 +50,8 @@ struct MenuLayer: View {
                 let width: CGFloat = switch kind {
                 case .project: 232
                 case .model, .runs: MenuKind.modelsWidth
+                case .goings: 300
+                case .waits: 400
                 case .workspace: 292
                 case .thread: model.tagSearch?.sign == "@" ? 340 : 400
                 case .which: 320
@@ -59,12 +61,14 @@ struct MenuLayer: View {
                 }
                 let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : kind.ofSending ? 48 : 370, below = geometry.maxHeight + 50 - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
-                let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind == .runs || kind.ofSending
+                let up = below < tallest && below < anchor.minY, ends = [.settings, .runs, .goings, .waits].contains(kind) || kind.ofSending
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
                     case .model: ModelMenu()
                     case .runs: RunsMenu()
+                    case .goings: GoingsMenu()
+                    case .waits: WaitsMenu()
                     case .workspace: WorkspaceMenu()
                     case .settings: SettingsMenu()
                     case .thread: TagMenu()
@@ -80,7 +84,7 @@ struct MenuLayer: View {
                 .contentShape(Rectangle()).onTapGesture {}
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { geometry.card = $0 }
                 .onDisappear { geometry.card = .zero }
-                .transition(.scale(scale: 0.93, anchor: ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
+                .transition(.scale(scale: 0.93, anchor: UnitPoint(x: ends ? 1 : 0, y: up ? 1 : 0)).combined(with: .opacity))
                 .frame(height: up ? max(0, anchor.minY - 7) : nil, alignment: .bottom)
                 .hung(at: CGPoint(x: kind == .settings || kind.ofSending ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7))
                 .id(kind)
@@ -411,7 +415,7 @@ private struct Asked: View {
     @FocusState private var typing: Bool
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.project).frame(width: 17)
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.soft).frame(width: 17)
             TextField(prompt, text: $text).textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Ink.text)
                 .focused($typing).onSubmit { if ready { action() } }.onKeyPress(.escape) { model.closeMenu(); return .handled }
             Button(action: action) {
