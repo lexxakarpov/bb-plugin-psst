@@ -1,5 +1,5 @@
 import type { BbPluginApi, ExperimentalHostClient } from "@get-bb/plugin-sdk";
-import { THREADS_KEY } from "bb-plugin-quiet-home/server";
+import { THREADS_KEY } from "bb-plugin-quiet-input/server";
 import type { z } from "zod";
 import { cut, farContract, farSignals, Pieces } from "./far-contract.ts";
 import { Keeper } from "./keeper.ts";

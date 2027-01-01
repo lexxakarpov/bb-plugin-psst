@@ -1,6 +1,6 @@
 // Writes what the window has from the two plugins beside it: how the list of threads looks, from Quiet Sidebar, and how the
-// field looks and what it says, from Quiet Home. So both look and read the same in bb and in the notch.
-import * as field from "bb-plugin-quiet-home/core";
+// field looks and what it says, from Quiet Input. So both look and read the same in bb and in the notch.
+import * as field from "bb-plugin-quiet-input/core";
 import { colors, look, providers } from "bb-plugin-quiet-sidebar/core";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -28,7 +28,7 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 `;
 
 // The notch is dark, always.
-const shades = `${made("core/look.ts and core/signs.ts of the plugin Quiet Home")}
+const shades = `${made("core/look.ts and core/signs.ts of the plugin Quiet Input")}
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -92,7 +92,7 @@ ${numbers(field.held, (name) => (name === "after" ? "Double" : "CGFloat"))}
 
 const agents = new Set([...Object.keys(field.agentNames), ...Object.keys(field.modesSaid).map((one) => one.split(" ")[0])]);
 const allowed = Object.fromEntries([...agents].flatMap((agent) => field.MODES.map((mode) => [`${agent} ${mode}`, field.modeAbout(mode, agent), field.modesInGeneral[mode]])).filter(([, own, general]) => own !== general));
-const said = `${made("core/mode.ts and core/tiers.ts of the plugin Quiet Home")}
+const said = `${made("core/mode.ts and core/tiers.ts of the plugin Quiet Input")}
 
 public enum Said {
     static let modes = ${table(field.modeName)}

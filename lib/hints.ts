@@ -1,5 +1,5 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import type { Actions } from "bb-plugin-quiet-home/server";
+import type { Actions } from "bb-plugin-quiet-input/server";
 import { z } from "zod";
 
 type Sdk = Pick<BbPluginApi["sdk"], "projects" | "environments" | "threads">;

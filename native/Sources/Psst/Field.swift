@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/look.ts and core/signs.ts of the plugin Quiet Home. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts and core/signs.ts of the plugin Quiet Input. Change it there.
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.

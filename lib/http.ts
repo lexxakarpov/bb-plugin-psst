@@ -1,6 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { modeOf, MODES } from "bb-plugin-quiet-home/core";
-import { createProject, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-home/server";
+import { modeOf, MODES } from "bb-plugin-quiet-input/core";
+import { createProject, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-input/server";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
 import { answer, answerAsk } from "./asks.ts";

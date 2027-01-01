@@ -1,5 +1,5 @@
 import { type BbPluginApi, defineRpcContract } from "@get-bb/plugin-sdk";
-import { Router, Speech } from "bb-plugin-quiet-home/server";
+import { Router, Speech } from "bb-plugin-quiet-input/server";
 import { standsAlone } from "bb-plugin-quiet-sidebar/core";
 import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";

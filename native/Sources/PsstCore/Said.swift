@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/mode.ts and core/tiers.ts of the plugin Quiet Home. Change it there.
+// Made by native/look.mjs (npm run look) from core/mode.ts and core/tiers.ts of the plugin Quiet Input. Change it there.
 
 public enum Said {
     static let modes = [

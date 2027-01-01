@@ -16,8 +16,8 @@ import {
   toThreads,
   UNNAMED,
 } from "bb-plugin-quiet-sidebar/core";
-import { type Filled, filledOf, type Inside, type Mode, type ModelInfo, namedIn, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-home/core";
-import { Choices, type Speech } from "bb-plugin-quiet-home/server";
+import { type Filled, filledOf, type Inside, type Mode, type ModelInfo, namedIn, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-input/core";
+import { Choices, type Speech } from "bb-plugin-quiet-input/server";
 import { type Ask, askOf } from "./asks.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
 import type { Listed as Told } from "./hints.ts";

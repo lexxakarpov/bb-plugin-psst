@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseChain } from "bb-plugin-quiet-home/server";
+import { parseChain } from "bb-plugin-quiet-input/server";
 import { defineSettings, settingsPatch } from "../lib/settings.ts";
 
 test("by default Claude reads the words, then Codex, then Gemini from either of its agents", () => {

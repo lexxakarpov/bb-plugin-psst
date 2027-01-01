@@ -1,5 +1,5 @@
 import { type BbPluginApi, experimental_BbHttpError as BbHttpError } from "@get-bb/plugin-sdk";
-import { type Around as Rules, type Queued as Line, shownOf, toQueue as linesOf, visible, type Waiting } from "bb-plugin-quiet-home/core";
+import { type Around as Rules, type Queued as Line, shownOf, toQueue as linesOf, visible, type Waiting } from "bb-plugin-quiet-input/core";
 import { z } from "zod";
 import { attachment } from "./attachments.ts";
 import { MAX_MESSAGE } from "./chat.ts";
@@ -19,7 +19,7 @@ export interface Around extends Omit<Rules, "plain" | "threadName" | "most"> {
   nameOf: NameOf;
 }
 
-/** The rules, and all but the marks, come from Quiet Home. */
+/** The rules, and all but the marks, come from Quiet Input. */
 export function toQueue(rows: readonly Waiting[], { nameOf, ...around }: Around): Queued[] {
   const lines = linesOf(rows, { ...around, plain: ({ text }) => plainMentions(text, nameOf), threadName: (id) => nameOf("thread", id), most: MAX_MESSAGE });
   return visible(rows).map((row, at) => ({
