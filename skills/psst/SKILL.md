@@ -54,4 +54,4 @@ New projects go into the folder in the setting `projectsFolder` (`~/projects` at
 
 If screen recording is switched on in System Settings and Psst still asks for it, the entry belongs to a build with another signature. `tccutil reset ScreenCapture app.psst.island` followed by `bb psst restart` removes it; the user then allows it once more. The same goes for `Accessibility`.
 
-Only the user can grant the permissions, in System Settings, Privacy & Security: Microphone, Screen & System Audio Recording for screenshots, and Accessibility, with which Psst reads where the menus of the app in front and the icons are.
+Only the user can grant the permissions, in System Settings, Privacy & Security: Microphone, Screen & System Audio Recording for screenshots, and Accessibility, with which Psst reads where the menus of the app in front and the icons are. macOS 27.3 calls it System & App Protection Override; there the user presses +, chooses Psst, then the way around the protections of the system. What was allowed before stays allowed.
