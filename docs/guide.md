@@ -182,7 +182,7 @@ bb's Account Pooler it is the account in use, without it the one you are signed 
 **The folded notch.** On the left is the bb mark, on the right the thread you had open last, with its dot. Both sides are equally
 wide. Icons in the menu bar shorten the name, and the left side with it; at the least the dot stays. The menus of the app in front
 shorten the left side only. To see where they end, Psst needs Accessibility: the gear → **First steps**. On macOS 27
-it needs screen recording instead, for the icons, too, and without it shows only the dot. Every few seconds it then looks at a
+it needs screen recording instead, for the icons, too, and without it shows only the dot. Once a second it then looks at a
 picture of the menu bar alone, which stays on your Mac and is not kept.
 
 **Eyes.** The bb logo lives in the notch: it blinks, looks around while agents work, and squints when a task is done. If

@@ -199,8 +199,10 @@ final class PanelController {
         layout()
         settle()
         lookBeside()
-        let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.lookBeside() } }
-        timer.tolerance = 1
+        // A look at the picture of macOS 27 takes 9 ms of one core, all of the system together. Before, another app has to answer.
+        let pause = if #available(macOS 27, *) { 1.0 } else { 3.0 }
+        let timer = Timer(timeInterval: pause, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.lookBeside() } }
+        timer.tolerance = pause / 3
         RunLoop.main.add(timer, forMode: .common)
     }
 
