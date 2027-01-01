@@ -9,6 +9,9 @@
   it, or drag it to another place. You see why one waits or could not be sent, and everything is the same in bb.
 - ⌘Enter in the empty field sends the first waiting message at once, and ↑ takes the last one back into the field. It does not go
   out while you change it.
+- **Fast mode.** Where the provider and the model offer it, the list of models has a switch for it, between the effort and the
+  permissions: for a new task, and for an open thread from its next message on. While it is on, “Fast” stands beside the effort.
+  As in bb, the choice is kept for each provider, and a model without it goes back to the usual speed.
 
 ## 0.2.2
 

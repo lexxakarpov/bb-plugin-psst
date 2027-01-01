@@ -15,6 +15,8 @@ export interface Edit {
   text: string;
   attachments: Attachment[];
   permissionMode?: Mode;
+  /** How fast, as bb names it. */
+  serviceTier?: string;
 }
 
 /** The commands, files and whatever else bb had marked in the message, as far as the new text still has them. */
@@ -46,7 +48,7 @@ export function rewritten(sent: Input, { text, attachments }: Pick<Edit, "text" 
  * Puts other words in place of a message. bb stops the agent, forgets the message and all that came after it, takes the
  * agent back to where it was before, and has it start from there. What it has done to files stays.
  */
-export async function editMessage({ sdk }: Pick<BbPluginApi, "sdk">, { threadId, seq, text, attachments, permissionMode }: Edit, tags: Tag[]) {
+export async function editMessage({ sdk }: Pick<BbPluginApi, "sdk">, { threadId, seq, text, attachments, permissionMode, serviceTier }: Edit, tags: Tag[]) {
   const [event] = await sdk.threads.events.list({ threadId, types: ["client/turn/requested"], afterSeq: seq - 1, limit: 1 }).catch(() => []);
   const sent: Input = event?.seq === seq && event.type === "client/turn/requested" ? event.data.input : [];
   await sdk.threads.editMessage({
@@ -56,5 +58,6 @@ export async function editMessage({ sdk }: Pick<BbPluginApi, "sdk">, { threadId,
     expectedRequestSequence: seq,
     input: rewritten(sent, { text, attachments }, tags),
     ...(permissionMode ? { permissionMode } : {}),
+    ...(serviceTier ? { serviceTier } : {}),
   });
 }

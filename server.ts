@@ -96,7 +96,7 @@ export default async function psst(bb: BbPluginApi) {
   bb.background.service("mac-app", {
     async start(signal) {
       news.open();
-      await macs.load();
+      await Promise.all([macs.load(), state.chosen.load()]);
       let next: NodeJS.Timeout | undefined;
       let wait = RETRY_FIRST;
       const look = async (catalog = false) => {

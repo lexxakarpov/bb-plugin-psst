@@ -209,6 +209,8 @@ final class IslandModel {
     @ObservationIgnored var switches: [String: Task<Bool, Never>] = [:]
     /// What the agent of a thread may do from now on. bb hears of it with the next message.
     var allowing: [String: Mode] = [:]
+    /// How fast it goes on, told in the same way.
+    var speeding: [String: String] = [:]
     var capturing = 0
     /// Files on their way in, and those of them that take a while.
     var arriving = 0
@@ -338,6 +340,17 @@ final class IslandModel {
     }
     var modes: [Mode] { model?.modes(in: project) ?? [] }
     var settlingMode: Mode?
+    /// How fast the next thread is: as chosen last for this provider, or else as the last thread of the project was, if it had
+    /// the same one. Nil: nobody knows what there is.
+    var tier: String? {
+        guard let model else { return nil }
+        let last = wantsProject ? nil : project?.speed, its = last?.providerId == model.providerId ? last?.tier : nil
+        return Tier.fitting(settlingTiers[model.providerId] ?? snapshot?.tiers[model.providerId] ?? its, tiers)
+    }
+    var tiers: [Tier]? { model?.tiers(in: project) }
+    var settlingTiers: [String: String] = [:]
+    /// The word for it. Nil: the usual speed, of which nothing is said.
+    var speed: String? { tiers?.first { $0.id == tier }?.label }
     var projects: [Project] { snapshot?.projects ?? [] }
     var models: [Model] { snapshot?.models ?? [] }
     /// The list as it is drawn.
@@ -397,9 +410,18 @@ final class IslandModel {
         return models.first { $0.providerId == project?.providerId && $0.id == project?.model }
     }
     /// What works in the open chat: "Opus 5.6", "Extra High".
-    func runs(of id: String) -> (model: String, effort: String?)? { next(of: id).map { (known($0)?.name ?? $0.model, $0.effort) } }
+    func runs(of id: String) -> (model: String, effort: String?, speed: String?)? {
+        next(of: id).map { runs in (known(runs)?.name ?? runs.model, runs.effort, tiers(of: id)?.first { $0.id == tier(of: id) }?.label) }
+    }
     func next(of id: String) -> Chat.Runs? { switching[id] ?? chat(of: id)?.runs }
     func known(_ runs: Chat.Runs) -> Model? { models.first { $0.providerId == runs.providerId && $0.id == runs.model } }
+    /// How fast an open thread can go on. Nil: nobody knows.
+    func tiers(of id: String) -> [Tier]? {
+        guard let chat = chat(of: id), let runs = next(of: id) else { return nil }
+        // Of a model that bb offers nowhere any more only the chat itself tells.
+        return chat.hostId.flatMap { known(runs)?.tiers[$0] } ?? (runs.model == chat.runs?.model ? chat.tiers : nil)
+    }
+    func tier(of id: String) -> String? { Tier.fitting(speeding[id] ?? chat(of: id)?.tier, tiers(of: id)) }
     /// What the chat in front goes on with, and what it could go on with instead: its provider stays.
     var ahead: (model: Model?, effort: String?, others: [Model], mode: Mode?, modes: [Mode])? {
         guard desk == .chat, let id = pinnedId, let runs = next(of: id) else { return nil }
@@ -482,6 +504,7 @@ final class IslandModel {
         if dimming == next.settings.darkness { dimming = nil }
         if settling == next.settings.workspace { settling = nil }
         if settlingMode?.rawValue == next.settings.permissionMode { settlingMode = nil }
+        if !settlingTiers.isEmpty { settlingTiers = settlingTiers.filter { next.tiers[$0.key] != $0.value } }
         if tellingKeys == 0, next.settings.shortcuts != keptKeys { keptKeys = next.settings.shortcuts; shortcuts = Shortcuts(keptKeys) }
         if !leaving.isEmpty { leaving.formIntersection(next.threads.map(\.id)) }
         // Switched on or off, it comes and goes before the user's eyes.

@@ -35,6 +35,8 @@ struct Snapshot: Decodable {
     let here: Bool
     let projects: [Project]
     let models: [Model]
+    /// The speed chosen last for new threads, by provider.
+    var tiers: [String: String] = [:]
     var threads: [ThreadInfo]
     /// Them as the window shows them, and as it will show them the next time it opens.
     var list: ThreadLines, fresh: ThreadLines
@@ -77,6 +79,9 @@ struct Limits: Decodable, Identifiable, Equatable {
 
 struct Project: Decodable, Identifiable, Equatable {
     let id: String, name: String, personal: Bool, repo: Bool, hostId: String?, providerId: String?, model: String?, effort: String?, mode: Mode?
+    /// The speed last used there, and with whom: another provider has its own.
+    struct Speed: Decodable, Equatable { let providerId: String, tier: String }
+    var speed: Speed?
     var label: String { personal ? "No project" : name }
 }
 
@@ -90,7 +95,11 @@ struct Model: Decodable, Equatable {
     let hosts: [String]
     /// What its agent may be allowed to do on each of them.
     let modes: [String: [Mode]]
-    func modes(in project: Project?) -> [Mode] { ((project?.personal == false ? project?.hostId : nil) ?? hosts.first).flatMap { modes[$0] } ?? [] }
+    func modes(in project: Project?) -> [Mode] { home(in: project).flatMap { modes[$0] } ?? [] }
+    /// How fast it can be on each of them, beside the usual speed.
+    var tiers: [String: [Tier]] = [:]
+    func tiers(in project: Project?) -> [Tier]? { home(in: project).flatMap { tiers[$0] } }
+    private func home(in project: Project?) -> String? { (project?.personal == false ? project?.hostId : nil) ?? hosts.first }
     /// A project works where its folder is.
     func works(in project: Project?) -> Bool { project.map { $0.personal || $0.hostId.map(hosts.contains) != false } ?? true }
     /// What a thread goes on with. It keeps its effort if this model has one like that.
@@ -304,6 +313,10 @@ struct Chat: Decodable, Equatable {
     let projectId: String, projectName: String, status: ThreadStatus, runs: Runs?
     /// What its agent may do by itself, and what it could be allowed to.
     let mode: Mode?, modes: [Mode]
+    /// How fast it is, and how fast it could be. `tiers`: nil if nobody knows.
+    var tier: String?, tiers: [Tier]?
+    /// The machine it works on.
+    var hostId: String?
     /// Its agent can go back to an earlier message.
     let editable: Bool
     var items: [ChatItem]

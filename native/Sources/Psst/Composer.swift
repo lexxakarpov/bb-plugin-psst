@@ -176,7 +176,7 @@ private struct ProjectChip: View {
 private struct ModelChip: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
-        Chip(symbol: "cpu", title: model.model?.name ?? "Model", detail: model.effort.map(Effort.name), tint: Ink.model,
+        Chip(symbol: "cpu", title: model.model?.name ?? "Model", detail: Effort.words(model.effort, model.speed), tint: Ink.model,
              heard: model.modelIsHeard || model.effortIsHeard, pending: model.routing && !model.modelIsHeard,
              open: model.menu == .model, help: "Model" + model.hint(.model)) { model.toggleMenu(.model) }
             .opensMenu(.model)
@@ -201,6 +201,8 @@ extension Workspace {
 
 /// Names of the effort levels, spelled as in bb.
 enum Effort {
+    /// How hard a model thinks and how fast it answers: "Extra High · Fast".
+    static func words(_ level: String?, _ speed: String?) -> String { [level.map(name), speed].compactMap { $0 }.joined(separator: " · ") }
     static func name(_ level: String) -> String { level == "xhigh" ? "Extra High" : level.capitalized }
 }
 

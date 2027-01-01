@@ -56,7 +56,7 @@ struct MenuLayer: View {
                 case .settings: 334
                 case .attach: 0
                 }
-                let tallest: CGFloat = kind == .model || kind == .runs ? 416 : 370, below = geometry.maxHeight + 50 - anchor.maxY
+                let tallest: CGFloat = kind == .model || kind == .runs ? 448 : 370, below = geometry.maxHeight + 50 - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
                 let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind == .runs
                 Group {
@@ -344,10 +344,12 @@ private struct ModelMenu: View {
                 if !query.isEmpty { Text(option.providerName).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1) }
             }
             let effort = model.effort.flatMap { level in model.model.flatMap { $0.efforts.count > 1 ? (level, $0.efforts) : nil } }
-            if effort != nil || model.mode != nil {
+            let tiers = model.tiers ?? []
+            if effort != nil || model.mode != nil || !tiers.isEmpty {
                 Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.top, 2)
             }
             if let (level, levels) = effort { Scale(effort: level, of: levels, pick: model.pick(effort:)) }
+            if let tier = model.tier, !tiers.isEmpty { Speed(tier: tier, tiers: tiers, pick: model.speed(up:)) }
             if let mode = model.mode { Allowance(provider: model.model?.providerId, mode: mode, modes: model.modes, pick: model.allow) }
         }
     }
@@ -378,6 +380,7 @@ private struct RunsMenu: View {
                 if let chosen = ahead.model, let level = ahead.effort, chosen.efforts.count > 1 {
                     Scale(effort: level, of: chosen.efforts) { model.goOn(effort: $0) }
                 }
+                if let id = model.pinnedId, let tier = model.tier(of: id), let tiers = model.tiers(of: id), !tiers.isEmpty { Speed(tier: tier, tiers: tiers, pick: model.goOn(at:)) }
                 if let mode = ahead.mode { Allowance(provider: ahead.model?.providerId, mode: mode, modes: ahead.modes, pick: model.goOn(allowing:)) }
                 Text("From the next turn on").font(.system(size: 11)).foregroundStyle(Ink.faint)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
@@ -432,6 +435,30 @@ private struct Scale<Level: Hashable>: View {
 extension Scale where Level == String {
     init(effort: String, of levels: [String], pick: @escaping (String) -> Void) {
         self.init(title: "Effort", levels: levels, level: effort, tint: { _ in Ink.model }, name: Effort.name, pick: pick)
+    }
+}
+
+/// How fast the model answers. Most have a single speed beside the usual one, so that is on or off.
+private struct Speed: View {
+    let tier: String, tiers: [Tier]
+    let pick: (String) -> Void
+    var body: some View {
+        if tiers.count == 1, let only = tiers.first {
+            let on = tier == only.id
+            Button { pick(on ? Tier.usual : only.id) } label: {
+                HStack(spacing: 0) {
+                    Text("\(only.label) mode").foregroundStyle(Ink.faint)
+                    Spacer(minLength: 8)
+                    Switch(on: on).scaleEffect(0.8, anchor: .trailing).frame(height: 15)
+                }
+                .font(.system(size: 11.5, weight: .medium)).padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 6).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(only.about)
+            .accessibilityLabel("\(only.label) mode").accessibilityValue(on ? "On" : "Off")
+        } else {
+            Scale(title: "Speed", levels: [Tier.usual] + tiers.map(\.id), level: tier, tint: { _ in Ink.model },
+                  name: { id in tiers.first { $0.id == id }?.label ?? "Default" }, about: { id in tiers.first { $0.id == id }?.about ?? "" }, pick: pick)
+        }
     }
 }
 

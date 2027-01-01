@@ -198,6 +198,21 @@ extension IslandModel {
         guard let id = pinnedId else { return }
         allowing[id] = mode == chat(of: id)?.mode ? nil : mode
     }
+    /// How fast it goes, kept in the same way: for new threads with this provider, and for an open one until its next message.
+    func speed(up tier: String) {
+        guard let provider = model?.providerId else { return }
+        settlingTiers[provider] = tier
+        perform { [self] in
+            do { try await client.post("speed", ["providerId": provider, "tier": tier]) } catch {
+                if settlingTiers[provider] == tier { settlingTiers[provider] = nil }
+                throw error
+            }
+        }
+    }
+    func goOn(at tier: String) {
+        guard let id = pinnedId else { return }
+        speeding[id] = tier == chat(of: id)?.tier ? nil : tier
+    }
     private func passOn(_ id: String) async -> Bool {
         defer { switches[id] = nil }
         while let wanted = switching[id] {
@@ -241,6 +256,7 @@ extension IslandModel {
         if let model { body["providerId"] = model.providerId; body["model"] = model.id }
         if let effort { body["reasoningLevel"] = effort }
         if let mode { body["permissionMode"] = mode.rawValue }
+        if let tier { body["serviceTier"] = tier }
         body["workspace"] = workspace.rawValue
         let files = draftFiles
         perform { [self] in
@@ -313,6 +329,8 @@ extension IslandModel {
         if let change = switches[id], await !change.value { return nil }
         var body: [String: Any] = ["threadId": id, "text": text, "attachments": try await upload(files, to: project)]
         if let mode = allowing[id] { body["permissionMode"] = mode.rawValue }
+        // Another model may not be as fast. bb looks only at its provider, and would leave the thread at a speed it does not have.
+        if let tier = Tier.change(from: chat(of: id)?.tier, to: speeding[id], tiers(of: id)) { body["serviceTier"] = tier }
         return body
     }
     private func sendReply(other: Bool) {

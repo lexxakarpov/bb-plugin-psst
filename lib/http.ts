@@ -31,6 +31,8 @@ interface Message {
 const notEmpty = ({ text, attachments }: Message) => text !== "" || attachments.length > 0;
 const heard = z.string().trim().min(1).max(8000);
 const permissionMode = z.enum(MODES).optional();
+/** How fast, as bb names it. */
+const serviceTier = id.optional();
 const createBody = z
   .strictObject({
     ...message,
@@ -39,6 +41,7 @@ const createBody = z
     model: id.optional(),
     reasoningLevel: id.optional(),
     permissionMode,
+    serviceTier,
     /** Where it works: in the folder of the project, or in a copy of its own. */
     workspace: z.enum(["folder", "worktree"]).default("folder"),
   })
@@ -92,6 +95,7 @@ export async function createThread(bb: BbPluginApi, state: State, body: CreateRe
     ...(body.model && body.providerId ? { providerId: body.providerId, model: body.model } : {}),
     ...(body.reasoningLevel ? { reasoningLevel: body.reasoningLevel } : {}),
     ...(body.permissionMode ? { permissionMode: body.permissionMode } : {}),
+    ...(body.serviceTier ? { serviceTier: body.serviceTier } : {}),
   });
   state.schedule(0);
   return { threadId: thread.id };
@@ -231,8 +235,8 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   const threads = () => bb.sdk.threads;
   post("warm", z.strictObject({}), async () => {
     void services.router.warm();
-    void state.refreshModes();
-    void state.refreshSteers();
+    void state.refreshLast();
+    void state.refreshGeneral();
     // The voice service may have been switched in bb since the window was last open.
     const before = services.speech.service;
     if ((await services.speech.refresh()) !== before) news.bump();
@@ -262,14 +266,20 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     return created;
   });
   post("create", createBody, (body) => createThread(bb, state, body));
-  // bb changes what a thread may do together with a message, and only then. `other`: it goes the way Enter does not send it.
-  post("send", z.strictObject({ threadId: id, permissionMode, other: z.boolean().default(false), ...message }).refine(notEmpty), async ({ threadId, permissionMode, other, ...body }) => {
-    const [thread, steers] = await Promise.all([threads().get({ threadId }), state.refreshSteers()]);
-    await threads().send({ threadId, mode: modeOf(thread.runtime.displayStatus, steers, other), input: input(state, body), ...(permissionMode ? { permissionMode } : {}) });
+  // bb changes what a thread may do and how fast it is together with a message, and only then. `other`: it goes the way Enter does not send it.
+  post("send", z.strictObject({ threadId: id, permissionMode, serviceTier, other: z.boolean().default(false), ...message }).refine(notEmpty), async ({ threadId, permissionMode, serviceTier, other, ...body }) => {
+    const [thread, steers] = await Promise.all([threads().get({ threadId }), state.refreshGeneral()]);
+    await threads().send({
+      threadId,
+      mode: modeOf(thread.runtime.displayStatus, steers, other),
+      input: input(state, body),
+      ...(permissionMode ? { permissionMode } : {}),
+      ...(serviceTier ? { serviceTier } : {}),
+    });
     await state.nameSide(threadId, body.text).catch(() => {});
   });
   post("queue", queueAction, (action) => onQueue(bb.sdk, action, (text) => state.tags(text)));
-  post("edit", z.strictObject({ threadId: id, seq: z.number().int().nonnegative(), permissionMode, ...message }).refine(notEmpty), async (edit) => {
+  post("edit", z.strictObject({ threadId: id, seq: z.number().int().nonnegative(), permissionMode, serviceTier, ...message }).refine(notEmpty), async (edit) => {
     await editMessage(bb, edit, state.tags(edit.text));
     state.schedule(0);
   });
@@ -318,6 +328,11 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   });
   post("settings", settingsPatch, async (change) => {
     await services.save(change);
+  });
+  // For the next new threads with this provider.
+  post("speed", z.strictObject({ providerId: id, tier: id }), async ({ providerId, tier }) => {
+    await state.chosen.choose(providerId, tier);
+    news.bump();
   });
   post("update", z.strictObject({}), () => services.updates.start());
   post("off", z.strictObject({}), (_, from) => services.turnOff(from?.mac ?? null));

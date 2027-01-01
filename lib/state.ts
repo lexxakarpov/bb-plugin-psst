@@ -27,6 +27,7 @@ import type { ChatPart } from "./parts.ts";
 import { namedIn, type Queued, toQueue } from "./queue.ts";
 import type { Catalog, Inside } from "./route-prompt.ts";
 import { parseAliases, type PsstSettings } from "./settings.ts";
+import { Chosen, type Tier, tiersOf } from "./tiers.ts";
 import type { Update } from "./updates.ts";
 import type { Speech } from "./voice.ts";
 
@@ -43,6 +44,8 @@ export interface ProjectInfo {
   /** The effort and the permissions last used there; bb's composer starts from them. */
   effort: string | null;
   mode: Mode | null;
+  /** The speed last used there, and with whom: another provider has its own. */
+  speed: { providerId: string; tier: string } | null;
 }
 export interface ModelInfo {
   providerId: string;
@@ -59,6 +62,8 @@ export interface ModelInfo {
   hosts: string[];
   /** What its agent may be allowed to do on each of them. */
   modes: Record<string, Mode[]>;
+  /** How fast it can be on each of them, beside the usual speed. */
+  tiers: Record<string, Tier[]>;
 }
 export interface ThreadInfo extends Thread {
   projectName: string;
@@ -87,6 +92,8 @@ export interface Snapshot {
   update: Update | null;
   projects: ProjectInfo[];
   models: ModelInfo[];
+  /** The speed chosen last for new threads, by provider. */
+  tiers: Record<string, string>;
   threads: ThreadInfo[];
   /** Them as the window shows them, and as it will show them the next time it opens. */
   list: List;
@@ -104,6 +111,11 @@ export interface Chat {
   /** What its agent may do by itself, and what it could be allowed to. */
   mode: Mode | null;
   modes: Mode[];
+  /** How fast it is, and how fast it could be. `tiers`: null if nobody knows. */
+  tier: string | null;
+  tiers: Tier[] | null;
+  /** The machine it works on. */
+  hostId: string | null;
   /** Its agent can go back to an earlier message. */
   editable: boolean;
   items: ChatItem[];
@@ -134,6 +146,10 @@ export function shortTitle(text: string, most = 60) {
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), most / 2)).trimEnd() + "…";
 }
 
+const speedOf = ({ providerId, serviceTier: tier }: { providerId: string; serviceTier: string }) => ({ providerId, tier });
+/** Without a model: what its provider declares for all of them. */
+const speedKey = (hostId: string | null, providerId: string, model = "") => [hostId, providerId, model].join(" ");
+
 export class State {
   threads: ThreadInfo[] = [];
   projects: ProjectInfo[] = [];
@@ -144,6 +160,11 @@ export class State {
   complete = false;
   /** A setting of bb, see `Snapshot`. */
   steers = true;
+  /** bb allows more than the usual speed. */
+  private fast = true;
+  /** The speeds of each model on each machine, those too that bb offers only where they are in use already. */
+  private speeds = new Map<string, Tier[]>();
+  readonly chosen: Chosen;
   /** What a plugin is called that holds messages back. */
   private readonly plugins = new Map<string, string>();
   /** Of every thread seen so far, archived and hidden ones too. null: there is no such thread. */
@@ -162,6 +183,7 @@ export class State {
     this.bb = bb;
     this.changed = changed;
     this.tellsAll = tellsAll;
+    this.chosen = new Chosen(bb);
   }
 
   listen() {
@@ -359,24 +381,32 @@ export class State {
     return found;
   }
 
-  /** How Enter reaches an agent at work may have been changed in bb a moment ago. */
-  async refreshSteers() {
+  /** What is set in bb for all threads: how Enter reaches an agent at work, and whether there is more than the usual speed. */
+  private readGeneral(general?: { steerActiveThreadOnEnter?: boolean; allowFastServiceTier?: boolean }) {
+    const [steers, fast] = [general?.steerActiveThreadOnEnter ?? this.steers, general?.allowFastServiceTier ?? this.fast];
+    const news = steers !== this.steers || fast !== this.fast;
+    [this.steers, this.fast] = [steers, fast];
+    return news;
+  }
+  /** It may have been changed in bb a moment ago. Tells how Enter reaches an agent at work. */
+  async refreshGeneral() {
     const config = await this.bb.sdk.system.config().catch(() => null);
-    const steers = config?.generalSettings.steerActiveThreadOnEnter ?? this.steers;
-    if (steers === this.steers) return steers;
-    this.steers = steers;
-    this.changed();
-    return steers;
+    if (this.readGeneral(config?.generalSettings)) this.changed();
+    return this.steers;
   }
 
-  /** What a new thread may do is what the last one of its project could, and bb may have begun that a moment ago. */
-  async refreshModes() {
+  /** A new thread may do what the last one of its project could, and is as fast. bb may have begun that a moment ago. */
+  async refreshLast() {
     const { projects } = this.bb.sdk;
     const asked = this.projects.map(async ({ id }) => [id, await projects.defaultExecutionOptions({ projectId: id }).catch(() => null)] as const);
     const last = new Map(await Promise.all(asked));
-    const old = this.projects.filter(({ id, mode }) => (last.get(id)?.permissionMode ?? mode) !== mode);
-    for (const project of old) project.mode = last.get(project.id)!.permissionMode;
-    if (old.length) this.changed();
+    let news = false;
+    for (const project of this.projects) {
+      const now = last.get(project.id);
+      if (!now || (now.permissionMode === project.mode && now.providerId === project.speed?.providerId && now.serviceTier === project.speed.tier)) continue;
+      [project.mode, project.speed, news] = [now.permissionMode, speedOf(now), true];
+    }
+    if (news) this.changed();
   }
 
   /** What there is on a machine, by provider. `models`: null if it does not say. */
@@ -384,7 +414,8 @@ export class State {
     const { providers, system } = this.bb.sdk;
     const available = (await providers.list(there)).filter((provider) => provider.available);
     return Promise.all(
-      available.map(async ({ id: providerId, displayName: providerName, capabilities }) => {
+      available.map(async (provider) => {
+        const { id: providerId, displayName: providerName, capabilities } = provider;
         const options = await system.executionOptions({ ...there, providerId, preferCached: true }).catch(() => null);
         const models = options?.models.map((model) => ({
           providerId,
@@ -397,7 +428,10 @@ export class State {
           untold: model.reasoningDiscovery === "unknown",
           guarded: capabilities.permissionModes.includes("accept-edits"),
           modes: hostId ? { [hostId]: modesOf(capabilities.permissionModes, options.permissionCeiling) } : {},
+          tiers: hostId ? { [hostId]: tiersOf(provider, model) } : {},
         }));
+        this.speeds.set(speedKey(hostId, providerId), tiersOf(provider));
+        for (const model of [...(options?.selectedOnlyModels ?? []), ...(options?.models ?? [])]) this.speeds.set(speedKey(hostId, providerId, model.model), tiersOf(provider, model));
         return { hostId, providerId, models: models?.length ? models : null };
       }),
     );
@@ -408,7 +442,7 @@ export class State {
     const [listed, here, machines] = await Promise.all([
       projects.list({ includePersonal: true }),
       system.config().then(({ primaryHostId, generalSettings }) => {
-        this.steers = generalSettings?.steerActiveThreadOnEnter ?? this.steers;
+        this.readGeneral(generalSettings);
         return primaryHostId;
       }, () => null),
       hosts.list().catch(() => []),
@@ -431,6 +465,7 @@ export class State {
           model: execution?.model ?? null,
           effort: last?.reasoningLevel ?? null,
           mode: last?.permissionMode ?? null,
+          speed: last ? speedOf(last) : null,
         };
       }),
     );
@@ -446,7 +481,8 @@ export class State {
       for (const model of told ?? this.models.filter((model) => model.providerId === providerId && on.every((id) => model.hosts.includes(id)))) {
         const key = `${providerId}/${model.id}`, known = models.get(key);
         const modes = Object.fromEntries(on.map((id) => [id, model.modes[id] ?? []]));
-        models.set(key, known ? { ...known, hosts: [...known.hosts, ...on], modes: { ...known.modes, ...modes } } : { ...model, hosts: on, modes });
+        const tiers = Object.fromEntries(on.map((id) => [id, model.tiers[id] ?? []]));
+        models.set(key, known ? { ...known, hosts: [...known.hosts, ...on], modes: { ...known.modes, ...modes }, tiers: { ...known.tiers, ...tiers } } : { ...model, hosts: on, modes, tiers });
       }
     }
     this.models = [...models.values()];
@@ -466,7 +502,8 @@ export class State {
       limits,
       update,
       projects: this.projects,
-      models: this.models,
+      models: this.fast ? this.models : this.models.map((model) => ({ ...model, tiers: Object.fromEntries(model.hosts.map((id) => [id, []])) })),
+      tiers: this.chosen.all,
       threads: this.threads,
       list: order ? arrange(this.threads, settings.groupByProject, order) : fresh,
       fresh,
@@ -511,7 +548,7 @@ export class State {
     await this.nameThreads(items);
     const named = namedIn(waiting);
     await Promise.all([this.learn([...mentionedThreads(named.text), ...named.threads]), this.namePlugins(named.plugins)]);
-    const host = "environment" in thread ? thread.environment?.hostId : undefined;
+    const host = ("environment" in thread && thread.environment?.hostId) || null;
     return {
       id: thread.id,
       title: titleOf(thread),
@@ -521,6 +558,9 @@ export class State {
       runs: options && { providerId: thread.providerId, model: options.model, effort: options.reasoningLevel ?? null },
       mode: options?.permissionMode ?? null,
       modes: (host && this.models.find((model) => model.providerId === thread.providerId && model.modes[host])?.modes[host]) || [],
+      tier: options?.serviceTier ?? null,
+      tiers: !this.fast ? [] : (options && this.speeds.get(speedKey(host, thread.providerId, options.model))) ?? this.speeds.get(speedKey(host, thread.providerId)) ?? null,
+      hostId: host,
       editable: thread.canEditMessages,
       items,
       before: "timelinePage" in timeline ? timeline.timelinePage.olderCursor : null,

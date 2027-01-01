@@ -105,7 +105,7 @@ struct Chip: View {
                 Image(systemName: heard ? mark : symbol).font(.system(size: 10.5, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
                 Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).contentTransition(.interpolate).layoutPriority(1)
-                if let detail { Text(detail).font(.system(size: 12)).opacity(0.62).lineLimit(1).contentTransition(.interpolate) }
+                if let detail, !detail.isEmpty { Text(detail).font(.system(size: 12)).opacity(0.62).lineLimit(1).contentTransition(.interpolate) }
             }
             .foregroundStyle(heard ? tint : hovering || open ? Ink.text : Ink.soft)
             .shimmer(pending)

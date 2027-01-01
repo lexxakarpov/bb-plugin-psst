@@ -395,6 +395,19 @@ expect(Mode.edits.about(for: "codex") == Mode.edits.about(for: "claude-code"), f
 expect(Mode.full.about(for: "claude-code"), "Claude never asks, and can change any file and run any command on the machine.", "the name of the agent")
 expect(Mode.auto.about(for: "acp-somebody"), Mode.auto.about(for: nil), "of an agent nobody has described, only the general is said")
 
+let fast = [Tier(id: "fast", label: "Fast", about: "")], both = fast + [Tier(id: "ultrafast", label: "Ultrafast", about: "")]
+expect(Tier.fitting("fast", fast), "fast", "a model that has what was chosen")
+expect(Tier.fitting("ultrafast", fast), "default", "one that does not")
+expect(Tier.fitting(nil, both), "default", "nothing was chosen")
+expect(Tier.fitting("fast", []), "default", "a model with a single speed")
+expect(Tier.fitting("fast", nil), nil, "nobody knows, and bb decides")
+expect(Tier.change(from: "fast", to: nil, fast), nil, "it stays as it is, and bb hears nothing of it")
+expect(Tier.change(from: "default", to: "fast", fast), "fast", "switched on")
+expect(Tier.change(from: "fast", to: "default", fast), "default", "switched off")
+expect(Tier.change(from: "fast", to: nil, []), "default", "another model that is not as fast")
+expect(Tier.change(from: "default", to: "fast", []), nil, "chosen for a model that has it, and the one now has not")
+expect(Tier.change(from: "fast", to: nil, nil), nil, "nobody knows")
+
 // What was said to the island goes out of every reading, wherever a new one puts it.
 var cuts = Cuts()
 cuts.cut("the second one", from: "send it to mint: it is ready, the second one")

@@ -97,7 +97,7 @@ test("what an agent may be allowed to do is what it knows, up to the limit of th
   });
   assert.deepEqual(state.projects.map(({ mode }) => mode), ["auto", null]);
   last.permissionMode = "accept-edits";
-  await state.refreshModes();
+  await state.refreshLast();
   assert.deepEqual(state.projects.map(({ mode }) => mode), ["accept-edits", null], "changed in bb a moment ago");
   last.permissionMode = "auto";
   const { mode, modes } = await state.chat("thr");

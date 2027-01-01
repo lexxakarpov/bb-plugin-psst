@@ -205,7 +205,7 @@ struct LiveView: View {
         let project = (model.projectTitle, model.projectIsTagged ? "at" : model.wantsProject ? "folder.badge.plus" : model.projectIsHeard ? "sparkles" : "folder", model.projectIsHeard || model.projectIsTagged ? Ink.project : Ink.faint)
         guard let name = model.model?.name else { return [project] }
         let chosen = model.modelIsHeard || model.effortIsHeard
-        let title = [name, model.effort.map(Effort.name)].compactMap { $0 }.joined(separator: " ")
+        let title = [name, Effort.words(model.effort, model.speed)].filter { !$0.isEmpty }.joined(separator: " ")
         return [project, (title, chosen ? "sparkles" : "cpu", chosen ? Ink.model : Ink.faint)]
     }
 

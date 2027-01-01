@@ -61,7 +61,8 @@ back together when you open one of them.
 
 **Another model.** Click the model beside the name of a thread, or press **⌘M**, and the thread goes on with another one, or
 with more or less effort, from its next turn on. Its provider stays: for a model of another one, start a new thread. Below
-the effort stands what its agent may do by itself. What you choose there goes along with your next message, as in bb.
+the effort stand **Fast mode**, if there is one, and what its agent may do by itself. What you choose of these two goes along
+with your next message, as in bb.
 
 **Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌥]**, make the window 1.6 times as
 wide, and narrow again. It stays as you left it. A narrow window also widens by itself for as long as chats, files or pages
@@ -179,6 +180,12 @@ beside its name on the same page.
 
 **A new task.** Choose the project, model and effort next to the field, or just say them: “in moonlab, on Opus, build…”.
 If you choose by hand and then say something else, the last word wins.
+
+**Fast mode.** Some providers answer faster for a higher price. Where the provider and the model offer that, the list of models
+has a switch for it below the effort, and “Fast” stands beside the model while it is on. Point at the switch to read what the
+provider says about it. A provider with more than one such speed shows them as a scale. What you choose stays for the next
+tasks with this provider; until then a new thread is as fast as the last one of its project in bb. A model without it works at
+the usual speed. If “Allow faster service tiers” is off in bb, under Settings → Providers, Psst shows none of this either.
 
 **Permissions.** The list of models also shows, below the effort, what the agent may do by itself: “Accept Edits”, “Approve
 for me” or “Full Access”, as far as the agent knows them. “Full Access” is orange, as in bb. The names are the same for
