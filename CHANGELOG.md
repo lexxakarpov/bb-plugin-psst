@@ -15,6 +15,7 @@
   and red at 90 %, as in bb. Point at it for the numbers, here or at the top of the list of models.
 - **Threads below this one.** Those that an agent has started stand above the field while they work, and say when they need you.
   Every line there has a sign now: a bubble for a thread, a window for a command, two people for a helper.
+- **Hold Send** for the other way to send: into the queue, right into the work of the agent, or, for a new task, and open it in bb.
 - **Commands and skills.** Type “/” in any field, and a list shows the skills and commands the agent has there, with a line about
   each: for a new task and in an open thread. “$” lists the skills alone. “/clear” and “/compact” go as soon as you choose them.
 - **Files and folders with “@”.** Beside threads and projects, “@” now finds the files and folders of the project. In the message

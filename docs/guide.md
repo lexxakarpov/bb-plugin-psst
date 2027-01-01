@@ -79,7 +79,7 @@ its last line and leaves the room to the chat. Scroll in it to read the other li
 
 **While the agent works.** Press Enter, and your message goes right into its work. Press **⌘Enter**, and it waits in the queue
 until the agent is done. If “Default thread followup behavior” in the settings of bb is “Queue”, it is the other way round here,
-too. “Send it” by voice does the same as Enter. If a message cannot be sent, your words and files stay in the field.
+too. Hold the send button down, and it offers the same other way. “Send it” by voice does the same as Enter. If a message cannot be sent, your words and files stay in the field.
 
 **The queue.** Waiting messages stand right above the field, the next one at the top, the same as in bb and with whatever you
 change there. Point at one for “Send now”, “Edit” and “Delete”. A click on its words edits it, too, and so does **↑** in the empty

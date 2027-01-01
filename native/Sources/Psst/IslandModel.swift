@@ -8,10 +8,12 @@ enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 enum Desk { case composer, chat }
 /// `runs`: the model of a thread that is there already. `which`: a thread was named, and several are called like that. `attach`: to the text of a desk.
 enum MenuKind: Hashable {
-    case project, model, runs, workspace, settings, thread, which, attach(Desk)
+    case project, model, runs, workspace, settings, thread, which, attach(Desk), send(Desk)
     static let modelsWidth: CGFloat = 286
     /// It is about the chat in front.
-    var ofChat: Bool { [.runs, .attach(.chat)].contains(self) }
+    var ofChat: Bool { [.runs, .attach(.chat), .send(.chat)].contains(self) }
+    /// What else Send can do.
+    var ofSending: Bool { if case .send = self { true } else { false } }
     /// It opens in its own line, and nothing hangs from the button.
     var slidesOut: Bool { if case .attach = self { true } else { false } }
 }
@@ -451,6 +453,13 @@ final class IslandModel {
     /// The agent of the open thread is at work.
     var working: Bool { desk == .chat && chat?.id == pinnedId && chat?.status == .running }
     var canSend: Bool { !busy && (!trimmed(desk).isEmpty || !files.isEmpty || arriving > 0) }
+    /// What else Send can do with the message, for whoever holds it.
+    enum OtherWay { case to(Way), openInBB }
+    var otherWay: OtherWay? {
+        guard canSend, !dictating else { return nil }
+        if desk == .chat { return working && editing == nil ? .to(steers ? .queue : .steer) : nil }
+        return opening || delivers ? nil : .openInBB
+    }
     var attention: Int { Self.count(.needs, in: threads) }
     var runningCount: Int { Self.count(.running, in: threads) }
     private static func count(_ status: ThreadStatus, in threads: [ThreadInfo]) -> Int { threads.count { $0.status == status && $0.standsAlone } }

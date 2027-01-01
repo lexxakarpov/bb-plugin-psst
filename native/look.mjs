@@ -64,6 +64,30 @@ ${numbers(field.marks)}
     static let fast = ${words(field.SIGNS[field.fastSigns.on][0])}, usual = ${words(field.SIGNS[field.fastSigns.off][0])}
 }
 
+/// Where a message goes while the agent is at work: behind its turn, or right into it.
+enum Way {
+    case ${Object.keys(field.ways).join(", ")}
+    var name: String {
+        switch self {
+${cases(field.ways, ({ name }) => words(name))}
+        }
+    }
+    var about: String {
+        switch self {
+${cases(field.ways, ({ about }) => words(about))}
+        }
+    }
+    var symbol: String {
+        switch self {
+${cases(field.ways, ({ sign }) => words(field.SIGNS[sign][0]))}
+        }
+    }
+}
+
+/// Send, under a button that stays down.
+enum Held {
+${numbers(field.held, (name) => (name === "after" ? "Double" : "CGFloat"))}
+}
 `;
 
 const agents = new Set([...Object.keys(field.agentNames), ...Object.keys(field.modesSaid).map((one) => one.split(" ")[0])]);

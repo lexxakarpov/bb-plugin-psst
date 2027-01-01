@@ -54,11 +54,12 @@ struct MenuLayer: View {
                 case .thread: model.tagSearch?.sign == "@" ? 340 : 400
                 case .which: 320
                 case .settings: 334
+                case .send: 212
                 case .attach: 0
                 }
-                let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : 370, below = geometry.maxHeight + 50 - anchor.maxY
+                let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : kind.ofSending ? 48 : 370, below = geometry.maxHeight + 50 - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
-                let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind == .runs
+                let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind == .runs || kind.ofSending
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
@@ -68,6 +69,7 @@ struct MenuLayer: View {
                     case .settings: SettingsMenu()
                     case .thread: TagMenu()
                     case .which: WhichMenu()
+                    case .send: SendMenu()
                     case .attach: EmptyView()
                     }
                 }
@@ -78,7 +80,7 @@ struct MenuLayer: View {
                 .onDisappear { geometry.card = .zero }
                 .transition(.scale(scale: 0.93, anchor: ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
                 .frame(height: up ? max(0, anchor.minY - 7) : nil, alignment: .bottom)
-                .hung(at: CGPoint(x: kind == .settings ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7))
+                .hung(at: CGPoint(x: kind == .settings || kind.ofSending ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7))
                 .id(kind)
             }
         }
@@ -267,6 +269,29 @@ private struct ProjectMenu: View {
     private func name() {
         if known { query = "" }
         withAnimation(Motion.small) { naming = true }
+    }
+}
+
+/// What Send does for whoever holds it, in the words bb has for that.
+private struct SendMenu: View {
+    @Environment(IslandModel.self) private var model
+    @State private var hovering = false
+    var body: some View {
+        // While the menu goes, it still says what it said.
+        if let way = model.otherWay {
+            let (symbol, name, about) = switch way { case .to(let way): (way.symbol, way.name, way.about); case .openInBB: ("arrow.up.forward.app", "Send", "and open it in bb") }
+            Button { model.closeMenu(); model.submit(other: true) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.soft).frame(width: 17)
+                    Text(name).foregroundStyle(Ink.text)
+                    Text(about).foregroundStyle(Ink.faint)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 12.5)).lineLimit(1).padding(.horizontal, 10).frame(height: 30)
+                .background(hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous)).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }.help(name + " " + about + model.hint(.sendAndOpen))
+        }
     }
 }
 

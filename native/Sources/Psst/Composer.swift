@@ -61,7 +61,7 @@ struct ComposerView: View {
                 }
                 Spacer(minLength: 0)
                 AttachButton(desk: .composer, covers: tight)
-                SendCluster()
+                SendCluster(desk: .composer)
             }
             .padding(.horizontal, 14)
             Notice().padding(.horizontal, 20).padding(.top, 9)
@@ -211,6 +211,12 @@ enum Effort {
 /// to send, the same button stops it.
 struct SendCluster: View {
     @Environment(IslandModel.self) private var model
+    /// Of the new thread, or of the open one.
+    let desk: Desk
+    /// The button is still down, and what else there is hangs below it.
+    @State private var holding = false
+    private var menu: MenuKind { .send(desk) }
+    private var open: Bool { model.menu == menu }
     private var stops: Bool { model.working && !model.canSend && !model.busy && !model.dictating }
     private var anywhere: String { model.shortcuts[.talk].first.map { ". From any app: \(ShortcutRow.shown($0, .talk))" } ?? "" }
     private var title: String { stops ? "Stop" : model.desk == .chat ? "Send" : model.opening ? "Open the thread" : model.delivers ? "Send to the thread" : "Create a thread" }
@@ -227,7 +233,10 @@ struct SendCluster: View {
             // What does not work is still there: the click says why, and what to do about it.
             IconButton(symbol: model.dictating ? "waveform" : model.speechless ? "mic.slash" : "mic", help: model.dictating ? "Stop dictating" + model.hint(.dictate) : "Dictate" + model.hint(.dictate) + anywhere,
                        active: model.dictating, action: model.toggleDictation)
-            Button { if stops { model.stopAgent() } else { model.submit() } } label: {
+            Button {
+                // The hold itself sends nothing.
+                if holding { holding = false } else if stops { model.stopAgent() } else { model.submit() }
+            } label: {
                 ZStack {
                     Circle().fill(model.canSend ? Color.white : stops ? Ink.hover : Ink.fill)
                     if model.busy { Spinner(size: 14) } else {
@@ -244,12 +253,47 @@ struct SendCluster: View {
                         .rotationEffect(.degrees(-90)).padding(1.2)
                 }
             }
-            .buttonStyle(.plain).disabled(!model.canSend && !stops)
+            .buttonStyle(Grows(open: open, offers: model.otherWay != nil) { down in
+                holding = !down
+                if !down { model.toggleMenu(menu) }
+            })
+            .opensMenu(menu).disabled(!model.canSend && !stops)
             .animation(Motion.small, value: stops)
+            .onChange(of: model.otherWay == nil) { if $1, open { model.closeMenu() } }
             .help(help)
             .accessibilityLabel(title)
         }
     }
+}
+
+/// It grows under a button that stays down, jumps when the other way is there, and is a little larger as long as it is. A
+/// click is over before any of that can be seen.
+private struct Grows: ButtonStyle {
+    let open: Bool, offers: Bool
+    /// True: it went down. False: it has been down for long enough.
+    let held: (Bool) -> Void
+    @State private var size: CGFloat = 1
+    @State private var wait: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var still
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(still ? 1 : size)
+            .onChange(of: configuration.isPressed) { _, down in
+                wait?.cancel()
+                guard down else { if !open { rest(1) }; return }
+                held(true)
+                guard offers, !open else { return }
+                withAnimation(.timingCurve(0.6, 0, 0.7, 0.7, duration: Held.after)) { size = Held.grown }
+                wait = Task {
+                    guard (try? await Task.sleep(for: .seconds(Held.after))) != nil else { return }
+                    withAnimation(.easeOut(duration: 0.11)) { size = Held.most }
+                    held(false)
+                    guard (try? await Task.sleep(for: .seconds(0.11))) != nil else { return }
+                    rest(Held.stays)
+                }
+            }
+            .onChange(of: open) { if !$1 { rest(1) } }
+    }
+    private func rest(_ next: CGFloat) { withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { size = next } }
 }
 
 /// One line for whatever is in the way: an error, the microphone, the router.

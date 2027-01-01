@@ -569,7 +569,7 @@ private struct ReplyTail: View {
             if state.fold.folded { FoldButton(fold: state.fold) }
             // The round button is 28 high inside its ring: 4 points are left above, below and beside it.
             AttachButton(desk: .chat)
-            SendCluster()
+            SendCluster(desk: .chat)
         }
         .fixedSize()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { told($0) }

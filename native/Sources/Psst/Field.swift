@@ -59,3 +59,33 @@ enum Marks {
     static let fast = "bolt.fill", usual = "bolt"
 }
 
+/// Where a message goes while the agent is at work: behind its turn, or right into it.
+enum Way {
+    case queue, steer
+    var name: String {
+        switch self {
+        case .queue: "Queue"
+        case .steer: "Steer"
+        }
+    }
+    var about: String {
+        switch self {
+        case .queue: "after this turn"
+        case .steer: "while it works"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .queue: "text.append"
+        case .steer: "arrow.turn.down.right"
+        }
+    }
+}
+
+/// Send, under a button that stays down.
+enum Held {
+    static let after: Double = 0.34
+    static let grown: CGFloat = 1.16
+    static let most: CGFloat = 1.26
+    static let stays: CGFloat = 1.1
+}
