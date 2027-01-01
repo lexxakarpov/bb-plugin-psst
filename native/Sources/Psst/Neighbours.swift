@@ -1,65 +1,87 @@
 import AppKit
 import ApplicationServices
+import PsstCore
+import ScreenCaptureKit
 
-/// Reads where the menus and the icons in the menu bar are. The menus, and in newer versions of macOS the icons too, are told only
-/// to whom the user has allowed Accessibility, and nothing but their places is asked for.
-final class Neighbours: @unchecked Sendable {
-    /// nil: nobody tells.
-    struct Seen: Sendable { var icons: [CGRect]?, menus: [CGRect]? }
-    private struct App { let since = Date.now; var last = Date.now, hasIcons = false }
-    /// This and `apps` belong together.
+/// Reads how much room the menus and the icons in the menu bar leave beside the notch.
+///
+/// Up to macOS 26 every icon is a window of its own, whose place anybody may see, and Accessibility tells about the menus. Since
+/// macOS 27 all of it is drawn into one window, and Psst looks at a picture of that alone, if it may see the screen. Accessibility
+/// would do, too, but macOS now calls it full control of the Mac, and shows a sign in the menu bar while somebody uses it.
+@MainActor final class Neighbours {
     private let queue = DispatchQueue(label: "psst.menubar", qos: .utility)
-    private var apps: [pid_t: App] = [:]
+    private var bar: (id: CGWindowID, filter: SCContentFilter)?
 
-    /// The app in front may take its time to answer, so nobody waits for it. `screen` is counted from the top, as all of this.
-    @MainActor func look(on screen: CGRect, then take: @escaping @MainActor (Seen) -> Void) {
-        let front = NSWorkspace.shared.menuBarOwningApplication?.processIdentifier
-        let all = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited && $0 != .current }.map(\.processIdentifier)
-        queue.async { [self] in
-            let trusted = AXIsProcessTrusted()
-            let seen = Seen(icons: windows(on: screen) ?? (trusted ? icons(of: all, front: front, on: screen) : nil), menus: trusted ? front.flatMap { Self.places(kAXMenuBarAttribute, of: $0) } : nil)
-            DispatchQueue.main.async { take(seen) }
+    /// `screen` is counted from the top. nil: no answer this time, as from a display that sleeps.
+    func free(around notch: ClosedRange<CGFloat>, on screen: CGRect, bar height: CGFloat) async -> MenuBar.Free? {
+        let drawn = if #available(macOS 27, *) { true } else { false }
+        let front = drawn ? nil : NSWorkspace.shared.menuBarOwningApplication?.processIdentifier
+        // The app in front may take its time to answer, so nobody waits for it.
+        let (icons, menus, window) = await withCheckedContinuation { done in
+            queue.async {
+                let (icons, window) = Self.windows(on: screen)
+                done.resume(returning: (icons, front.flatMap(Self.menus), window))
+            }
         }
+        let windows = MenuBar.free(around: notch, on: screen, bar: height, icons: icons, menus: menus)
+        // In a full screen there is no menu bar.
+        guard drawn, let window else { return windows }
+        guard CGPreflightScreenCaptureAccess() else { return MenuBar.Free(left: nil, right: nil) }
+        guard let picture = try? await look(at: window, width: screen.width) else { return nil }
+        return MenuBar.free(around: notch.lowerBound - screen.minX...notch.upperBound - screen.minX, in: picture)
     }
 
-    /// Anybody may see them while every icon is a window of its own. nil: there is a menu bar, but none of these, as macOS 27.3
-    /// draws all into the bar. Without a bar, as in a full screen, there are no icons either.
-    private func windows(on screen: CGRect) -> [CGRect]? {
-        guard let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] else { return [] }
-        func places(_ level: CGWindowLevelKey) -> [CGRect] {
-            all.filter { $0[kCGWindowLayer] as? Int == Int(CGWindowLevelForKey(level)) && $0[kCGWindowOwnerPID] as? pid_t != getpid() }
-                .compactMap { ($0[kCGWindowBounds] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } }
+    /// Nothing but the menu bar is in the picture, not even the desktop behind it. It is gone as soon as it has been looked at.
+    private func look(at window: CGWindowID, width: CGFloat) async throws -> [Bool] {
+        if bar?.id != window {
+            let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true).windows
+            guard let found = all.first(where: { $0.windowID == window }) else { throw CocoaError(.fileNoSuchFile) }
+            bar = (window, SCContentFilter(desktopIndependentWindow: found))
         }
-        let icons = places(.statusWindow)
-        return icons.isEmpty && places(.mainMenuWindow).contains { abs($0.minY - screen.minY) < 4 && $0.intersects(screen) } ? nil : icons
+        guard let bar else { return [] }
+        let setup = SCStreamConfiguration()
+        // One point is exact enough.
+        (setup.width, setup.height, setup.showsCursor) = (Int(width), Int(bar.filter.contentRect.height), false)
+        do {
+            let image = try await SCScreenshotManager.captureImage(contentFilter: bar.filter, configuration: setup)
+            return await Task.detached(priority: .utility) { Self.columns(image) }.value
+        } catch {
+            self.bar = nil
+            throw error
+        }
     }
-    /// Every app knows only its own. Most have none, so after its first half minute one is asked again only now and then, or when
-    /// it is in front: that is where its icon is turned on.
-    private func icons(of all: [pid_t], front: pid_t?, on screen: CGRect) -> [CGRect]? {
-        apps = apps.filter { all.contains($0.key) }
-        var found: [CGRect] = []
-        for pid in all {
-            var app = apps[pid] ?? App()
-            guard app.hasIcons || pid == front || app.since.timeIntervalSinceNow > -30 || app.last.timeIntervalSinceNow < -300 else { continue }
-            let own = Self.places(kAXExtrasMenuBarAttribute, of: pid)
-            (app.last, app.hasIcons) = (.now, own != nil)
-            apps[pid] = app
-            found += own ?? []
+    private nonisolated static func columns(_ image: CGImage) -> [Bool] {
+        let (width, height) = (image.width, image.height)
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
-        found.removeAll { !$0.intersects(screen) }
-        // The clock is always there. If not, they are told for another screen.
-        return found.isEmpty ? nil : found
+        return MenuBar.columns(pixels, width: width)
     }
 
-    private static func places(_ bar: String, of app: pid_t) -> [CGRect]? {
+    /// The icons, and the menu bar itself.
+    private nonisolated static func windows(on screen: CGRect) -> ([CGRect], CGWindowID?) {
+        guard let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] else { return ([], nil) }
+        func places(_ level: CGWindowLevelKey) -> [(id: CGWindowID, frame: CGRect)] {
+            all.filter { $0[kCGWindowLayer] as? Int == Int(CGWindowLevelForKey(level)) && $0[kCGWindowOwnerPID] as? pid_t != getpid() }.compactMap {
+                guard let id = $0[kCGWindowNumber] as? CGWindowID, let frame = ($0[kCGWindowBounds] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }) else { return nil }
+                return (id, frame)
+            }
+        }
+        return (places(.statusWindow).map(\.frame), places(.mainMenuWindow).first { $0.frame.origin == screen.origin && $0.frame.width == screen.width }?.id)
+    }
+    /// They are told only to whom the user has allowed Accessibility, and nothing but their places is asked for.
+    private nonisolated static func menus(of app: pid_t) -> [CGRect]? {
+        guard AXIsProcessTrusted() else { return nil }
         let element = AXUIElementCreateApplication(app)
         AXUIElementSetMessagingTimeout(element, 0.3)
-        var found: CFTypeRef?, all: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, bar as CFString, &found) == .success, let found, CFGetTypeID(found) == AXUIElementGetTypeID(),
-              AXUIElementCopyAttributeValue(found as! AXUIElement, kAXChildrenAttribute as CFString, &all) == .success, let all = all as? [AXUIElement] else { return nil }
-        return all.compactMap { one in
+        var bar: CFTypeRef?, menus: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXMenuBarAttribute as CFString, &bar) == .success, let bar, CFGetTypeID(bar) == AXUIElementGetTypeID(),
+              AXUIElementCopyAttributeValue(bar as! AXUIElement, kAXChildrenAttribute as CFString, &menus) == .success, let menus = menus as? [AXUIElement] else { return nil }
+        return menus.compactMap { menu in
             var values: CFArray?
-            guard AXUIElementCopyMultipleAttributeValues(one, [kAXPositionAttribute, kAXSizeAttribute] as CFArray, [], &values) == .success, let values = values as? [AnyObject], values.count == 2 else { return nil }
+            guard AXUIElementCopyMultipleAttributeValues(menu, [kAXPositionAttribute, kAXSizeAttribute] as CFArray, [], &values) == .success, let values = values as? [AnyObject], values.count == 2 else { return nil }
             var frame = CGRect.zero
             guard values.allSatisfy({ CFGetTypeID($0) == AXValueGetTypeID() }), AXValueGetValue(values[0] as! AXValue, .cgPoint, &frame.origin), AXValueGetValue(values[1] as! AXValue, .cgSize, &frame.size) else { return nil }
             return frame

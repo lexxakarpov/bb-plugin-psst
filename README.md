@@ -29,8 +29,8 @@ itself.
 | macOS asks for | What it is for | Without it |
 | --- | --- | --- |
 | Microphone | dictation | you type; a click on the microphone says what is missing |
-| Screen recording | the button that attaches a picture of your screen | files and copied pictures still go along |
-| Accessibility (from macOS 27.3 on “System & App Protection Override”) | seeing where the menus of the app in front end and, from macOS 27.3 on, where your icons begin, and nothing else | the folded notch stays short, without the name of the thread on macOS 27.3, and its bb mark may cover the last menu of an app that has many |
+| Screen recording | the button that attaches a picture of your screen; on macOS 27 also a look at the menu bar alone, so that the folded notch covers no menus and icons | files and copied pictures still go along; on macOS 27 the folded notch stays short, without the name of the thread |
+| Accessibility, up to macOS 26 | seeing where the menus of the app in front end, and nothing else | the folded notch stays short on the left, and its bb mark may cover the last menu of an app that has many |
 
 After you allow the screen, macOS starts Psst again. The gear → **First steps** brings the page back at any time.
 

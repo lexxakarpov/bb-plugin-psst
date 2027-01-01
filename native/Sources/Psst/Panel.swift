@@ -208,17 +208,15 @@ final class PanelController {
 
     /// Nobody tells when something comes or goes there.
     private func lookBeside() {
-        guard model.layer == .collapsed, !looking, let frame = place?.screen.frame, let primary = NSScreen.screens.first else { return }
-        // They are counted from the top.
-        let screen = CGRect(x: frame.minX, y: primary.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+        guard model.layer == .collapsed, !looking, let place, let primary = NSScreen.screens.first else { return }
+        // It is counted from the top.
+        let frame = place.screen.frame, screen = CGRect(x: frame.minX, y: primary.frame.maxY - frame.maxY, width: frame.width, height: frame.height), half = geometry.notchWidth / 2
         looking = true
-        neighbours.look(on: screen) { [weak self] seen in
+        Task { [weak self, neighbours, height = geometry.bandHeight] in
+            let free = await neighbours.free(around: place.center - half...place.center + half, on: screen, bar: height)
             guard let self else { return }
             looking = false
-            guard let place, place.screen.frame == frame else { return }
-            let half = geometry.notchWidth / 2
-            let free = MenuBar.free(around: place.center - half...place.center + half, on: screen, bar: geometry.bandHeight, icons: seen.icons, menus: seen.menus)
-            guard free != geometry.free else { return }
+            guard let free, self.place?.screen.frame == frame, free != geometry.free else { return }
             geometry.free = free
             if model.layer == .collapsed, geometry.layer == .collapsed { rest() }
         }

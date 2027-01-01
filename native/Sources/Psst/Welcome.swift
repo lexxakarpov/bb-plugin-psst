@@ -14,6 +14,8 @@ struct WelcomeView: View {
         }
     }
 
+    private static var screen: String { if #available(macOS 27, *) { "Show an agent what you see, and cover no icons." } else { "Show an agent what you see." } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Psst, bb is up here").font(.system(size: 20, weight: .semibold)).foregroundStyle(Ink.text)
@@ -25,11 +27,14 @@ struct WelcomeView: View {
                 Step(symbol: "mic", title: "Microphone", about: model.snapshot?.voice == nil ? "To talk instead of typing, turn voice on in bb first." : "Talk instead of typing.", done: model.permissions[.microphone] == .allowed) {
                     if model.snapshot?.voice == nil { Pill(title: "Open bb") { model.showInBB(nil) } } else { Consent(one: .microphone) }
                 }
-                Step(symbol: "camera.viewfinder", title: "Screen", about: model.permissions[.screen] == .refused ? "Switch Psst on in the list. macOS then starts it again." : "Show an agent what you see.", done: model.permissions[.screen] == .allowed) {
+                Step(symbol: "camera.viewfinder", title: "Screen", about: model.permissions[.screen] == .refused ? "Switch Psst on in the list. macOS then starts it again." : Self.screen, done: model.permissions[.screen] == .allowed) {
                     Consent(one: .screen)
                 }
-                Step(symbol: "menubar.rectangle", title: "Menu bar", about: model.permissions[.menus] == .refused ? Permissions.menusInSettings : "To see menus and icons, and cover none.", done: model.permissions[.menus] == .allowed) {
-                    Consent(one: .menus)
+                // Since macOS 27 the screen does for both (Neighbours.swift).
+                if #unavailable(macOS 27) {
+                    Step(symbol: "accessibility", title: "Accessibility", about: model.permissions[.menus] == .refused ? "Switch Psst on in the list." : "To see where menus end, and cover none.", done: model.permissions[.menus] == .allowed) {
+                        Consent(one: .menus)
+                    }
                 }
                 if let folder = model.settings?.projectsFolder {
                     Step(symbol: "folder", title: "Projects folder", about: "New projects get their folders in here.", done: false) { FolderPill(folder: folder, size: 12.5, height: 27) }

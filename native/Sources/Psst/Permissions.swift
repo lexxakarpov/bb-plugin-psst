@@ -47,11 +47,6 @@ final class Permissions {
         set { UserDefaults.standard.set(newValue, forKey: "askedForMenus") }
     }
 
-    /// Nothing smaller than full control tells where menus and icons are, and macOS says so there. Since 27.3 it is no longer called
-    /// Accessibility, and its list has no switches.
-    static var menusInSettings: String {
-        if #available(macOS 27.3, *) { "Press + there and choose Psst." } else { "Switch Psst on in the list." }
-    }
     static func openSettings(_ one: One) {
         // An app is in the list for the screen only once it has asked, and the entry can be gone since: removed there, or by
         // build.sh. If it is still there, this does nothing.
