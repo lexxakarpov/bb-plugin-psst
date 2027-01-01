@@ -45,7 +45,7 @@ struct MenuLayer: View {
 
     var body: some View {
         let _ = geometry.nudges
-        ZStack(alignment: .topLeading) {
+        Placed {
             if let kind = model.shownMenu, !kind.slidesOut, let anchor = anchor(of: kind) {
                 let width: CGFloat = switch kind {
                 case .project: 232
@@ -78,7 +78,7 @@ struct MenuLayer: View {
                 .onDisappear { geometry.card = .zero }
                 .transition(.scale(scale: 0.93, anchor: ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))
                 .frame(height: up ? max(0, anchor.minY - 7) : nil, alignment: .bottom)
-                .offset(x: kind == .settings ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7)
+                .hung(at: CGPoint(x: kind == .settings ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7))
                 .id(kind)
             }
         }
@@ -94,6 +94,17 @@ struct MenuLayer: View {
         }
     }
 }
+
+/// Puts each card where it says it belongs. It is really there then, and grows out of its own corner. One that is merely drawn
+/// at another place would grow out of the corner of the window, and so fly in from afar.
+private struct Placed: Layout {
+    struct Place: LayoutValueKey { static let defaultValue = CGPoint.zero }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for card in subviews { card.place(at: CGPoint(x: bounds.minX + card[Place.self].x, y: bounds.minY + card[Place.self].y), anchor: .topLeading, proposal: proposal) }
+    }
+}
+private extension View { func hung(at place: CGPoint) -> some View { layoutValue(key: Placed.Place.self, value: place) } }
 
 /// A filter field over a list of options. Arrows move, Enter picks, Esc closes.
 private struct OptionList<Option, Label: View>: View {

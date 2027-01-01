@@ -22,6 +22,7 @@
 
 **Fixed**
 
+- Menus open from the button they belong to, and no longer fly in from the side.
 - A message with a command or a file in it that has a hyphen in its name, such as “/code-review”, can be edited again.
 
 ## 0.2.2
