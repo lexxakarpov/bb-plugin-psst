@@ -76,6 +76,8 @@ struct MenuLayer: View {
                 .padding(6)
                 .frame(width: width)
                 .background { Card(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)) }
+                // SwiftUI hands a click that nothing here takes, as on a word or a ring, on to the chat below.
+                .contentShape(Rectangle()).onTapGesture {}
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { geometry.card = $0 }
                 .onDisappear { geometry.card = .zero }
                 .transition(.scale(scale: 0.93, anchor: ends ? .topTrailing : up ? .bottomLeading : .topLeading).combined(with: .opacity))

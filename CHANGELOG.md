@@ -24,6 +24,7 @@
 **Fixed**
 
 - Menus open from the button they belong to, and no longer fly in from the side.
+- A click on a word or on the context ring in a menu no longer reaches the chat behind it, where it could open a message for editing.
 - On macOS 27 the folded notch covered icons in the menu bar, and the signs macOS shows before them, such as the music that is
   playing. macOS no longer tells where they are. If Psst may record the screen, it now looks at a picture of the menu bar alone
   once a second; otherwise only the dot stands on the right. Accessibility is no longer needed there, and not asked for.
