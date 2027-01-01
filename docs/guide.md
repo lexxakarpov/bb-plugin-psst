@@ -64,6 +64,10 @@ with more or less effort, from its next turn on. Its provider stays: for a model
 the effort stand **Fast mode**, if there is one, and what its agent may do by itself. What you choose of these two goes along
 with your next message, as in bb.
 
+**Context.** The ring to the left of the model shows how much of its context the agent has used. It is orange from 75 % on and red
+from 90 % on: soon the agent sums up what came before and goes on with that. Point at it for the numbers, or find them at the foot
+of the list of models. Without a ring, the agent has not said yet.
+
 **Wide window.** The arrows at the top left, beside the button for the sidebar, or **⌥]**, make the window 1.6 times as
 wide, and narrow again. It stays as you left it. A narrow window also widens by itself for as long as chats, files or pages
 stand side by side, and already when you hold a thread over a place beside the open chat, before you let go. Take it away

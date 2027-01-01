@@ -144,18 +144,52 @@ final class WordButton: NSView {
     }
 }
 
-/// What works in a chat. A click offers the others.
+/// A ring that fills as the context of an agent does.
+final class RingLayer: CALayer {
+    static let size: CGFloat = 11
+    private let track = CAShapeLayer(), fill = CAShapeLayer()
+    override init() {
+        super.init()
+        let wide: CGFloat = 2.5
+        bounds.size = CGSize(width: Self.size, height: Self.size)
+        let middle = CGPoint(x: Self.size / 2, y: Self.size / 2), path = CGMutablePath()
+        // From the top, and round with the clock. The view it stands in counts from the top as well.
+        path.addArc(center: middle, radius: (Self.size - wide) / 2, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: false)
+        for shape in [track, fill] {
+            (shape.path, shape.fillColor, shape.lineWidth, shape.lineCap) = (path, nil, wide, .round)
+            shape.actions = ["strokeEnd": NSNull(), "strokeColor": NSNull()]
+            addSublayer(shape)
+        }
+        track.strokeColor = Paint.white(0.18)
+    }
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { nil }
+    override func action(forKey event: String) -> (any CAAction)? { nil }
+
+    func show(_ context: ContextUse, lit: Bool) {
+        // The round end alone would already look like a few percent.
+        (fill.strokeEnd, fill.isHidden) = (max(context.share, 0.01), context.percent == 0)
+        fill.strokeColor = switch context.level {
+        case .usual: lit ? Paint.white(0.94) : Paint.soft
+        case .high: NSColor(Ink.risk).cgColor
+        case .full: NSColor(Look.failed).cgColor
+        }
+    }
+}
+
+/// What works in a chat, and how full its head is. A click offers the others.
 @MainActor
 final class RunsButton: NSView {
     static let height: CGFloat = 22, margin: CGFloat = 7
-    private let ground = PlainLayer(), name = LabelLayer(), effort = LabelLayer()
+    private let ground = PlainLayer(), name = LabelLayer(), effort = LabelLayer(), ring = RingLayer()
     private var area: NSTrackingArea?, down = false
     private let action: () -> Void
     private var hovering = false { didSet { if hovering != oldValue { paint() } } }
     /// Its menu is open.
     var held = false { didSet { if held != oldValue { paint() } } }
-    /// Of the words alone. They stand where they would stand without a button.
-    var width: CGFloat { name.width + (effort.width > 0 ? 5 + effort.width : 0) }
+    /// Of what stands in it. It stands where it would stand without a button.
+    var width: CGFloat { lead + name.width + (effort.width > 0 ? 5 + effort.width : 0) }
+    private var lead: CGFloat { context == nil ? 0 : RingLayer.size + 6 }
 
     init(action: @escaping () -> Void) {
         self.action = action
@@ -165,7 +199,7 @@ final class RunsButton: NSView {
         ground.cornerRadius = Self.height / 2
         ground.backgroundColor = Paint.hover
         ground.opacity = 0
-        for next in [ground, name, effort] { layer?.addSublayer(next) }
+        for next in [ground, name, effort, ring] { layer?.addSublayer(next) }
         hint("")
         setAccessibilityElement(true)
         setAccessibilityRole(.popUpButton)
@@ -175,19 +209,26 @@ final class RunsButton: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    func hint(_ keys: String) { toolTip = "Change the model" + keys }
-    private var words = ("", "")
-    func show(_ model: String, _ level: String) {
-        guard words != (model, level) else { return }
-        words = (model, level)
-        setAccessibilityLabel("Model: \(model) \(level)")
+    func hint(_ keys: String) { self.keys = keys; explain() }
+    private var keys = ""
+    private func explain() {
+        let filled = context.map { "Context: \($0.percent)% used, \($0.words) tokens" }
+        toolTip = ["Change the model" + keys, filled].compactMap { $0 }.joined(separator: "\n")
+        setAccessibilityLabel(["Model: \(words.0) \(words.1)", filled].compactMap { $0 }.joined(separator: ". "))
+    }
+    private var words = ("", ""), context: ContextUse?
+    func show(_ model: String, _ level: String, _ context: ContextUse?) {
+        guard words != (model, level) || context != self.context else { return }
+        (words, self.context) = ((model, level), context)
+        explain()
         paint()
     }
     func put(right: CGFloat, middle: CGFloat) {
         frame = CGRect(x: right - width - Self.margin, y: middle - Self.height / 2, width: width + 2 * Self.margin, height: Self.height)
         ground.frame = bounds
-        name.place(CGPoint(x: Self.margin, y: Self.height / 2 - 7.5))
-        effort.place(CGPoint(x: Self.margin + name.width + 5, y: Self.height / 2 - 7.5))
+        ring.position = CGPoint(x: Self.margin + RingLayer.size / 2, y: Self.height / 2)
+        name.place(CGPoint(x: Self.margin + lead, y: Self.height / 2 - 7.5))
+        effort.place(CGPoint(x: Self.margin + lead + name.width + 5, y: Self.height / 2 - 7.5))
     }
     private func paint() {
         let lit = hovering || held
@@ -195,6 +236,8 @@ final class RunsButton: NSView {
             name.write(Paint.words(words.0, .systemFont(ofSize: 12), lit ? Paint.white(0.94) : Paint.soft))
             effort.write(Paint.words(words.1, .systemFont(ofSize: 12), lit ? Paint.soft : Paint.faint))
             ground.opacity = lit ? down ? 1.6 : 1 : 0
+            ring.isHidden = context == nil
+            if let context { ring.show(context, lit: lit) }
         }
     }
     override func updateTrackingAreas() {
@@ -278,6 +321,7 @@ final class HeadView: NSView {
     struct Face: Equatable {
         /// `worktree`: the branch of the copy of the project it works in.
         var thread = "", title = "", project = "", worktree = "", model = "", effort = ""
+        var context: ContextUse?
         var status = ThreadStatus.idle, background = false, unread = false, forking = false
         /// The new name so far, while it is being changed.
         var typed: String?
@@ -342,7 +386,7 @@ final class HeadView: NSView {
             // Out of sight while the name is being changed, it still says how much room the new one takes.
             name.write(Paint.words(next.typed.map { $0.isEmpty ? NameField.empty : $0 } ?? next.title, .systemFont(ofSize: 13, weight: .semibold), Paint.white(1)))
             project.write(Paint.words(next.project, .systemFont(ofSize: 12), Paint.faint))
-            runs.show(next.model, next.effort)
+            runs.show(next.model, next.effort, next.context)
             runs.held = next.choosing
             back.isHidden = !goesBack
             close.isHidden = !next.several && next.file == nil

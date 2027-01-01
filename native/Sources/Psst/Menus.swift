@@ -56,7 +56,7 @@ struct MenuLayer: View {
                 case .settings: 334
                 case .attach: 0
                 }
-                let tallest: CGFloat = kind == .model || kind == .runs ? 448 : 370, below = geometry.maxHeight + 50 - anchor.maxY
+                let tallest: CGFloat = kind == .model ? 448 : kind == .runs ? 492 : 370, below = geometry.maxHeight + 50 - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
                 let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind == .runs
                 Group {
@@ -384,8 +384,36 @@ private struct RunsMenu: View {
                 if let mode = ahead.mode { Allowance(provider: ahead.model?.providerId, mode: mode, modes: ahead.modes, pick: model.goOn(allowing:)) }
                 Text("From the next turn on").font(.system(size: 11)).foregroundStyle(Ink.faint)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
+                if let context = model.pinnedId.flatMap(model.chat(of:))?.context {
+                    Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8)
+                    Filling(context: context)
+                }
             }
         }
+    }
+}
+
+/// How full the head of the agent is: the ring beside the model, with its numbers.
+private struct Filling: View {
+    let context: ContextUse
+    var body: some View {
+        let tint = switch context.level { case .usual: Ink.soft; case .high: Ink.risk; case .full: Look.failed }
+        VStack(spacing: 11) {
+            HStack(spacing: 5) {
+                Text("Context").foregroundStyle(Ink.faint)
+                Spacer(minLength: 8)
+                Text(context.words).foregroundStyle(Ink.faint)
+                Text("\(context.percent)%").foregroundStyle(tint)
+            }
+            .font(.system(size: 11.5, weight: .medium)).monospacedDigit()
+            GeometryReader { place in
+                Capsule().fill(Ink.hover).overlay(alignment: .leading) { Capsule().fill(tint.opacity(0.9)).frame(width: context.percent == 0 ? 0 : max(5, place.size.width * context.share)) }
+            }
+            .frame(height: 5)
+        }
+        .padding(.horizontal, 10).padding(.top, 7).padding(.bottom, 9)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Context: \(context.percent)% used, \(context.words) tokens")
+        .help("What the agent still has in mind of this thread. When there is no room left, it is summed up and goes on with that.")
     }
 }
 

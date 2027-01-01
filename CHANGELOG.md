@@ -12,6 +12,8 @@
 - **Fast mode.** Where the provider and the model offer it, the list of models has a switch for it, between the effort and the
   permissions: for a new task, and for an open thread from its next message on. While it is on, “Fast” stands beside the effort.
   As in bb, the choice is kept for each provider, and a model without it goes back to the usual speed.
+- **Context.** A small ring beside the model of an open thread shows how full the context of its agent is. It turns orange at 75 %
+  and red at 90 %, as in bb. The numbers stand at the foot of the list of models.
 
 ## 0.2.2
 

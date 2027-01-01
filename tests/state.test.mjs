@@ -104,6 +104,23 @@ test("what an agent may be allowed to do is what it knows, up to the limit of th
   assert.deepEqual([mode, modes], ["auto", ["accept-edits", "full"]]);
 });
 
+test("a chat tells how full the head of its agent is, as far as the provider has said", async () => {
+  const usage = { usedTokens: 86_400, modelContextWindow: 200_000, estimated: false };
+  const sdk = {
+    projects: { list: async () => [] },
+    threads: {
+      get: async () => ({ id: "thr", title: "Thread", projectId: "p", providerId: "claude", status: "idle", canEditMessages: true }),
+      timeline: async () => ({ rows: [], timelinePage: { olderCursor: null }, contextWindowUsage: said }),
+      interactions: { list: async () => [] }, queuedMessages: { list: async () => [] }, defaultExecutionOptions: async () => null,
+    },
+  };
+  let said = usage;
+  const state = new State({ pluginId: "psst", sdk, log: { warn() {} } }, () => {});
+  assert.deepEqual((await state.chat("thr")).context, { used: 86_400, size: 200_000 });
+  said = null;
+  assert.equal((await state.chat("thr")).context, null);
+});
+
 test("a tagged thread goes to bb with its title and its project", async () => {
   const row = (id, title, more) => ({ id, title, projectId: "p", visibility: "visible", archivedAt: null, parentThreadId: null, status: "idle", lastReadAt: 1, latestAttentionAt: 0, updatedAt: 1, activity: quiet, ...more });
   const sdk = {

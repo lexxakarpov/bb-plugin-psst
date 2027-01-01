@@ -116,6 +116,8 @@ export interface Chat {
   tiers: Tier[] | null;
   /** The machine it works on. */
   hostId: string | null;
+  /** How many tokens its agent has in mind, and how many it can. Null: its provider has not said. */
+  context: { used: number; size: number } | null;
   /** Its agent can go back to an earlier message. */
   editable: boolean;
   items: ChatItem[];
@@ -548,6 +550,7 @@ export class State {
     await this.nameThreads(items);
     const named = namedIn(waiting);
     await Promise.all([this.learn([...mentionedThreads(named.text), ...named.threads]), this.namePlugins(named.plugins)]);
+    const usage = ("contextWindowUsage" in timeline && timeline.contextWindowUsage) || null;
     const host = ("environment" in thread && thread.environment?.hostId) || null;
     return {
       id: thread.id,
@@ -561,6 +564,7 @@ export class State {
       tier: options?.serviceTier ?? null,
       tiers: !this.fast ? [] : (options && this.speeds.get(speedKey(host, thread.providerId, options.model))) ?? this.speeds.get(speedKey(host, thread.providerId)) ?? null,
       hostId: host,
+      context: usage && { used: usage.usedTokens, size: usage.modelContextWindow },
       editable: thread.canEditMessages,
       items,
       before: "timelinePage" in timeline ? timeline.timelinePage.olderCursor : null,

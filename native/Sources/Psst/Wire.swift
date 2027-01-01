@@ -317,6 +317,8 @@ struct Chat: Decodable, Equatable {
     var tier: String?, tiers: [Tier]?
     /// The machine it works on.
     var hostId: String?
+    /// How full the head of its agent is. Nil: its provider has not said.
+    var context: ContextUse?
     /// Its agent can go back to an earlier message.
     let editable: Bool
     var items: [ChatItem]

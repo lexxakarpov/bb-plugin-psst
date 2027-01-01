@@ -71,7 +71,7 @@ final class BoardView: FlatView {
             let project = chat?.projectName ?? info?.projectName ?? ""
             tile.head.show(.init(
                 thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", project: project == "Personal" ? "" : project, worktree: info?.worktree ?? "",
-                model: runs?.model ?? "", effort: Effort.words(runs?.effort, runs?.speed), status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
+                model: runs?.model ?? "", effort: Effort.words(runs?.effort, runs?.speed), context: chat?.context, status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
                 forking: model.forking == thread, typed: model.renaming.flatMap { $0.id == thread ? $0.name : nil },
                 front: id == front, several: several, first: id == first, movable: movable, keys: keys, choosing: model.menu == .runs && thread == model.pinnedId))
             tile.stand(front: !several || id == front, waits: thread != id, taken: model.carriedId == thread, shown)
