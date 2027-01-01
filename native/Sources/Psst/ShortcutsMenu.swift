@@ -40,7 +40,7 @@ private struct TextButton: View {
     var symbol: String?
     let tint: Color
     let action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
@@ -56,7 +56,7 @@ private struct TextButton: View {
 struct ShortcutRow: View {
     @Environment(IslandModel.self) private var model
     let action: Shortcuts.Action
-    @State private var hovering = false
+    @Kept private var hovering = false
     private var recording: IslandModel.Recording? { model.recording.flatMap { $0.action == action ? $0 : nil } }
 
     var body: some View {
@@ -99,7 +99,7 @@ private struct Explanation: View {
     @Environment(IslandModel.self) private var model
     let recording: IslandModel.Recording
     /// Nothing has come for a while. Keys that belong to macOS or to another app never get here.
-    @State private var silent = false
+    @Kept private var silent = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(words).font(.system(size: 11.5)).foregroundStyle(recording.verdict == nil ? Ink.soft : Ink.status(.needs)).fixedSize(horizontal: false, vertical: true)
@@ -132,7 +132,7 @@ private struct KeyChip: View {
     let text: String
     var faint = false, warns = false, waits = false
     let action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             Text(text).font(.system(size: 12, weight: .medium)).lineLimit(1).fixedSize()

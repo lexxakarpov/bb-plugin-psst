@@ -7,11 +7,11 @@ struct AskCard: View {
     let ask: Ask
     let thread: String
     /// The question that is seen now.
-    @State private var at = 0
-    @State private var selected: [String: Set<String>] = [:]
-    @State private var texts: [String: String] = [:]
+    @Kept private var at = 0
+    @Kept private var selected: [String: Set<String>] = [:]
+    @Kept private var texts: [String: String] = [:]
     /// The answer is on its way.
-    @State private var sent = false
+    @Kept private var sent = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -158,8 +158,8 @@ private struct SecretsForm: View {
     @Environment(IslandModel.self) private var model
     let ask: Ask, thread: String
     let send: ([String: Any]) -> Void, dismiss: () -> Void
-    @State private var values: [String: String] = [:]
-    @State private var shown: Set<String> = []
+    @Kept private var values: [String: String] = [:]
+    @Kept private var shown: Set<String> = []
     @FocusState private var typing: String?
     private var complete: Bool { ask.questions.allSatisfy { !(values[$0.id] ?? "").isEmpty } }
 
@@ -254,7 +254,7 @@ private struct AskCode: View {
 private struct AskButton: View {
     let title: String, strong: Bool, action: () -> Void
     init(_ title: String, strong: Bool = false, action: @escaping () -> Void) { (self.title, self.strong, self.action) = (title, strong, action) }
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(strong ? Color.black : Ink.text).lineLimit(1).fixedSize()
@@ -267,7 +267,7 @@ private struct AskButton: View {
 private struct AskGlyph: View {
     let symbol: String, help: String, action: () -> Void
     init(_ symbol: String, _ help: String, action: @escaping () -> Void) { (self.symbol, self.help, self.action) = (symbol, help, action) }
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(hovering ? Ink.text : Ink.faint).frame(width: 24, height: 24).contentShape(Rectangle())
@@ -278,7 +278,7 @@ private struct AskGlyph: View {
 /// An answer to choose. What explains it goes on in the same line.
 private struct AskOption: View {
     let option: Choice, on: Bool, box: Bool, wide: Bool, action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {

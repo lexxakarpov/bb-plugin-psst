@@ -493,7 +493,7 @@ private struct ReplyField: View {
 /// Stands above a message that is being changed, and says what will come of it.
 private struct EditLine: View {
     @Environment(IslandModel.self) private var model
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(words).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)

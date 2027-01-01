@@ -29,7 +29,7 @@ struct ComposerView: View {
 
     /// With a sidebar the threads are there and nowhere else.
     private var listed: Bool { !model.makesRoom && !model.threads.isEmpty }
-    @State private var fold = Fold()
+    @Kept private var fold = Fold()
 
     var body: some View {
         let long = fold.isLong(model.draft, size: 17, titleOf: model.name(of:)), highlights = highlights
@@ -210,7 +210,7 @@ struct SendCluster: View {
     /// Of the new thread, or of the open one.
     let desk: Desk
     /// The button is still down, and what else there is hangs below it.
-    @State private var holding = false
+    @Kept private var holding = false
     private var menu: MenuKind { .send(desk) }
     private var open: Bool { model.menu == menu }
     private var stops: Bool { model.working && !model.canSend && !model.busy && !model.dictating }
@@ -268,8 +268,8 @@ private struct Grows: ButtonStyle {
     let open: Bool, offers: Bool
     /// True: it went down. False: it has been down for long enough.
     let held: (Bool) -> Void
-    @State private var size: CGFloat = 1
-    @State private var wait: Task<Void, Never>?
+    @Kept private var size: CGFloat = 1
+    @Kept private var wait: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var still
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(still ? 1 : size)

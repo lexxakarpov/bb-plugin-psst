@@ -121,12 +121,12 @@ struct InlinePage: View {
     var whole = false
     @Environment(Geometry.self) private var geometry
     @Environment(\.asleep) private var asleep
-    @State private var fresh: PageContent?
-    @State private var height: CGFloat?
-    @State private var failure: String?
-    @State private var hovering = false
+    @Kept private var fresh: PageContent?
+    @Kept private var height: CGFloat?
+    @Kept private var failure: String?
+    @Kept private var hovering = false
     /// Something in it has been unfolded, and now it is too long. It does not shut under the pointer for that.
-    @State private var grown = false
+    @Kept private var grown = false
     private var ready: PageContent? { model.media.knownPage(part, in: thread).flatMap { $0.markdown || WebPage.isKept($0, whole) ? $0 : nil } }
 
     /// As in bb, a page up to this height is shown as it is. Of a longer one there is so much to see.
@@ -184,7 +184,7 @@ struct InlinePage: View {
 /// Lies where a page fades away, and opens all of it.
 private struct WholePageButton: View {
     let action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             Text("Show the whole page").font(.system(size: 12, weight: .medium)).foregroundStyle(hovering ? Ink.soft : Ink.faint)

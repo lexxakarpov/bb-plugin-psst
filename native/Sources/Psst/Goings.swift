@@ -20,7 +20,7 @@ struct CountButton<Sign: View>: View {
     var tint: Color?
     let help: String, label: String
     @ViewBuilder let sign: (Color) -> Sign
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         let lit = hovering || model.menu == menu, color = tint ?? (lit ? Ink.text : Ink.soft)
         Button { model.toggleMenu(menu) } label: {
@@ -45,7 +45,7 @@ struct MenuList<Rows: View>: View {
     var seen: String?
     @ViewBuilder let rows: Rows
     /// There are more above, and below.
-    @State private var beyond = [false, false]
+    @Kept private var beyond = [false, false]
     private static var most: CGFloat { 358 }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -97,9 +97,9 @@ struct GoingsMenu: View {
     @Environment(IslandModel.self) private var model
     let kind: Beside
     /// While the menu goes, it still says what it said.
-    @State private var last: [Going] = []
-    @State private var whole: String?
-    @State private var lit: String?
+    @Kept private var last: [Going] = []
+    @Kept private var whole: String?
+    @Kept private var lit: String?
     var body: some View {
         let now = model.goings.filter { $0.kind == kind }, all = now.isEmpty ? last : now
         MenuList(name: kind.name) {
@@ -124,7 +124,7 @@ private struct GoingRow: View {
     let going: Going, whole: Bool
     /// Shows all of its words, or one line of them again.
     let unfold: () -> Void
-    @State private var halting = false
+    @Kept private var halting = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -161,7 +161,7 @@ private struct GoingRow: View {
 private struct Lit<Label: View>: View {
     let help: String, action: () -> Void
     @ViewBuilder let label: (Bool) -> Label
-    @State private var hovering = false
+    @Kept private var hovering = false
     @Environment(\.isEnabled) private var works
     var body: some View {
         Button(action: action) {

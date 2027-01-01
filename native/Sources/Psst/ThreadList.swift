@@ -74,7 +74,7 @@ struct ThreadList: View {
         @Environment(IslandModel.self) private var model
         let project: String, name: String
         let count: Int
-        @State private var hovering = false
+        @Kept private var hovering = false
         var body: some View {
             Button { model.openComposer(in: project) } label: {
                 HStack(spacing: 6) {
@@ -101,7 +101,7 @@ struct ThreadList: View {
         let depth: Int, below: Int
         let showsProject: Bool
         let beside: Bool
-        @State private var hovering = false
+        @Kept private var hovering = false
         /// It is in the window, and the one in front there.
         private var open: Bool { beside && model.desk == .chat && (front || model.tiles?.contains(thread.id) == true) }
         private var front: Bool { model.pinnedId == thread.id }

@@ -10,10 +10,10 @@ private struct Press: ViewModifier {
     /// Taken somewhere with the button down.
     let carry: ((Carry) -> Void)?
     @GestureState private var down = false
-    @State private var timer: Task<Void, Never>?
+    @Kept private var timer: Task<Void, Never>?
     /// It was held long enough, or the pointer has left: letting go is no click any more.
-    @State private var over = false
-    @State private var carrying = false
+    @Kept private var over = false
+    @Kept private var carrying = false
 
     func body(content: Content) -> some View {
         content.contentShape(Rectangle())
@@ -71,14 +71,14 @@ struct HoldDot: View {
     var tap: () -> Void = {}
     /// Called once the change has been seen.
     let turn: () -> Void
-    @State private var hovering = false
-    @State private var held = false
-    @State private var popped = false
-    @State private var ring: CGFloat = 0
+    @Kept private var hovering = false
+    @Kept private var held = false
+    @Kept private var popped = false
+    @Kept private var ring: CGFloat = 0
     /// What the thread has just become. The dot shows it before bb has answered.
-    @State private var turned: ThreadStatus?
+    @Kept private var turned: ThreadStatus?
     /// The colour of the ring that has just let go.
-    @State private var burst: Color?
+    @Kept private var burst: Color?
     @Environment(\.accessibilityReduceMotion) private var still
     private static let size = Look.ring
 
@@ -135,7 +135,7 @@ struct HoldDot: View {
 /// The closed ring lets go of the dot and is gone.
 private struct Burst: View {
     let color: Color
-    @State private var gone = false
+    @Kept private var gone = false
     var body: some View {
         Circle().stroke(color, lineWidth: gone ? 0.4 : 1.5).scaleEffect(gone ? 1.85 : 1).opacity(gone ? 0 : 0.95)
             .onAppear { withAnimation(.easeOut(duration: 0.5)) { gone = true } }

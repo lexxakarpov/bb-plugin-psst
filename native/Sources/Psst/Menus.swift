@@ -128,7 +128,7 @@ private struct OptionList<Option, Label: View>: View {
     /// Enter on a name that is not in the list.
     var missing: () -> Void = {}
     @ViewBuilder let label: (Option) -> Label
-    @State private var cursor: String?
+    @Kept private var cursor: String?
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -169,7 +169,7 @@ struct OptionRows<Option, Label: View>: View {
     let pick: (Option) -> Void
     @ViewBuilder let label: (Option) -> Label
     /// Where the pointer lay when the rows came or moved under it. It means nothing until it is moved.
-    @State private var resting = NSEvent.mouseLocation
+    @Kept private var resting = NSEvent.mouseLocation
     private static var row: CGFloat { 29 }
 
     var body: some View {
@@ -253,8 +253,8 @@ private struct PlusMenu: View {
 
 private struct ProjectMenu: View {
     @Environment(IslandModel.self) private var model
-    @State private var query = ""
-    @State private var making: Making?
+    @Kept private var query = ""
+    @Kept private var making: Making?
     private enum Making { case new, folder }
     private var known: Bool { model.projects.contains { $0.label.localizedCaseInsensitiveCompare(query) == .orderedSame } }
 
@@ -290,7 +290,7 @@ private struct ProjectMenu: View {
 /// What Send does for whoever holds it, in the words bb has for that.
 private struct SendMenu: View {
     @Environment(IslandModel.self) private var model
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         // While the menu goes, it still says what it said.
         if let way = model.otherWay {
@@ -321,7 +321,7 @@ private struct WorkspaceMenu: View {
     private struct Row: View {
         @Environment(IslandModel.self) private var model
         let one: Workspace, chosen: Bool
-        @State private var hovering = false
+        @Kept private var hovering = false
         var body: some View {
             Button { model.pick(workspace: one); model.closeMenu() } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
@@ -347,7 +347,7 @@ private struct WorkspaceMenu: View {
 private struct Onward: View {
     let symbol: String, weight: Font.Weight, name: String
     let action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
@@ -367,7 +367,7 @@ private struct Onward: View {
 /// A name is enough: the folder is the one in the settings. Or one that is there already is chosen in its place.
 private struct NewProject: View {
     @Environment(IslandModel.self) private var model
-    @State var name: String
+    @Kept var name: String
     let choose: () -> Void
     var body: some View {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines), isPath = typed.hasPrefix("/") || typed.hasPrefix("~")
@@ -391,7 +391,7 @@ private struct NewProject: View {
     private struct Place: View {
         @Environment(IslandModel.self) private var model
         let folder: String, name: String
-        @State private var hovering = false
+        @Kept private var hovering = false
         var body: some View {
             Button { model.onChooseFolder?() } label: {
                 Text(folder + "/" + name).font(.system(size: 11)).foregroundStyle(hovering ? Ink.text : Ink.faint).lineLimit(1).truncationMode(.middle).contentShape(Rectangle())
@@ -405,7 +405,7 @@ private struct NewProject: View {
 /// bb runs on another machine, and this Mac cannot show the folders there.
 private struct FolderPath: View {
     @Environment(IslandModel.self) private var model
-    @State private var path = ""
+    @Kept private var path = ""
     var body: some View {
         let typed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 3) {
@@ -441,8 +441,8 @@ private struct Asked: View {
 
 private struct ModelMenu: View {
     @Environment(IslandModel.self) private var model
-    @State private var query = ""
-    @State private var tab: String?
+    @Kept private var query = ""
+    @Kept private var tab: String?
 
     private var models: [Model] { model.models.filter { !$0.isAlias && $0.works(in: model.project) } }
     private var providers: [(id: String, name: String)] {
@@ -492,7 +492,7 @@ private struct ModelMenu: View {
 /// What an open thread goes on with.
 private struct RunsMenu: View {
     @Environment(IslandModel.self) private var model
-    @State private var query = ""
+    @Kept private var query = ""
     var body: some View {
         if let ahead = model.ahead {
             let tier = model.pinnedId.flatMap(model.tier(of:)), tiers = model.pinnedId.flatMap(model.tiers(of:)) ?? []
@@ -530,7 +530,7 @@ private struct MenuMarks {
 private struct MarksLine<Content: View>: View {
     let marks: MenuMarks?, high: CGFloat
     @ViewBuilder let content: Content
-    @State private var pointed = false
+    @Kept private var pointed = false
     private var tells: Bool { pointed && context != nil }
     private var fast: Tier? { marks?.fast }
     private var context: ContextUse? { marks?.context }
@@ -556,7 +556,7 @@ private struct MarksLine<Content: View>: View {
     /// Filled: it is fast. Another click, and it goes at the usual speed.
     private struct Bolt: View {
         let tier: Tier, on: Bool, action: () -> Void
-        @State private var hovering = false
+        @Kept private var hovering = false
         var body: some View {
             Button(action: action) {
                 Image(systemName: on ? Marks.fast : Marks.usual).font(.system(size: Marks.sign, weight: .medium)).contentTransition(.symbolEffect(.replace))
@@ -611,7 +611,7 @@ private struct Scale<Level: Hashable>: View {
     /// Has a sign beside the title, and says when the pointer is on it.
     var explain: ((Bool) -> Void)?
     let pick: (Level) -> Void
-    @State private var pointed: Level?
+    @Kept private var pointed: Level?
 
     var body: some View {
         let shown = pointed ?? level, reach = levels.firstIndex(of: shown) ?? 0, tint = tint(shown)
@@ -662,8 +662,8 @@ private struct Allowance: View {
     @Environment(Geometry.self) private var geometry
     let provider: String?, mode: Mode, modes: [Mode]
     let pick: (Mode) -> Void
-    @State private var explains = false
-    @State private var end: CGFloat = 0
+    @Kept private var explains = false
+    @Kept private var end: CGFloat = 0
     private static let width: CGFloat = 250
     var body: some View {
         Scale(title: "Permissions", levels: modes, level: mode, tint: { $0 == .full ? Ink.risk : Ink.soft }, name: \.name, about: { $0.about(for: provider) },
@@ -709,7 +709,7 @@ private struct Info: View {
     static let space = "settings", width: CGFloat = 216
     let text: String
     @Environment(\.explain) private var explain
-    @State private var at: CGFloat = 0
+    @Kept private var at: CGFloat = 0
     var body: some View {
         InfoSign { explain($0 ? Said(text: text, at: at) : nil) }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).midY } action: { at = $0 }
@@ -719,7 +719,7 @@ private struct Info: View {
 }
 private struct InfoSign: View {
     let pointed: (Bool) -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Image(systemName: "info.circle").font(.system(size: 10.5)).foregroundStyle(hovering ? Ink.text : Ink.faint).opacity(hovering ? 1 : 0.7)
             .frame(width: 20, height: 26).contentShape(Rectangle())
@@ -753,7 +753,7 @@ private struct SettingName: View {
 private struct SettingsMenu: View {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
-    @State private var said: Info.Said?
+    @Kept private var said: Info.Said?
     var body: some View {
         // All of it at once, unless the screen is a very low one.
         ScrollView { page }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)
@@ -804,7 +804,7 @@ private struct SettingsMenu: View {
     private struct Row: View {
         let name: SettingName, on: Bool
         let flip: () -> Void
-        @State private var hovering = false
+        @Kept private var hovering = false
         var body: some View {
             Button(action: flip) {
                 HStack(spacing: 9) {
@@ -827,7 +827,7 @@ private struct SettingsMenu: View {
 private struct NewVersion: View {
     @Environment(IslandModel.self) private var model
     let update: Update
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
@@ -853,9 +853,9 @@ private struct NewVersion: View {
 /// Takes Psst out of the notch. Only bb can bring it back, so that is said first.
 private struct TurnOff: View {
     @Environment(IslandModel.self) private var model
-    @State private var asks = false
-    @State private var hovering = false
-    @State private var pointed = false
+    @Kept private var asks = false
+    @Kept private var hovering = false
+    @Kept private var pointed = false
     var body: some View {
         Button { asks.toggle() } label: {
             HStack(spacing: 9) {
@@ -889,7 +889,7 @@ private struct TurnOff: View {
 private struct MoreRow: View {
     let title: String, symbol: String, note: String
     let action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
@@ -927,8 +927,8 @@ struct FolderPill: View {
     @Environment(IslandModel.self) private var model
     let folder: String
     var size: CGFloat = 12, height: CGFloat = 22
-    @State private var text: String?
-    @State private var hovering = false
+    @Kept private var text: String?
+    @Kept private var hovering = false
     @FocusState private var typing: Bool
     var body: some View {
         Group {
@@ -976,7 +976,7 @@ struct FolderPill: View {
 private struct SideChats: View {
     @Environment(IslandModel.self) private var model
     let beside: Bool
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button { model.set("sideChat", beside ? "below" : "beside") } label: {
             HStack(spacing: 9) {
@@ -1006,7 +1006,7 @@ private struct SideChats: View {
 /// How dark the glass is. The window shows it at once, so there is no number to read.
 private struct Darkness: View {
     @Environment(IslandModel.self) private var model
-    @State private var hovering = false
+    @Kept private var hovering = false
     private static let track: CGFloat = 126, knob: CGFloat = 14
     var body: some View {
         let step = model.darkness, reach = (Self.track - Self.knob) * CGFloat(step) / CGFloat(IslandModel.darkest)
@@ -1039,8 +1039,8 @@ private struct Darkness: View {
 private struct ReadAfter: View {
     @Environment(IslandModel.self) private var model
     let seconds: Double
-    @State private var text = ""
-    @State private var hovering = false
+    @Kept private var text = ""
+    @Kept private var hovering = false
     @FocusState private var typing: Bool
     private static let most = 3600.0
 

@@ -109,7 +109,7 @@ struct FoldedView: View {
 /// Beside what has just been said.
 private struct UndoButton: View {
     let action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             Text("Undo").font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.text).fixedSize()
@@ -164,7 +164,7 @@ struct LiveView: View {
     @Environment(IslandModel.self) private var model
     @Environment(Geometry.self) private var geometry
     /// It was there a moment ago and is still fading.
-    @State private var lingers = false
+    @Kept private var lingers = false
     private var seen: Bool { model.layer == .live || lingers }
 
     var body: some View {
@@ -216,10 +216,10 @@ struct LiveView: View {
     /// all of them would be drawn anew, frame by frame, for every letter typed in the window.
     private struct Subtitles: View {
         let text: String, faint: Bool, seen: Bool
-        @State private var full: CGFloat = 17
+        @Kept private var full: CGFloat = 17
         /// So many letters have come, and those before `known` were there already.
-        @State private var come = 0.0
-        @State private var known = 0
+        @Kept private var come = 0.0
+        @Kept private var known = 0
         private static let visible: CGFloat = 36
         var body: some View {
             Color.clear.frame(height: min(full, Self.visible))

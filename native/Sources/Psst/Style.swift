@@ -51,7 +51,7 @@ struct IconButton: View {
     /// So far its sign is turned: a plus is a cross then.
     var turn: Angle = .zero
     let action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     /// A symbol is centred together with what sticks out of it: a pencil at the top, a tail at the foot. So the bodies of these
     /// stand a point off their neighbours.
     private static let shifts: [String: CGFloat] = ["square.and.pencil": -1, "plus.bubble": 1]
@@ -88,8 +88,8 @@ struct Chip: View {
     let open: Bool
     let help: String
     let action: () -> Void
-    @State private var hovering = false
-    @State private var pop = false
+    @Kept private var hovering = false
+    @Kept private var pop = false
 
     var body: some View {
         Button(action: action) {
@@ -135,7 +135,7 @@ private struct Shimmer: ViewModifier {
             .animation(.easeOut(duration: 0.25), value: on)
     }
     private struct Sweep: View {
-        @State private var run = false
+        @Kept private var run = false
         var body: some View {
             GeometryReader { box in
                 LinearGradient(colors: [.white.opacity(0), .white, .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
@@ -185,7 +185,7 @@ struct Flow: Layout {
 struct Spinner: View {
     var size: CGFloat = 13
     var color = Color.white
-    @State private var turn = false
+    @Kept private var turn = false
     @Environment(\.asleep) private var asleep
     var body: some View {
         Circle().trim(from: 0, to: 0.7)

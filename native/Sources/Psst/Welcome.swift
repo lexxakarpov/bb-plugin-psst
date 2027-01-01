@@ -96,7 +96,7 @@ private struct Pill: View {
     let title: String
     var strong = false
     let action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(strong ? Color.black : Ink.text)

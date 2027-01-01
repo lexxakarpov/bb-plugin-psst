@@ -4,7 +4,7 @@ import SwiftUI
 /// The button in the field that says messages wait for the agent, beside those of what goes on. It is red if one could not go.
 struct WaitsButton: View {
     @Environment(IslandModel.self) private var model
-    @State private var pops = 0
+    @Kept private var pops = 0
     private struct News: Equatable { let chat: String?, count: Int }
     var body: some View {
         let rows = model.chat?.queue ?? [], failed = rows.count(where: \.failed), wrong = failed > 0 ? ", \(failed) \(Waits.failed)" : ""
@@ -20,10 +20,10 @@ struct WaitsButton: View {
 struct WaitsMenu: View {
     @Environment(IslandModel.self) private var model
     /// While the menu goes, it still says what it said.
-    @State private var last: [Queued] = []
+    @Kept private var last: [Queued] = []
     /// The one the pointer has taken hold of, and how far it is from its place.
-    @State private var drag: (id: String, way: CGFloat)?
-    @State private var lit: String?
+    @Kept private var drag: (id: String, way: CGFloat)?
+    @Kept private var lit: String?
 
     var body: some View {
         let now = model.chat?.queue ?? [], rows = now.isEmpty ? last : now
@@ -78,7 +78,7 @@ private struct WaitRow: View {
     @Environment(IslandModel.self) private var model
     /// `place`: where it stands, or would if it were let go now. `rests`: none of them is being dragged.
     let row: Queued, place: Int, thread: String, held: Bool, rests: Bool
-    @State private var hovering = false
+    @Kept private var hovering = false
 
     private static let line: CGFloat = 31, reason: CGFloat = 18, number: CGFloat = 12
     /// Where the words begin.
@@ -138,7 +138,7 @@ private struct WaitRow: View {
 /// Something to do with a message, as a sign in its line.
 private struct Does: View {
     let name: String, sign: String, help: String, action: () -> Void
-    @State private var hovering = false
+    @Kept private var hovering = false
     init(_ words: (name: String, sign: String, about: String), action: @escaping () -> Void) { (name, sign, help, self.action) = (words.name, words.sign, "\(words.name). \(words.about)", action) }
     var body: some View {
         Button(action: action) {

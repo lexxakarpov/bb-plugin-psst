@@ -6,7 +6,7 @@ import SwiftUI
 struct Gauges: View {
     let limits: [Limits]
     /// The one under the pointer.
-    @State private var looked: Stretch.ID?
+    @Kept private var looked: Stretch.ID?
     static let height = Look.foot
 
     private struct Stretch: Identifiable, Equatable {
