@@ -1,5 +1,5 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { MODES } from "bb-plugin-quiet-home/core";
+import { modeOf, MODES } from "bb-plugin-quiet-home/core";
 import { createProject, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-home/server";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
@@ -14,7 +14,7 @@ import { type Mark, mark, mentionsIn } from "./mentions.ts";
 import type { News } from "./news.ts";
 import { openInBB } from "./open.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
-import { modeOf, onQueue, queueAction } from "./queue.ts";
+import { onQueue, queueAction } from "./queue.ts";
 import { type PsstSettings, settingsPatch } from "./settings.ts";
 import type { SeenElsewhere } from "./seen.ts";
 import type { State } from "./state.ts";

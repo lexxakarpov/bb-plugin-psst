@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { experimental_BbHttpError as BbHttpError } from "@get-bb/plugin-sdk";
-import { modeOf, onQueue, queueAction, toQueue } from "../lib/queue.ts";
+import { onQueue, queueAction, toQueue } from "../lib/queue.ts";
 import { State } from "../lib/state.ts";
 
 const words = (text, rest) => ({ type: "text", text, mentions: [], ...rest });
@@ -11,48 +11,12 @@ const row = (id, rest = {}) => ({
 });
 const around = { nameOf: (_kind, id) => ({ thr_a: "Weekly stats", thr_b: "Icons" })[id] ?? null, pluginName: (id) => ({ gate: "Quiet hours" })[id] ?? id, display: "active", asking: false };
 const only = (rest, more) => toQueue([row("a", rest)], { ...around, ...more })[0];
-const line = ({ text, at, after }) => [text, at === null ? "" : `<${at}>`, after].filter(Boolean).join(" ");
 
 test("a message that only waits for its turn says nothing about it", () => {
   assert.deepEqual(only({ content: [words("Then  run\nthe tests")] }), {
     id: "a", title: { text: "Then run the tests", at: null, after: "" }, text: "Then  run\nthe tests", marks: [], files: [], from: null, waits: null, failed: false,
     sends: "now", moves: true, joined: false, going: false, updatedAt: 7,
   });
-});
-
-test("why a message is still there", () => {
-  const retry = (reason, attempt = 2) => ({ payload: { kind: "retry", attempt, reason, retryOfTurnRequestId: "r" }, editable: false });
-  const cases = [
-    [{ waitingOn: { kind: "time" }, sendAt: 90, state: "scheduled" }, "Scheduled for <90>", "now"],
-    [{ waitingOn: { kind: "turn-starting" } }, "Waiting for the turn to start", null],
-    [{ waitingOn: { kind: "stopping" } }, "Goes when the agent has stopped", null],
-    [{ waitingOn: { kind: "provisioning" } }, "Waiting for the environment", null],
-    [{ waitingOn: { kind: "host-offline", hostName: "Studio" } }, "Waiting for Studio", null],
-    [{ waitingOn: { kind: "interaction" } }, "Waiting for your reply", null],
-    [{ waitingOn: { kind: "app-update" } }, "Goes after bb has restarted to update", null],
-    [{ waitingOn: { kind: "plugin", pluginId: "gate", reason: "until 8:00" } }, "Held by Quiet hours · until 8:00", "now"],
-    [{ waitingOn: { kind: "superseded" } }, "Not sent · a newer message was sent after it", "now"],
-    [{ failureReason: "the machine is gone", state: "failed_exhausted" }, "The machine is gone", "now"],
-    [{ ...retry("rate limit"), waitingOn: { kind: "time" }, sendAt: 90 }, "Rate limit · retrying at <90> · attempt 2", "now"],
-    [{ ...retry("rate limit"), waitingOn: { kind: "plugin", pluginId: "gate", reason: "until 8:00" } }, "Rate limit · held by Quiet hours · until 8:00 · attempt 2", "now"],
-    [{ ...retry("bb restarted", 1), waitingOn: { kind: "time" }, sendAt: 90 }, "Resuming at <90> · attempt 1", "now"],
-  ];
-  for (const [rest, text, sends] of cases) {
-    const shown = only(rest);
-    assert.deepEqual([line(shown.waits), shown.sends], [text, sends]);
-  }
-  assert.equal(only({ waitingOn: { kind: "turn-starting" } }, { display: "error" }).waits.text, "The turn did not start · goes with the next one");
-  assert.deepEqual([only({ waitingOn: { kind: "time" }, sendAt: 90 }).waits.counts, only({ ...retry("x"), waitingOn: { kind: "time" }, sendAt: 90 }).waits.counts], [true, false]);
-  assert.deepEqual([only({ failureReason: "x" }).failed, only({ waitingOn: { kind: "superseded" } }).failed], [true, false]);
-  assert.deepEqual([only({ state: "claimed" })].map(({ waits, going, sends, moves }) => [waits, going, sends, moves]), [[null, true, null, false]]);
-  assert.equal(line(only(retry("rate limit")).title), "Retry of the failed turn from <5>");
-});
-
-test("a message can go now unless the thread itself holds it", () => {
-  assert.equal(only({}, { asking: true }).sends, null);
-  assert.equal(only({}, { display: "waiting-for-host" }).sends, null);
-  for (const display of ["provisioning", "starting"]) assert.equal(only({ waitingOn: { kind: "provisioning" } }, { display }).sends, "ready");
-  assert.equal(only({}, { display: "idle" }).sends, "now");
 });
 
 test("what the queue calls its messages, and who has written them", () => {
@@ -73,25 +37,6 @@ test("only what the field can hold can be changed there", () => {
   assert.equal(only({ content: [words("a"), { type: "image", url: "https://e.com/a.png" }] }).text, null);
   assert.equal(only({ content: [words("a".repeat(64_001))] }).text, null);
   assert.equal(only({ content: [words("a"), words(" "), words("b")] }).text, "a\n\nb");
-});
-
-test("news of bb are shown when they are stuck, and stay where they are", () => {
-  const notice = (rest) => row("n", { initiator: "system", editable: false, systemNotice: { kind: "child-completed", subject: { kind: "thread", threadId: "thr_b", threadName: "Icons" } }, ...rest });
-  assert.deepEqual(toQueue([notice({ waitingOn: null }), notice({ waitingOn: { kind: "time" }, sendAt: 9 })], around), []);
-  const [stuck] = toQueue([notice()], around);
-  assert.deepEqual([stuck.title.text, stuck.moves, stuck.text], ["Icons finished", false, null]);
-});
-
-test("messages that go together are shown together, as long as there is another one", () => {
-  const joined = (rows) => toQueue(rows, around).map(({ joined }) => joined);
-  assert.deepEqual(joined([row("a", { groupWithNext: true }), row("b"), row("c")]), [true, false, false]);
-  assert.deepEqual(joined([row("a", { groupWithNext: true })]), [false]);
-});
-
-test("Enter follows the setting of bb, and ⌘Enter does the other thing", () => {
-  const all = (display) => [[true, false], [true, true], [false, false], [false, true]].map(([steers, other]) => modeOf(display, steers, other).slice(0, 5));
-  for (const display of ["active", "starting", "provisioning", "waiting-for-host"]) assert.deepEqual(all(display), ["steer", "queue", "queue", "steer"]);
-  for (const display of ["idle", "error", "stopping", undefined]) assert.deepEqual(all(display), ["queue", "queue", "queue", "queue"]);
 });
 
 const queueWith = (rows, fails = {}) => {

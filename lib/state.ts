@@ -16,14 +16,14 @@ import {
   toThreads,
   UNNAMED,
 } from "bb-plugin-quiet-sidebar/core";
-import { type Filled, filledOf, type Inside, type Mode, type ModelInfo, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-home/core";
+import { type Filled, filledOf, type Inside, type Mode, type ModelInfo, namedIn, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-home/core";
 import { Choices, type Speech } from "bb-plugin-quiet-home/server";
 import { type Ask, askOf } from "./asks.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
 import type { Listed as Told } from "./hints.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
 import type { ChatPart } from "./parts.ts";
-import { namedIn, type Queued, toQueue } from "./queue.ts";
+import { type Queued, toQueue } from "./queue.ts";
 import type { PsstSettings } from "./settings.ts";
 import { Chosen } from "./tiers.ts";
 import type { Update } from "./updates.ts";
