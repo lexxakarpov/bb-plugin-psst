@@ -79,7 +79,7 @@ struct ThreadMenu: View {
         }
         let asking = act == .delete && asks, lit = cursor == act && carried == nil || carried.map { !$0.placed && .deed($0.deed) == act } == true || asking && cursor == nil
         return HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11.5)).foregroundStyle(lit ? Ink.text : Ink.soft).frame(width: 17)
+            Icon(symbol: symbol).foregroundStyle(lit ? Ink.text : Ink.soft).frame(width: 17)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.system(size: 12.5)).foregroundStyle(Ink.text)
                 if asking { Text(cost).font(.system(size: 11)).foregroundStyle(Ink.soft).transition(.opacity) }
@@ -165,7 +165,7 @@ struct ThreadMenu: View {
         return ZStack {
             if deed == nil || over { shape.strokeBorder(Color.white.opacity(over ? 0.5 : carried == nil ? 0.16 : 0.34), style: StrokeStyle(lineWidth: 1, dash: over ? [] : [3, 2.5])) } else { shape.fill(crossed ? Ink.hover : Ink.fill) }
             if let deed {
-                Image(systemName: deed.symbol(nil)).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.text).opacity(crossed ? 0 : 1)
+                Icon(symbol: deed.symbol(nil)).foregroundStyle(Ink.text).opacity(crossed ? 0 : 1)
                 Image(systemName: "xmark").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Ink.text).opacity(crossed ? 1 : 0)
             }
         }
@@ -197,7 +197,7 @@ struct ThreadMenu: View {
     /// What is carried goes with the pointer.
     @ViewBuilder private var hand: some View {
         if let carried {
-            Image(systemName: carried.deed.symbol(nil)).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.text)
+            Icon(symbol: carried.deed.symbol(nil)).foregroundStyle(Ink.text)
                 .frame(width: Self.tile, height: Self.tile)
                 .background(Color(white: 0.2).opacity(0.94), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1))

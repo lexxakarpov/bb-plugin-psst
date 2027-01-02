@@ -139,7 +139,7 @@ struct ThreadList: View {
                         if folded {
                             Group {
                                 if let tally { Dots(tally: tally) }
-                                if let clocks { Image(systemName: "clock").font(.system(size: 10)).foregroundStyle(Ink.faint).help(clocks.words) }
+                                if let clocks { Icon(symbol: "clock").foregroundStyle(Ink.faint).help(clocks.words) }
                             }
                             .transition(.opacity)
                         }
@@ -150,7 +150,7 @@ struct ThreadList: View {
                 .buttonStyle(.plain).disabled(count == 0)
                 .accessibilityLabel("\(name), \(count)").accessibilityValue(folded ? "collapsed" : "expanded")
                 // Right above the last button of a row.
-                IconButton(symbol: "plus", help: "New thread", width: 24) { model.openComposer(in: project) }.opacity(hovering ? 1 : 0).padding(.trailing, 5)
+                Sign(symbol: "plus", help: "New thread", quiet: false) { model.openComposer(in: project) }.opacity(hovering ? 1 : 0).padding(.trailing, 4)
             }
             .background(holds ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .onHover { hovering = $0 }
@@ -169,7 +169,7 @@ struct ThreadList: View {
                 HStack(spacing: 6) {
                     Text(full ? "Show less" : "\(count) more").font(.system(size: 12)).monospacedDigit().foregroundStyle(hovering ? Ink.text : Ink.faint)
                     if let tally { Dots(tally: tally) }
-                    if let clocks { Image(systemName: "clock").font(.system(size: 10)).foregroundStyle(Ink.faint).help(clocks.words) }
+                    if let clocks { Icon(symbol: "clock").foregroundStyle(Ink.faint).help(clocks.words) }
                     Spacer(minLength: 0)
                 }
                 // In line with the names above it.
@@ -232,12 +232,13 @@ struct ThreadList: View {
                 if pointed {
                     HStack(spacing: 0) {
                         ForEach(deeds, id: \.self) { deed in
-                            if deed == .side, model.forking == thread.id { Spinner(size: 11).frame(width: Self.button, height: Self.button) } else {
-                                IconButton(symbol: deed.symbol(thread), help: deed.about.isEmpty ? deed.name(thread) : deed.about, width: Self.button) { model.perform(deed, on: thread) }
+                            if deed == .side, model.forking == thread.id { Spinner(size: 11).frame(width: Sign.step, height: Sign.step) } else {
+                                Sign(symbol: deed.symbol(thread), help: deed.about.isEmpty ? deed.name(thread) : deed.about, quiet: false) { model.perform(deed, on: thread) }
                             }
                         }
                     }
-                    .padding(.trailing, 5).transition(.opacity.animation(.easeOut(duration: 0.12)))
+                    // The last one ends where the age does.
+                    .padding(.trailing, beside ? 4 : 6).transition(.opacity.animation(.easeOut(duration: 0.12)))
                 }
             }
             // When the row moves, all of it moves, also what has just changed.
@@ -250,7 +251,6 @@ struct ThreadList: View {
             .accessibilityAction(named: thread.status.unread == true ? "Mark read" : "Mark unread", turn).accessibilityAction(named: "Archive") { model.perform(.archive, on: thread) }
             .accessibilityAction(named: thread.pinned ? "Unpin" : "Pin") { model.perform(.pin, on: thread) }
         }
-        private static let button: CGFloat = 25
         private var signs: Bool { thread.pinned || clocks != nil }
         private func point(_ on: Bool) {
             hovering = on
@@ -295,13 +295,13 @@ struct ThreadList: View {
                 }
                 HStack(spacing: 0) {
                     if !renaming {
-                        if let clocks { Sign(symbol: clocks.paused ? "pause.circle" : "clock", help: (clocks.own.isEmpty ? "" : "Open automation. ") + clocks.words, reach: reach, action: clocks.own.isEmpty ? nil : { model.open(clocks.own) }) }
+                        if let clocks { Sign(symbol: clocks.paused ? "pause.circle" : "clock", help: (clocks.own.isEmpty ? "" : "Open automation. ") + clocks.words, quiet: !pointed, reach: reach, action: clocks.own.isEmpty ? nil : { model.open(clocks.own) }) }
                         // Under the pointer it is crossed out, where it stands.
-                        if thread.pinned { Sign(symbol: lit ? "pin.slash" : "pin", help: "Unpin", reach: reach) { model.perform(.pin, on: thread) } }
+                        if thread.pinned { Sign(symbol: lit ? "pin.slash" : "pin", help: "Unpin", quiet: !pointed, reach: reach) { model.perform(.pin, on: thread) } }
                     }
                     Text(age).fixedSize().font(.system(size: Look.note)).foregroundStyle(Ink.faint).monospacedDigit().opacity(pointed ? 0 : 1)
                         // A long name ends before the buttons.
-                        .frame(minWidth: pointed ? CGFloat(deeds.count) * Self.button - (beside ? 4 : 6) : 0, alignment: .trailing)
+                        .frame(minWidth: pointed ? CGFloat(deeds.count) * Sign.step - 5 : 0, alignment: .trailing)
                         // The signs stand in a column, however long ago it was.
                         .frame(minWidth: signs ? 25 : 0, alignment: .trailing)
                 }
@@ -317,20 +317,26 @@ struct ThreadList: View {
             let minutes = Int(max(0, Date.now.timeIntervalSince1970 - thread.updatedAt / 1000) / 60)
             return minutes < 1 ? "now" : minutes < 60 ? "\(minutes)m" : minutes < 1440 ? "\(minutes / 60)h" : "\(minutes / 1440)d"
         }
+    }
 
-        /// A pin or a clock. It belongs to the age, and is no louder.
-        private struct Sign: View {
-            let symbol: String, help: String
-            let reach: (Bool) -> Void
-            let action: (() -> Void)?
-            @Kept private var hovering = false
-            var body: some View {
-                Button { action?() } label: {
-                    Image(systemName: symbol).font(.system(size: 10.5)).foregroundStyle(hovering && action != nil ? Ink.text : Ink.faint)
-                        .frame(width: 18, height: 30).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).onHover { hovering = $0; reach($0) }.help(help).accessibilityLabel(help)
+    /// What stands at the end of a row: a clock or a pin beside the age, and the buttons. All of one size, one weight and one step
+    /// apart. `quiet`: nobody points at the row, and it is no louder than the age.
+    private struct Sign: View {
+        let symbol: String, help: String, quiet: Bool
+        var reach: (Bool) -> Void = { _ in }
+        let action: (() -> Void)?
+        @Kept private var hovering = false
+        /// From one to the next, at rest and under the pointer.
+        static let step: CGFloat = 22
+        var body: some View {
+            let lit = hovering && action != nil
+            Button { action?() } label: {
+                Icon(symbol: symbol).foregroundStyle(lit ? Ink.text : quiet ? Ink.faint : Ink.soft)
+                    .frame(width: Self.step, height: 30)
+                    .background { Circle().fill(lit ? Ink.hover : .clear).frame(width: Self.step, height: Self.step) }
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain).onHover { hovering = $0; reach($0) }.help(help).accessibilityLabel(help)
         }
     }
 }
