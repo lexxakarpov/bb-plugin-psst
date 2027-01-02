@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-psst",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Puts bb in your Mac's notch: threads, chat, new tasks and projects over any app.",
   "license": "MIT",
   "type": "module",
@@ -32,7 +32,9 @@
   },
   "bbMarketplace": {
     "category": "thread-management",
-    "secondaryCategories": ["utilities"],
+    "secondaryCategories": [
+      "utilities"
+    ],
     "screenshots": [
       "./screenshots/loop.webp",
       "./screenshots/task.jpg",
@@ -50,8 +52,8 @@
     "look": "node --import ./tests/typescript.mjs native/look.mjs"
   },
   "dependencies": {
-    "bb-plugin-quiet-input": "git+https://github.com/lexxakarpov/bb-plugin-quiet-input.git#v0.1.2",
-    "bb-plugin-quiet-sidebar": "git+https://github.com/lexxakarpov/bb-plugin-quiet-sidebar.git#v0.1.2",
+    "bb-plugin-quiet-input": "git+https://github.com/lexxakarpov/bb-plugin-quiet-input.git#v0.1.5",
+    "bb-plugin-quiet-sidebar": "git+https://github.com/lexxakarpov/bb-plugin-quiet-sidebar.git#v0.2.1",
     "mdast-util-directive": "^3.2.1",
     "mdast-util-from-markdown": "^2.1.0",
     "micromark-extension-directive": "^4.0.0",
