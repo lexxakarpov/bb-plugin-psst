@@ -437,20 +437,21 @@ final class IslandModel {
     var wide: Bool { layer == .composer || layer == .chat }
     /// The steps from thread to thread are meant for the window: it has the keyboard, or is about to.
     var takesArrows: Bool { wide ? takesKeyboard : pressed || entering != nil }
+    /// A thread below another one belongs to the project of that one, whatever its words are about.
     var project: Project? {
-        let id = pickedProject?.value ?? taggedProject ?? route?.projectId ?? parent?.projectId
+        let id = pickedProject?.value ?? taggedProject ?? parent?.projectId ?? route?.projectId
         return projects.first { $0.id == id } ?? projects.first(where: \.personal) ?? projects.first
     }
     /// The words ask for a project that does not exist yet. It is made when the task is sent.
-    var wantsProject: Bool { pickedProject == nil && !opening && (route?.newProject != nil || route?.newProjectWords != nil) }
+    var wantsProject: Bool { pickedProject == nil && parent == nil && !opening && (route?.newProject != nil || route?.newProjectWords != nil) }
     /// The first project tagged in the task is where it belongs, unless the user has chosen another one or asks for a new one.
     private var taggedProject: String? { Tags.projects(in: draft).first { id in projects.contains { $0.id == id } } }
     var projectIsTagged: Bool { pickedProject == nil && !wantsProject && taggedProject != nil }
     var projectTitle: String { wantsProject ? route?.newProject ?? "New project" : project?.label ?? "Project" }
     /// The menu on screen. A question waits behind any other.
     var shownMenu: MenuKind? { menu ?? (isAsking ? .which : nil) }
-    /// The words ask for an existing thread instead of describing a new task.
-    var opening: Bool { route?.action == .open && !insistsOnTask }
+    /// The words ask for an existing thread instead of describing a new task. For a subthread they never do.
+    var opening: Bool { route?.action == .open && !insistsOnTask && parent == nil }
     var candidates: [ThreadInfo] { foundIds.compactMap { id in threads.first { $0.id == id } } }
     /// The list on screen. While a thread is being looked for its rows are numbered, so a number is always an answer.
     var listed: [ThreadInfo] { opening && !candidates.isEmpty ? candidates : threads }
@@ -458,7 +459,7 @@ final class IslandModel {
     var found: [ThreadLines.Section] {
         listed.isEmpty ? [] : [.init(id: nil, rows: listed.map { .init(id: $0.id, depth: 0, below: 0, under: []) })]
     }
-    var projectIsHeard: Bool { wantsProject || pickedProject == nil && taggedProject == nil && route?.projectId != nil }
+    var projectIsHeard: Bool { wantsProject || pickedProject == nil && taggedProject == nil && parent == nil && route?.projectId != nil }
     var model: Model? {
         let there = modelsThere
         if let pickedModel, there.contains(where: { $0.key == pickedModel.value.key }) { return pickedModel.value }
