@@ -22,4 +22,4 @@ Psst is a small Mac app that is built on your Mac when you install the plugin. T
 
 - macOS 26 or later and bb 0.52 or later. It also works without a notch.
 - Apple’s Command Line Tools with Swift 6.2 or later. If missing, run `xcode-select --install` on your Mac. The app and what the compiler keeps take about 330 MB.
-- Dictation uses the voice service chosen in bb. Your words for a new task are read by a fast model through your own accounts in bb, which uses a little of their limits.
+- Dictation uses the voice service chosen in bb. Your words for a new task are read by a fast model through your own accounts in bb, which uses a little of their limits. “Smart reading” in the settings switches that off.

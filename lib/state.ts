@@ -28,7 +28,7 @@ import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
 import { linkMentions, mentionedThreads, type NameOf, plainMentions, type Tag, tagsIn } from "./mentions.ts";
 import type { ChatPart } from "./parts.ts";
 import { type Queued, toQueue } from "./queue.ts";
-import type { PsstSettings } from "./settings.ts";
+import { type PsstSettings, readersOf } from "./settings.ts";
 import { Chosen } from "./tiers.ts";
 import type { Update } from "./updates.ts";
 
@@ -389,7 +389,7 @@ export class State {
     const fresh = arrangeBy(settings.sortOrder === "stable" ? "stable" : "recent", this.threads, settings.groupByProject);
     return {
       revision,
-      settings: visible,
+      settings: { ...visible, smartReading: readersOf(settings) !== "" },
       voice: service,
       sparing,
       steers: this.choices.steers,

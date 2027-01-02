@@ -35,7 +35,7 @@ struct ComposerView: View {
         let long = fold.isLong(model.draft, size: 17, titleOf: model.name(of:)), highlights = highlights
         VStack(alignment: .leading, spacing: 0) {
             if let parent = model.parent { Below(parent: parent).transition(.opacity) }
-            PromptField(text: model.draft, spoken: model.isSpoken(on: .composer), dictating: model.dictating, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
+            PromptField(text: model.draft, spoken: model.isSpoken(on: .composer), dictating: model.dictating, placeholder: model.dictating ? model.toSpeak : "What needs doing?", highlights: highlights,
                         focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot - (model.parent == nil ? 0 : Below.height) : 190,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
                         titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.composer] = $0 }, onAdds: { model.adds[.composer] = $0 })

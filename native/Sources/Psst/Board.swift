@@ -465,7 +465,7 @@ private struct ReplyField: View {
     let told: (CGFloat) -> Void, lowered: (CGFloat) -> Void
     private var fold: Fold { state.fold }
     static func placeholder(_ model: IslandModel, _ name: String?) -> String {
-        if model.dictating { return "Speak, then say “send it”" }
+        if model.dictating { return model.toSpeak }
         if model.editing != nil { return Waits.placeholder }
         return name.map { "Reply to “\($0)”" } ?? "Reply…"
     }

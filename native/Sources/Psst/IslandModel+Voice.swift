@@ -131,6 +131,8 @@ extension IslandModel {
         dictationTimer = timer
     }
 
+    /// What the empty field says meanwhile. An order is obeyed only if somebody reads it.
+    var toSpeak: String { reads ? "Speak, then say “send it”" : "Speak" }
     /// The words on this desk are what the dictation wrote.
     func isSpoken(on desk: Desk) -> Bool { dictation.desk == desk && !dictation.isEmpty && (desk == .chat ? reply : draft) == dictation.written }
 

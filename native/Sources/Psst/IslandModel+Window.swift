@@ -36,7 +36,8 @@ extension IslandModel {
             // picture of it, nor what is added to them, until the field is empty again.
             screensTaken[desk] = .max
             edit(command.text ?? "")
-            if command.send == true { submit() }
+            // Nobody has seen what the window makes of these words, so they are read first, always.
+            if command.send == true { send(confirmed: true) }
         default: break
         }
     }

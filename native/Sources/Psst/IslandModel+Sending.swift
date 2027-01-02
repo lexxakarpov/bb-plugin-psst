@@ -7,12 +7,13 @@ extension IslandModel {
     /// `other`: ⌘Enter. A new task is opened in bb then, and a message to an agent at work goes the way Enter does not send it.
     func submit(other: Bool = false) {
         if other, desk == .chat, !dictating, editing == nil, trimmed(.chat).isEmpty, files.isEmpty, arriving == 0 { return sendNext() }
-        send(other: other, confirmed: true)
+        send(other: other, confirmed: true, atOnce: settings?.sendAtOnce == true)
     }
 
     /// `confirmed` means a person pressed the button and saw the project. After a mere pause nobody did, so a
     /// task whose project the model never confirmed waits for Enter instead of landing in the wrong place.
-    func send(other: Bool = false, confirmed: Bool) {
+    /// `atOnce`: it does not wait for the model, and goes to the project and the model on screen.
+    func send(other: Bool = false, confirmed: Bool, atOnce: Bool = false) {
         guard canSend else { return }
         closeMenu()
         busy = true
@@ -33,15 +34,20 @@ extension IslandModel {
             // Then they go to the model, and the last picture may still be with the screen: give them a moment.
             let deadline = ContinuousClock.now + .seconds(4)
             let settled = { [self] in understood || desk == .composer && (pickedProject != nil || projectIsTagged || parent != nil) && pickedModel != nil && !missesThread }
+            // An order that is known already is heard to its end: a thread that is looked for has to be found first.
+            if atOnce, !settled(), !(desk == .chat ? replyRoute?.isOrder == true : opening || spoken && route?.isOrder == true) {
+                hurried = true
+                stopReading()
+            }
             // A thread that is named takes a second question.
-            while !settled() || capturing > 0 || arriving > 0, ContinuousClock.now < (finding ? deadline + .seconds(8) : deadline) {
+            while !hurried && !settled() || capturing > 0 || arriving > 0, ContinuousClock.now < (finding ? deadline + .seconds(8) : deadline) {
                 understandSoon()
                 try? await Task.sleep(for: .milliseconds(50))
             }
             guard arriving == 0 else { busy = false; return fail("A file is not ready yet. Send it in a moment.", in: here) }
             guard spoken || !trimmed(desk).isEmpty || !files.isEmpty else { busy = false; return }
             // Nobody knows yet which thread the words are about.
-            askWhich()
+            if !hurried { askWhich() }
             if asking != nil {
                 busy = false
                 if settings?.sounds == true { Sounds.play(.attention) }

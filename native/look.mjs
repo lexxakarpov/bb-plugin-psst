@@ -33,7 +33,7 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 const signed = (one) => words(field.SIGNS[one][0]);
 const does = ({ name, sign, about }) => `(name: ${words(name)}, ${sign ? `sign: ${signed(sign)}, ` : ""}about: ${words(about)})`;
 // The notch is dark, always.
-const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts, core/machines.ts and core/folders.ts of the plugin Quiet Input")}
+const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts, core/ways.ts, core/machines.ts and core/folders.ts of the plugin Quiet Input")}
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -165,6 +165,12 @@ ${cases(field.ways, ({ about }) => words(about))}
 ${cases(field.ways, ({ sign }) => words(field.SIGNS[sign][0]))}
         }
     }
+}
+
+/// The model that reads the words, and Enter, which waits for it or not.
+enum Reading {
+    static let smart = (name: ${words(field.smartReading.label)}, about: ${words(field.smartReading.description)})
+    static let atOnce = (name: ${words(field.atOnce.label)}, about: ${words(field.atOnce.description)})
 }
 
 /// What makes a project: a name, or a folder that is there already.

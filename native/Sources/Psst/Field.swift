@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts, core/machines.ts and core/folders.ts of the plugin Quiet Input. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts, core/ways.ts, core/machines.ts and core/folders.ts of the plugin Quiet Input. Change it there.
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -187,6 +187,12 @@ enum Way {
         case .steer: "arrow.turn.down.right"
         }
     }
+}
+
+/// The model that reads the words, and Enter, which waits for it or not.
+enum Reading {
+    static let smart = (name: "Smart reading", about: "A model finds the project, the model and commands in your words. Off: nobody reads them, you choose by hand, and Enter has nothing to wait for.")
+    static let atOnce = (name: "Enter sends at once", about: "It does not wait until a model has read your words, which takes a second or two. The task goes to the project and the model that the field shows at that moment, so wait for them if you name them in the text.")
 }
 
 /// What makes a project: a name, or a folder that is there already.

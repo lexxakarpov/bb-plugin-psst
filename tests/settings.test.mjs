@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseChain } from "bb-plugin-quiet-input/server";
-import { defineSettings, settingsPatch } from "../lib/settings.ts";
+import { defineSettings, readersOf, settingsPatch } from "../lib/settings.ts";
 
 test("by default Claude reads the words, then Codex, then Gemini from either of its agents", () => {
   const { router } = defineSettings({ settings: { define: (settings) => settings } });
   assert.deepEqual(parseChain(router.default).map((key) => key.split("/")[0]), ["claude-code", "codex", "acp-gemini", "acp-antigravity"]);
+});
+
+test("a model reads the words, and Enter waits for it, until somebody wants it otherwise", () => {
+  const { smartReading, sendAtOnce, router } = defineSettings({ settings: { define: (settings) => settings } });
+  assert.deepEqual([smartReading.default, sendAtOnce.default], [true, false]);
+  assert.deepEqual(settingsPatch.parse({ smartReading: false, sendAtOnce: true }), { smartReading: false, sendAtOnce: true });
+  assert.equal(readersOf({ smartReading: true, router: router.default }), router.default);
+  assert.equal(readersOf({ smartReading: false, router: router.default }), "");
+  assert.equal(readersOf({ smartReading: true, router: " " }), "", "without a model nobody reads, either");
 });
 
 test("changed files and the pull request are in the field only after they were switched on", () => {

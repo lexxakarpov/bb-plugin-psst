@@ -136,14 +136,16 @@ has the same settings in the same order, and a few more.
 | Order | recent | what is new comes first; “Stable” keeps the threads in their places while the window is open |
 | Mark as read after | 5 s | that a finished thread was open; bb itself marks it at once |
 | Projects folder | `~/projects` | where a project you make in Psst gets its folder |
+| Smart reading | on | a model finds the project, the model and commands in your words; off, and you choose by hand |
+| Enter sends at once | off | a task does not wait until your words are read, and goes to the project and the model that the window shows |
 | Send after a pause | off | sends a dictation without “send it” |
 | Sounds | on | |
 | Shortcuts | | all of them |
 | *In bb:* New threads work in | the project folder | the same choice as beside the field |
 | *In bb:* Buttons on a thread | side chat, pin, archive | easier in the window: right-click a thread, and drag a line of the menu to its foot |
+| *In bb:* Models that read your words | Sonnet 5.6, then GPT-6 Luna, then Gemini | for smart reading: the first one you have; without any, the default model of a provider you have |
 | *In bb:* Length of that pause | 2 s | |
 | *In bb:* Other names of projects | | what you call them when you speak |
-| *In bb:* Models that read your words | Sonnet 5.6, then GPT-6 Luna, then Gemini | the first one you have; without any, the default model of a provider you have |
 
 ## If something is not as you expect
 

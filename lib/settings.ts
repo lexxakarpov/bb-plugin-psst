@@ -1,6 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { MODES, resultSettings } from "bb-plugin-quiet-input/core";
+import { atOnce, MODES, resultSettings, smartReading } from "bb-plugin-quiet-input/core";
 import { READERS } from "bb-plugin-quiet-input/server";
 import { sorting } from "bb-plugin-quiet-sidebar/core";
 
@@ -94,6 +94,15 @@ export function defineSettings(bb: BbPluginApi) {
       default: "~/projects",
     },
 
+    smartReading: { type: "boolean", ...smartReading, default: true },
+    router: {
+      type: "string",
+      label: "Models that read your words",
+      description: "For smart reading. The first one that is there is used. A fast one is best.",
+      experimental_schema: z.string().max(400),
+      default: READERS,
+    },
+    sendAtOnce: { type: "boolean", ...atOnce, default: false },
     autoSend: { type: "boolean", label: "Send after a pause", description: "Sends a dictation without waiting for “send it”.", default: false },
     autoSendSeconds: { type: "number", label: "Length of that pause", description: "In seconds.", experimental_schema: z.number().min(1).max(10), default: 2 },
     sounds: { type: "boolean", label: "Sounds", default: true },
@@ -115,22 +124,20 @@ export function defineSettings(bb: BbPluginApi) {
       experimental_schema: z.string().max(4000),
       default: "",
     },
-    router: {
-      type: "string",
-      label: "Models that read your words",
-      description: "They find the project, the model and commands in them. The first one that is there is used. A fast one is best.",
-      experimental_schema: z.string().max(400),
-      default: READERS,
-    },
   });
 }
 
 export type SettingsHandle = ReturnType<typeof defineSettings>;
 export type PsstSettings = Awaited<ReturnType<SettingsHandle["get"]>>;
 
+/** The models that read the words. Empty: nobody does, and everything is chosen by hand. */
+export const readersOf = ({ smartReading, router }: Pick<PsstSettings, "smartReading" | "router">) => (smartReading ? router.trim() : "");
+
 /** What the island itself may change. */
 export const settingsPatch = z
   .strictObject({
+    smartReading: z.boolean(),
+    sendAtOnce: z.boolean(),
     autoSend: z.boolean(),
     readAfterSeconds: readAfter,
     sidebar: z.boolean(),

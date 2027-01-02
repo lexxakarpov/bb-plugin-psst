@@ -52,7 +52,7 @@
     "look": "node --import ./tests/typescript.mjs native/look.mjs"
   },
   "dependencies": {
-    "bb-plugin-quiet-input": "git+https://github.com/lexxakarpov/bb-plugin-quiet-input.git#v0.1.5",
+    "bb-plugin-quiet-input": "git+https://github.com/lexxakarpov/bb-plugin-quiet-input.git#v0.1.7",
     "bb-plugin-quiet-sidebar": "git+https://github.com/lexxakarpov/bb-plugin-quiet-sidebar.git#v0.2.1",
     "mdast-util-directive": "^3.2.1",
     "mdast-util-from-markdown": "^2.1.0",

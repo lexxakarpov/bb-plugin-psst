@@ -195,7 +195,7 @@ struct LiveView: View {
 
     private var words: String {
         if !model.words.isEmpty { return Tags.plain(model.words, titleOf: model.name(of:)) }
-        return model.dictating ? "Speak, then say “send it”" : model.files.isEmpty ? "" : model.files.contains { $0.preview == nil } ? "Just a file" : "Just a picture"
+        return model.dictating ? model.toSpeak : model.files.isEmpty ? "" : model.files.contains { $0.preview == nil } ? "Just a file" : "Just a picture"
     }
 
     private var tags: [(text: String, symbol: String, color: Color)] {

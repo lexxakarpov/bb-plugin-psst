@@ -747,6 +747,9 @@ struct MenuTitle: View {
     }
 }
 
+/// So low that all of them fit under the notch of a laptop.
+private let settingRow: CGFloat = 31
+
 /// What a setting is for. The words stand beside the menu for as long as the pointer is on the sign.
 private struct Info: View {
     struct Said: Equatable, Sendable { let text: String, at: CGFloat }
@@ -837,8 +840,10 @@ private struct SettingsMenu: View {
                 Either("Order", "arrow.up.arrow.down", Look.sorting.about, Look.sorting.recent, Look.sorting.stable, second: settings.sortOrder == "stable") { model.set("sortOrder", $0 ? "stable" : "recent") }
                 ReadAfter(seconds: settings.readAfterSeconds)
                 ProjectsFolder(folder: settings.projectsFolder)
-                MenuTitle("Voice and sound")
-                row("Send after a pause", "timer", settings.autoSend, "autoSend", "Sends what you dictate as soon as you stop talking. Turned off, you say “send it” or press Enter.")
+                MenuTitle("Words and voice")
+                row(Reading.smart.name, "sparkles", settings.smartReading, "smartReading", Reading.smart.about)
+                if settings.smartReading { row(Reading.atOnce.name, "return", settings.sendAtOnce, "sendAtOnce", Reading.atOnce.about) }
+                row("Send after a pause", "timer", settings.autoSend, "autoSend", "Sends what you dictate as soon as you stop talking. Turned off, you \(settings.smartReading ? "say “send it” or " : "")press Enter.")
                 row("Sounds", "speaker.wave.2", settings.sounds, "sounds", "A quiet sound when something is sent, a screenshot is taken, or a thread ends or needs you.")
                 Text(model.snapshot?.voice.map { "Dictation is read by \($0), as in bb" } ?? "No dictation: voice is off in bb")
                     .font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1)
@@ -864,7 +869,7 @@ private struct SettingsMenu: View {
                     Spacer(minLength: 6)
                     Switch(on: on)
                 }
-                .padding(.horizontal, 10).frame(height: 34)
+                .padding(.horizontal, 10).frame(height: settingRow)
                 .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .contentShape(Rectangle())
             }
@@ -892,7 +897,7 @@ private struct NewVersion: View {
                         .onHover { hovering = $0 }
                 }
             }
-            .frame(height: 34)
+            .frame(height: settingRow)
             if let problem = update.problem, !update.busy {
                 Text(problem).font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(4).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 26).padding(.bottom, 6)
@@ -919,7 +924,7 @@ private struct TurnOff: View {
                 .lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10).frame(height: asks ? 50 : 34)
+            .padding(.horizontal, 10).frame(height: asks ? 50 : settingRow)
             .background(hovering || asks ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -951,7 +956,7 @@ private struct MoreRow: View {
                 Text(note).font(.system(size: 12)).foregroundStyle(Ink.faint)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.faint)
             }
-            .padding(.horizontal, 10).frame(height: 34)
+            .padding(.horizontal, 10).frame(height: settingRow)
             .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -969,7 +974,7 @@ private struct ProjectsFolder: View {
             Spacer(minLength: 6)
             FolderPill(folder: folder)
         }
-        .padding(.horizontal, 10).frame(height: 34)
+        .padding(.horizontal, 10).frame(height: settingRow)
     }
 }
 
@@ -1044,7 +1049,7 @@ private struct Either: View {
                 .background(Ink.fill, in: Capsule())
                 .animation(Motion.small, value: second)
             }
-            .padding(.leading, 10).padding(.trailing, 10).frame(height: 34)
+            .padding(.leading, 10).padding(.trailing, 10).frame(height: settingRow)
             .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -1073,11 +1078,11 @@ private struct Darkness: View {
                 Capsule().fill(Ink.soft).frame(width: reach + Self.knob / 2, height: 4)
                 Circle().fill(.white).frame(width: Self.knob, height: Self.knob).offset(x: reach)
             }
-            .frame(width: Self.track, height: 34).contentShape(Rectangle())
+            .frame(width: Self.track, height: settingRow).contentShape(Rectangle())
             .animation(Motion.small, value: step)
             .gesture(DragGesture(minimumDistance: 0).onChanged { move(to: $0.location.x) }.onEnded { move(to: $0.location.x, kept: true) })
         }
-        .padding(.horizontal, 10).frame(height: 34)
+        .padding(.horizontal, 10).frame(height: settingRow)
         .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore).accessibilityLabel("Darkness").accessibilityValue("\(step) of \(IslandModel.darkest)")
@@ -1117,7 +1122,7 @@ private struct ReadAfter: View {
             .padding(.horizontal, 9).frame(height: 22)
             .background(typing || hovering ? Ink.hover : Ink.fill, in: Capsule())
         }
-        .padding(.horizontal, 10).frame(height: 34)
+        .padding(.horizontal, 10).frame(height: settingRow)
         .contentShape(Rectangle())
         .onTapGesture { typing = true }
         .onHover { hovering = $0 }

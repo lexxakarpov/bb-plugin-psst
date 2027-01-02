@@ -128,7 +128,10 @@ final class IslandModel {
     @ObservationIgnored var adds: [Desk: @MainActor (Extra) -> Void] = [:]
     /// The thread whose name is being changed, and the name so far.
     var renaming: (id: String, name: String)?
-    var busy = false
+    var busy = false { didSet { if !busy, hurried { hurried = false; understandSoon() } } }
+    /// On its way without having been read to the end. Nothing that the window shows about these words changes any more, unless they
+    /// stay here after all.
+    var hurried = false
     /// What has gone wrong, by the thread it happened in; nil: with the new task.
     var failures: [String?: String] = [:]
     /// The chats that could not be read the last time. That is forgotten as soon as they can.
@@ -520,7 +523,7 @@ final class IslandModel {
         if capturing > 0 { return .capturing }
         if slow > 0 { return .reading }
         if makingProject { return .makingProject }
-        if busy { return !understood || !voice.settled ? .understanding : desk == .chat ? .sending : opening ? .finding : .creating }
+        if busy { return !understood && !hurried || !voice.settled ? .understanding : desk == .chat ? .sending : opening ? .finding : .creating }
         return finding ? .finding : routing ? .understanding : nil
     }
 
@@ -564,7 +567,7 @@ final class IslandModel {
         if let unseen, late || !keepsOrder { take(unseen) }
     }
     func take(_ next: Snapshot) {
-        let had = hasSidebar, shown = Outcome.allCases.map(shows)
+        let had = hasSidebar, shown = Outcome.allCases.map(shows), read = reads
         var now = next
         let moves = repinned.map { one in next.threads.contains { $0.id == one.id && $0.pinned == one.pinned } } ?? false
         if moves { repinned = nil }
@@ -580,6 +583,7 @@ final class IslandModel {
         if !leaving.isEmpty { leaving.formIntersection(next.threads.map(\.id)) }
         if let settlingButtons, Deed.text(settlingButtons) == Deed.text(Deed.buttons(next.settings.buttons)) { self.settlingButtons = nil }
         if case .deeds(let id) = menu, info[id] == nil { menu = nil }
+        if read != reads { if reads { understandSoon() } else { forgetReading() } }
         // Switched on or off, it comes and goes before the user's eyes.
         if had != hasSidebar { settleSidebar() }
         if shown != Outcome.allCases.map(shows), let pinnedId { readResults(of: pinnedId, fresh: false) }

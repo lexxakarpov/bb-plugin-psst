@@ -1,5 +1,5 @@
 import { type BbPluginApi, defineRpcContract } from "@get-bb/plugin-sdk";
-import { Router, Speech } from "bb-plugin-quiet-input/server";
+import { READERS, Router, Speech } from "bb-plugin-quiet-input/server";
 import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
 import { Macs, NEAR } from "./lib/macs.ts";
@@ -7,7 +7,7 @@ import { type MacState, NATIVE, nativeAgain, nativeChoose, nativeStatus, nativeT
 import { type HelperCommand, News } from "./lib/news.ts";
 import { nextThread } from "./lib/next.ts";
 import { findThreads, readWords } from "./lib/reading.ts";
-import { defineSettings } from "./lib/settings.ts";
+import { defineSettings, readersOf } from "./lib/settings.ts";
 import { isAlone, State } from "./lib/state.ts";
 import { Tour } from "./lib/tour.ts";
 import { Updates } from "./lib/updates.ts";
@@ -45,7 +45,7 @@ export default async function psst(bb: BbPluginApi) {
   const router = new Router(bb, {
     catalog: () => state.choices.catalog(settings.aliases),
     threads: () => state.threads.filter(isAlone),
-    chain: () => settings.router,
+    chain: () => readersOf(settings),
     personalProject: () => state.choices.personalProject,
   });
 
@@ -55,6 +55,8 @@ export default async function psst(bb: BbPluginApi) {
     settings = next;
     news.bump();
     if (next.enabled !== previous.enabled) void macs.switched();
+    // Without a reader the hidden thread it works in is not needed any more.
+    if (!readersOf(next) !== !readersOf(previous)) void (readersOf(next) ? router.start() : router.stop());
   });
   registerHttp(bb, {
     state,
@@ -65,7 +67,8 @@ export default async function psst(bb: BbPluginApi) {
     updates,
     seenElsewhere: (...picture) => macs.seen(...picture),
     settings: () => settings,
-    save: (change) => handle.experimental_set(change),
+    // Switched on with no model left in the list, it begins with the usual ones.
+    save: (change) => handle.experimental_set(change.smartReading && !settings.router.trim() ? { ...change, router: READERS } : change),
     // On the only Mac it is the setting itself, which `bb psst start` turns on again. One of several goes alone.
     turnOff: (mac) => (macs.told.macs.length > 1 ? macs.turn(mac ?? NEAR, false) : handle.experimental_set({ enabled: false })),
     seen: () => (lastSeen = Date.now()),

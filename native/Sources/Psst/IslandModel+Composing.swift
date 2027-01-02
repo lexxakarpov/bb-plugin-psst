@@ -19,7 +19,7 @@ extension IslandModel {
     func edit(_ text: String) {
         if desk == .chat {
             reply = text
-            if trimmed(.chat).isEmpty { routedReply = ""; replyRoute = nil; screensTaken[.chat] = 0; forget(.chat) }
+            if trimmed(.chat).isEmpty { routedReply = ""; replyRoute = nil; screensTaken[.chat] = 0; stopReading(); forget(.chat) }
         } else { write(text) }
         if asking != nil { askWhich() }
         understandSoon()
@@ -30,6 +30,7 @@ extension IslandModel {
         guard trimmed(.composer).isEmpty else { return }
         // An emptied field starts from scratch.
         pickedProject = nil; pickedModel = nil; pickedEffort = nil
+        stopReading()
         route = nil; routedDraft = ""; routerProblem = nil
         foundIds = []; answeredText = ""; insistsOnTask = false
         forget(.composer)
@@ -146,28 +147,42 @@ extension IslandModel {
 
     func trimmed(_ desk: Desk) -> String { (desk == .chat ? reply : draft).trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// A model reads the words. Switched off, they are nothing but words, and the user chooses by hand.
+    var reads: Bool { settings?.smartReading != false }
     /// The labels on screen belong to the words on screen. In a chat only spoken words can hold a command.
     var understood: Bool {
         // A full stop that comes when the dictation ends means nothing new.
-        desk == .chat ? !replyIsSpoken || Self.same(routedReply, trimmed(.chat)) : Self.same(routedDraft, trimmed(.composer))
+        !reads || (desk == .chat ? !replyIsSpoken || Self.same(routedReply, trimmed(.chat)) : Self.same(routedDraft, trimmed(.composer)))
     }
     static func same(_ one: String, _ other: String) -> Bool { one == other || one.trimmingCharacters(in: stops) == other.trimmingCharacters(in: stops) }
     static let stops = CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines)
 
     /// Keeps one question in flight. Words that arrive meanwhile are asked about as soon as it returns.
     func understandSoon() {
-        guard routeTask == nil, !understood else { return }
+        guard routeTask == nil, !understood, !hurried else { return }
         routeTask = Task { [weak self] in
             while let self, !self.understood, !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(self.dictating ? 200 : 600))
                 // In a pause the last words are a moment away, and those are the ones to ask about.
                 for _ in 0..<40 where self.voice.quiet > 0.3 && !self.voice.settled { try? await Task.sleep(for: .milliseconds(50)) }
                 let desk = self.desk, text = self.trimmed(desk)
-                guard !text.isEmpty else { break }
+                guard !Task.isCancelled, !text.isEmpty else { break }
                 await self.understand(text, on: desk)
             }
-            self?.routeTask = nil
+            if !Task.isCancelled { self?.routeTask = nil }
         }
+    }
+    /// Whatever the model still has to say is about words that are gone.
+    func stopReading() {
+        routeTask?.cancel()
+        routeTask = nil
+    }
+    /// Nobody reads any more, and what was read before chooses nothing.
+    func forgetReading() {
+        stopReading()
+        route = nil; routedDraft = ""; routerProblem = nil; foundIds = []
+        replyRoute = nil; routedReply = ""
+        forget(.composer); forget(.chat)
     }
 
     private func understand(_ text: String, on desk: Desk) async {
@@ -175,6 +190,7 @@ extension IslandModel {
         let said = said, asked = asking, shown = choices.map(\.id), here = pinnedId
         let answer = try? await client.route(text, inside: desk == .chat ? chat.flatMap { next(of: $0.id) } : nil, asked: asked.map { ($0.name, shown) })
         routing = false
+        guard !Task.isCancelled else { return }
         let current = !trimmed(desk).isEmpty && (desk == .composer || pinnedId == here)
         if current, let route = answer?.value, let asked, let pick = route.pick, let words = route.pickWords, pick <= shown.count {
             choice = Answered(mention: asked, id: pick == 0 ? nil : shown[pick - 1], words: words, text: text, desk: desk)
@@ -182,12 +198,14 @@ extension IslandModel {
             // Without the answer the words are read once more.
             if choice == nil { return }
         } else { choice = nil }
+        // These words are gone. The next ones are asked about for themselves.
+        guard current else { return }
         if desk == .chat {
-            if current, let route = answer?.value {
+            if let route = answer?.value {
                 replyRoute = route
                 takeScreens(route, for: .chat)
                 await take(route, from: text, on: .chat)
-                guard pinnedId == here else { return }
+                guard !Task.isCancelled, pinnedId == here else { return }
                 askWhich()
             }
             routedReply = text
@@ -195,17 +213,19 @@ extension IslandModel {
         }
         var problem = answer?.value == nil ? answer?.reason ?? "bb did not answer" : nil
         // A failure keeps the last labels: they were right for most of the sentence.
-        if current, let route = answer?.value {
+        if let route = answer?.value {
             let listed = opening ? listed.prefix(20).map(\.id) : []
             self.route = route
             if pickedProject?.stands(against: route.newProjectWords ?? route.projectWords, meaning: route.projectMeant, said: said) == false { pickedProject = nil }
             if pickedModel?.stands(against: route.modelWords, meaning: route.modelMeant, said: said) == false { pickedModel = nil }
             await take(route, from: text, on: .composer)
+            guard !Task.isCancelled else { return }
             askWhich()
             if opening {
                 finding = true
                 let found = try? await client.find(text, named: route.threadWords, in: route.projectId, shown: listed)
                 finding = false
+                guard !Task.isCancelled else { return }
                 if let ids = found?.value { if !trimmed(.composer).isEmpty { foundIds = ids } } else { problem = found?.reason ?? "bb did not answer" }
             } else { foundIds = [] }
             takeScreens(route, for: .composer)
@@ -216,7 +236,7 @@ extension IslandModel {
 
     /// What the words ask of the island itself, once neither they nor their meaning will change any more.
     var command: Route? {
-        guard voice.settled, understood else { return nil }
+        guard reads, voice.settled, understood else { return nil }
         return desk == .chat ? replyIsSpoken ? replyRoute : nil : routerProblem == nil ? route : nil
     }
 

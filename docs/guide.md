@@ -431,6 +431,15 @@ check the project and press Enter. If you have none of them, the default model o
 For this the plugin keeps one hidden thread per model, begins it when you first open the window, and deletes it when it stops.
 This uses a little of the limits of those accounts. The order of the models is a setting: “Models that read your words”.
 
+**Enter without the wait.** Reading takes a second or two, and Enter waits for it, so that a project you name last is still
+understood. With “Enter sends at once” in the window's settings the task goes at that moment, to the project and the model that the
+window shows; a name that nobody has read yet stays a word. Only the last words of a dictation are still waited for. A spoken
+“send it” is always read first, and so is a thread you ask to open.
+
+**Without a reader.** Turn “Smart reading” off, and your words go to nobody but your agent. You choose the project and the model by
+hand, and Enter has nothing to wait for. Spoken commands such as “send it” or “new thread” are not understood then, so send with
+Enter or the button. Dictation itself goes on working.
+
 **Gemini** comes to Psst through bb, like every other provider. With a Google account, install Antigravity CLI
 (`brew install --cask antigravity-cli`) and sign in with `agy acp --login`; bb finds it by itself. With a key of the Gemini API,
 `bb acp add gemini` adds Gemini CLI, which has the smaller and cheaper Flash-Lite.
