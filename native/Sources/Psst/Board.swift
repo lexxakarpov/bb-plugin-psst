@@ -476,7 +476,7 @@ private struct ReplyField: View {
             if model.editing != nil { EditLine().padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 9).transition(.opacity) }
             AttachmentStrip(attachments: model.replyFiles).padding(.horizontal, 18)
             PromptField(text: model.reply, spoken: model.isSpoken(on: .chat), dictating: model.dictating, placeholder: Self.placeholder(model, state.name), highlights: model.marks(on: .chat),
-                        focusRequest: model.desk == .chat ? model.focusRequest : 0, fontSize: 14, maxHeight: fold.folded ? 0 : 200,
+                        focusRequest: model.desk == .chat && model.layer != .settings ? model.focusRequest : 0, fontSize: 14, maxHeight: fold.folded ? 0 : 200,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
                         titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.chat] = $0 }, onAdds: { model.adds[.chat] = $0 })
                 .listsThreads()

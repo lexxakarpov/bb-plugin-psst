@@ -56,14 +56,13 @@ struct MenuLayer: View {
                 case .workspace: 292
                 case .thread: model.tagSearch?.sign == "@" ? 340 : 400
                 case .which: 320
-                case .settings: 334
                 case .send: 212
                 case .plus: 190
                 case .deeds: ThreadMenu.width
                 }
                 let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : kind.ofSending ? 48 : kind.isPlus ? 226 : 370, foot = geometry.maxHeight + 50, below = foot - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
-                let up = below < tallest && below < anchor.minY && !kind.ofThread, ends = kind == .settings || kind.ofChat || kind.ofSending || kind.isPlus
+                let up = below < tallest && below < anchor.minY && !kind.ofThread, ends = kind.ofChat || kind.ofSending || kind.isPlus
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
@@ -71,7 +70,6 @@ struct MenuLayer: View {
                     case .runs: RunsMenu()
                     case .goings, .waits, .outcome, .rest: ListMenu(kind: kind)
                     case .workspace: WorkspaceMenu()
-                    case .settings: SettingsMenu()
                     case .thread: TagMenu()
                     case .which: WhichMenu()
                     case .send: SendMenu()
@@ -88,7 +86,7 @@ struct MenuLayer: View {
                 .onDisappear { geometry.card = .zero }
                 .transition(.scale(scale: 0.93, anchor: kind.ofThread ? UnitPoint(x: 0, y: lifted(kind, anchor, foot) / max(1, tall(kind))) : UnitPoint(x: ends ? 1 : 0, y: up ? 1 : 0)).combined(with: .opacity))
                 .frame(height: up ? max(0, anchor.minY - 7) : nil, alignment: .bottom)
-                .hung(at: CGPoint(x: kind == .settings || kind.ofSending ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: kind.ofThread ? anchor.minY - lifted(kind, anchor, foot) : up ? 0 : anchor.maxY + 7))
+                .hung(at: CGPoint(x: kind.ofSending ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: kind.ofThread ? anchor.minY - lifted(kind, anchor, foot) : up ? 0 : anchor.maxY + 7))
                 .id(kind)
             }
         }
@@ -747,23 +745,7 @@ struct MenuTitle: View {
     }
 }
 
-/// So low that all of them fit under the notch of a laptop.
-private let settingRow: CGFloat = 31
-
-/// What a setting is for. The words stand beside the menu for as long as the pointer is on the sign.
-private struct Info: View {
-    struct Said: Equatable, Sendable { let text: String, at: CGFloat }
-    static let space = "settings", width: CGFloat = 216
-    let text: String
-    @Environment(\.explain) private var explain
-    @Kept private var at: CGFloat = 0
-    var body: some View {
-        InfoSign { explain($0 ? Said(text: text, at: at) : nil) }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).midY } action: { at = $0 }
-            .padding(.leading, -5)
-            .accessibilityLabel(text)
-    }
-}
+/// A sign that tells more for as long as the pointer is on it.
 private struct InfoSign: View {
     let pointed: (Bool) -> Void
     @Kept private var hovering = false
@@ -778,371 +760,5 @@ private extension View {
     func besideMenu(width: CGFloat) -> some View {
         fixedSize(horizontal: false, vertical: true).padding(.horizontal, 13).padding(.vertical, 10).frame(width: width, alignment: .leading)
             .background { Card(shape: RoundedRectangle(cornerRadius: 13, style: .continuous)) }.allowsHitTesting(false)
-    }
-}
-private struct ExplainKey: EnvironmentKey { static let defaultValue: @MainActor @Sendable (Info.Said?) -> Void = { _ in } }
-private extension EnvironmentValues {
-    var explain: @MainActor @Sendable (Info.Said?) -> Void { get { self[ExplainKey.self] } set { self[ExplainKey.self] = newValue } }
-}
-/// The sign, the name and the words of a setting.
-private struct SettingName: View {
-    let title: String, symbol: String, info: String
-    private var outcome: Outcome?
-    init(_ title: String, _ symbol: String, _ info: String) { (self.title, self.symbol, self.info) = (title, symbol, info) }
-    init(_ outcome: Outcome) {
-        self.init(outcome.setting.name, "", outcome.setting.info)
-        self.outcome = outcome
-    }
-    var body: some View {
-        HStack(spacing: 9) {
-            Group { if let outcome { OutcomeSign(kind: outcome, size: 11) } else { Image(systemName: symbol).font(.system(size: 11.5)) } }.foregroundStyle(Ink.faint).frame(width: 17)
-            Text(title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
-            Info(text: info)
-        }
-    }
-}
-
-private struct SettingsMenu: View {
-    @Environment(IslandModel.self) private var model
-    @Environment(Geometry.self) private var geometry
-    @Kept private var said: Info.Said?
-    var body: some View {
-        // All of it at once, unless the screen is a very low one.
-        ScrollView { page }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.never)
-            .frame(maxHeight: geometry.maxHeight).fixedSize(horizontal: false, vertical: true)
-            .coordinateSpace(name: Info.space)
-            .environment(\.explain) { next in withAnimation(.easeOut(duration: 0.12)) { said = next } }
-            .overlay(alignment: .topLeading) {
-                if let said, !model.choosesKeys {
-                    Text(said.text).font(.system(size: 12)).foregroundStyle(Ink.text).lineSpacing(1.5).besideMenu(width: Info.width)
-                        // Beside its line, however many lines there are.
-                        .frame(height: 0).offset(x: -Info.width - 14, y: max(said.at, 30))
-                        .transition(.opacity.combined(with: .offset(x: 6))).id(said.text)
-                }
-            }
-    }
-    @ViewBuilder private var page: some View {
-        if model.choosesKeys { ShortcutsPage { withAnimation(Motion.small) { model.choosesKeys = false } }.transition(.opacity) } else if let settings = model.settings {
-            VStack(spacing: 0) {
-                if let update = model.update { NewVersion(update: update) }
-                MenuTitle("Appearance", first: model.update == nil)
-                Darkness()
-                row("Lively eyes", "eyes", settings.liveEyes, "liveEyes", "The logo in the notch blinks, and looks around while threads work.")
-                MenuTitle("Window")
-                row("Sidebar", "sidebar.left", settings.sidebar, "sidebar", "The list of threads stands at the left, beside an open chat, too. Without it the list is below the field of a new thread, and the window is smaller.")
-                row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen", "The window gets wider while chats or files stand side by side, and goes back after that.")
-                Either("Side chats and files", "plus.bubble", "Where they open: below their thread, or beside it. A side chat knows what was said in its thread, and says nothing there.", "Below", "Beside", second: settings.sideChat == "beside") { model.set("sideChat", $0 ? "beside" : "below") }
-                Row(name: SettingName(.changes), on: settings.showChanges) { model.set("showChanges", !settings.showChanges) }
-                Row(name: SettingName(.pull), on: settings.showPullRequest) { model.set("showPullRequest", !settings.showPullRequest) }
-                MenuTitle("Threads and projects")
-                row("Tell about all threads", "bell", settings.allAlerts, "allAlerts", "When a thread ends, fails or asks you something, a note drops out of the notch. Turned off, that is only for threads you started in Psst.")
-                row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject", "In the list, the threads of a project stand together below its name.")
-                Either("Order", "arrow.up.arrow.down", Look.sorting.about, Look.sorting.recent, Look.sorting.stable, second: settings.sortOrder == "stable") { model.set("sortOrder", $0 ? "stable" : "recent") }
-                ReadAfter(seconds: settings.readAfterSeconds)
-                ProjectsFolder(folder: settings.projectsFolder)
-                MenuTitle("Words and voice")
-                row(Reading.smart.name, "sparkles", settings.smartReading, "smartReading", Reading.smart.about)
-                if settings.smartReading { row(Reading.atOnce.name, "return", settings.sendAtOnce, "sendAtOnce", Reading.atOnce.about) }
-                row("Send after a pause", "timer", settings.autoSend, "autoSend", "Sends what you dictate as soon as you stop talking. Turned off, you \(settings.smartReading ? "say “send it” or " : "")press Enter.")
-                row("Sounds", "speaker.wave.2", settings.sounds, "sounds", "A quiet sound when something is sent, a screenshot is taken, or a thread ends or needs you.")
-                Text(model.snapshot?.voice.map { "Dictation is read by \($0), as in bb" } ?? "No dictation: voice is off in bb")
-                    .font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 24)
-                MenuTitle("More")
-                MoreRow(title: "Shortcuts", symbol: "command", note: model.shortcuts == Shortcuts() ? "" : "Changed") { withAnimation(Motion.small) { model.choosesKeys = true } }
-                MoreRow(title: "First steps", symbol: "hand.wave", note: "", action: model.showFirstSteps)
-                TurnOff()
-            }
-            .transition(.opacity)
-        }
-    }
-    private func row(_ title: String, _ symbol: String, _ on: Bool, _ key: String, _ info: String) -> some View { Row(name: SettingName(title, symbol, info), on: on) { model.set(key, !on) } }
-
-    private struct Row: View {
-        let name: SettingName, on: Bool
-        let flip: () -> Void
-        @Kept private var hovering = false
-        var body: some View {
-            Button(action: flip) {
-                HStack(spacing: 9) {
-                    name
-                    Spacer(minLength: 6)
-                    Switch(on: on)
-                }
-                .padding(.horizontal, 10).frame(height: settingRow)
-                .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .accessibilityValue(on ? "on" : "off")
-        }
-    }
-}
-
-/// What bb can install, and what has become of it.
-private struct NewVersion: View {
-    @Environment(IslandModel.self) private var model
-    let update: Update
-    @Kept private var hovering = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 9) {
-                SettingName("Psst \(update.version) is there", "arrow.down.circle", "bb installs it and then builds the app anew on your Mac. Psst leaves the notch for one to three minutes and comes back by itself. Your settings and the permissions stay.")
-                Spacer(minLength: 6)
-                if update.busy { Text("Installing…").font(.system(size: 12)).foregroundStyle(Ink.soft) } else {
-                    Button("Update", action: model.installUpdate).buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.black)
-                        .padding(.horizontal, 10).frame(height: 22).background(hovering ? .white : Ink.text, in: Capsule()).contentShape(Capsule())
-                        .onHover { hovering = $0 }
-                }
-            }
-            .frame(height: settingRow)
-            if let problem = update.problem, !update.busy {
-                Text(problem).font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(4).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 26).padding(.bottom, 6)
-            }
-        }
-        .padding(.horizontal, 10).padding(.top, 2)
-    }
-}
-
-/// Takes Psst out of the notch. Only bb can bring it back, so that is said first.
-private struct TurnOff: View {
-    @Environment(IslandModel.self) private var model
-    @Kept private var asks = false
-    @Kept private var hovering = false
-    @Kept private var pointed = false
-    var body: some View {
-        Button { asks.toggle() } label: {
-            HStack(spacing: 9) {
-                Image(systemName: "power").font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Turn Psst off").font(.system(size: 12.5)).foregroundStyle(Ink.text)
-                    if asks { Text("Back on in bb: Settings → Psst").font(.system(size: 11)).foregroundStyle(Ink.soft).transition(.opacity) }
-                }
-                .lineLimit(1).fixedSize()
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10).frame(height: asks ? 50 : settingRow)
-            .background(hovering || asks ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).onHover { hovering = $0 }
-        .overlay(alignment: .trailing) {
-            if asks {
-                Button("Turn off", action: model.turnOff).buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.black)
-                    .padding(.horizontal, 12).frame(height: 26).background(pointed ? .white : Ink.text, in: Capsule()).contentShape(Capsule())
-                    .onHover { pointed = $0 }
-                    .padding(.trailing, 12).transition(.opacity)
-            }
-        }
-        .animation(Motion.small, value: asks)
-    }
-}
-
-/// Leads to a page of its own.
-private struct MoreRow: View {
-    let title: String, symbol: String, note: String
-    let action: () -> Void
-    @Kept private var hovering = false
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: symbol).font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
-                Text(title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1)
-                Spacer(minLength: 6)
-                Text(note).font(.system(size: 12)).foregroundStyle(Ink.faint)
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.faint)
-            }
-            .padding(.horizontal, 10).frame(height: settingRow)
-            .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-    }
-}
-
-/// Where new projects go.
-private struct ProjectsFolder: View {
-    let folder: String
-    var body: some View {
-        HStack(spacing: 9) {
-            SettingName("Projects folder", "folder", "A project you make in Psst gets a folder with its name in here.")
-            Spacer(minLength: 6)
-            FolderPill(folder: folder)
-        }
-        .padding(.horizontal, 10).frame(height: settingRow)
-    }
-}
-
-/// The folder for new projects. A click opens the window of macOS for choosing one. If bb runs on another machine, this Mac
-/// does not see its folders, and the path is typed in place.
-struct FolderPill: View {
-    @Environment(IslandModel.self) private var model
-    let folder: String
-    var size: CGFloat = 12, height: CGFloat = 22
-    @Kept private var text: String?
-    @Kept private var hovering = false
-    @FocusState private var typing: Bool
-    var body: some View {
-        Group {
-            if let text {
-                TextField("~/projects", text: Binding { text } set: { self.text = $0 }).textFieldStyle(.plain).foregroundStyle(Ink.text).frame(width: 112)
-                    .focused($typing).onSubmit(save)
-                    .onKeyPress(.escape) { self.text = nil; return .handled }
-                    .task {
-                        // Not at once: the click that brought the field here still gives the keyboard to another one.
-                        try? await Task.sleep(for: .milliseconds(120))
-                        typing = true
-                    }
-                    .onChange(of: typing) { if !typing { save() } }
-            } else {
-                Button { if model.snapshot?.here == false { text = folder } else { model.onChooseFolder?() } } label: {
-                    Text(short).foregroundStyle(Ink.text).fixedSize()
-                        .padding(.horizontal, height * 0.42).frame(height: height).contentShape(Capsule())
-                }
-                .buttonStyle(.plain).padding(.horizontal, -height * 0.42)
-            }
-        }
-        .font(.system(size: size))
-        .padding(.horizontal, height * 0.42).frame(height: height)
-        .background(text != nil || hovering ? Ink.hover : Ink.fill, in: Capsule())
-        .onHover { hovering = $0 }
-        .help(short == folder ? "" : folder)
-        .accessibilityLabel("Projects folder: \(folder)")
-    }
-    /// The end of a long path says most: "…/work/clients".
-    private var short: String {
-        guard folder.count > 22 else { return folder }
-        let end = folder.suffix(21)
-        return "…" + (end.dropLast().firstIndex(of: "/").map { end[$0...] } ?? end)
-    }
-    private func save() {
-        guard let typed = text?.trimmingCharacters(in: .whitespaces) else { return }
-        text = nil
-        // A name alone is meant to be at home.
-        let path = typed.hasPrefix("/") || typed.hasPrefix("~") ? typed : "~/" + typed
-        if !typed.isEmpty, path != folder { model.set("projectsFolder", path) }
-    }
-}
-
-/// One of two things. A click anywhere on the line takes the other one.
-private struct Either: View {
-    let name: SettingName, first: String, other: String, second: Bool
-    let pick: (Bool) -> Void
-    @Kept private var hovering = false
-    init(_ title: String, _ symbol: String, _ info: String, _ first: String, _ other: String, second: Bool, pick: @escaping (Bool) -> Void) {
-        (name, self.first, self.other, self.second, self.pick) = (SettingName(title, symbol, info), first, other, second, pick)
-    }
-    var body: some View {
-        Button { pick(!second) } label: {
-            HStack(spacing: 9) {
-                name
-                Spacer(minLength: 6)
-                HStack(spacing: 0) {
-                    side(first, !second)
-                    side(other, second)
-                }
-                .background(Ink.fill, in: Capsule())
-                .animation(Motion.small, value: second)
-            }
-            .padding(.leading, 10).padding(.trailing, 10).frame(height: settingRow)
-            .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .accessibilityValue(second ? other : first)
-    }
-    private func side(_ name: String, _ on: Bool) -> some View {
-        Text(name).font(.system(size: 11.5, weight: .medium)).foregroundStyle(on ? Ink.text : Ink.faint)
-            .padding(.horizontal, 9).frame(height: 22).background(on ? Ink.hover : .clear, in: Capsule())
-    }
-}
-
-/// How dark the glass is. The window shows it at once, so there is no number to read.
-private struct Darkness: View {
-    @Environment(IslandModel.self) private var model
-    @Kept private var hovering = false
-    private static let track: CGFloat = 126, knob: CGFloat = 14
-    var body: some View {
-        let step = model.darkness, reach = (Self.track - Self.knob) * CGFloat(step) / CGFloat(IslandModel.darkest)
-        HStack(spacing: 9) {
-            SettingName("Darkness", "circle.lefthalf.filled", "How dark the glass of the window is.")
-            Spacer(minLength: 6)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Ink.hover).frame(height: 4)
-                Capsule().fill(Ink.soft).frame(width: reach + Self.knob / 2, height: 4)
-                Circle().fill(.white).frame(width: Self.knob, height: Self.knob).offset(x: reach)
-            }
-            .frame(width: Self.track, height: settingRow).contentShape(Rectangle())
-            .animation(Motion.small, value: step)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { move(to: $0.location.x) }.onEnded { move(to: $0.location.x, kept: true) })
-        }
-        .padding(.horizontal, 10).frame(height: settingRow)
-        .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .onHover { hovering = $0 }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Darkness").accessibilityValue("\(step) of \(IslandModel.darkest)")
-        .accessibilityAdjustableAction { model.dim(to: step + ($0 == .increment ? 1 : -1), kept: true) }
-    }
-    private func move(to x: CGFloat, kept: Bool = false) {
-        let step = Int(((x - Self.knob / 2) / (Self.track - Self.knob) * CGFloat(IslandModel.darkest)).rounded()), next = min(IslandModel.darkest, max(0, step))
-        if next != model.darkness { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
-        model.dim(to: next, kept: kept)
-    }
-}
-
-/// How long a finished thread has to be looked at to count as read: any number, typed in place. ↑ and ↓ change it, too.
-private struct ReadAfter: View {
-    @Environment(IslandModel.self) private var model
-    let seconds: Double
-    @Kept private var text = ""
-    @Kept private var hovering = false
-    @FocusState private var typing: Bool
-    private static let most = 3600.0
-
-    var body: some View {
-        HStack(spacing: 9) {
-            SettingName("Mark as read after", "eye", "So long a finished thread has to stay open to count as read. One that you leave sooner stays unread.")
-            Spacer(minLength: 6)
-            HStack(spacing: 3) {
-                TextField("0", text: $text).textFieldStyle(.plain).multilineTextAlignment(.trailing).fixedSize()
-                    .foregroundStyle(Ink.text).focused($typing)
-                    .onKeyPress(.upArrow) { change(by: 1) }
-                    .onKeyPress(.downArrow) { change(by: -1) }
-                    .onKeyPress(.escape) { text = Self.shown(seconds); typing = false; return .handled }
-                    .onSubmit { typing = false }
-                    .accessibilityLabel("Seconds until an open thread counts as read")
-                Text("s").foregroundStyle(Ink.faint)
-            }
-            .font(.system(size: 12.5).monospacedDigit())
-            .padding(.horizontal, 9).frame(height: 22)
-            .background(typing || hovering ? Ink.hover : Ink.fill, in: Capsule())
-        }
-        .padding(.horizontal, 10).frame(height: settingRow)
-        .contentShape(Rectangle())
-        .onTapGesture { typing = true }
-        .onHover { hovering = $0 }
-        .onAppear { text = Self.shown(seconds) }
-        .onChange(of: seconds) { if !typing { text = Self.shown(seconds) } }
-        .onChange(of: typing) { if !typing { save() } }
-        .onDisappear { save() }
-    }
-
-    private static func shown(_ seconds: Double) -> String { seconds.formatted(.number.grouping(.never).precision(.fractionLength(0...1))) }
-    private var typed: Double? {
-        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")).flatMap { $0.isFinite ? min(Self.most, max(0, $0)) : nil }
-    }
-    private func change(by step: Double) -> KeyPress.Result {
-        text = Self.shown(min(Self.most, max(0, (typed ?? seconds) + step)))
-        return .handled
-    }
-    private func save() {
-        guard let typed else { return text = Self.shown(seconds) }
-        text = Self.shown(typed)
-        if typed != seconds { model.set("readAfterSeconds", typed) }
     }
 }

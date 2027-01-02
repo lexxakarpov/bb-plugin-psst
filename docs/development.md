@@ -3,7 +3,7 @@
 Nothing that moves is laid out by SwiftUI. The chats are drawn with Core Text (`native/Sources/Psst/Words.swift`, `Blocks.swift`,
 `Page.swift`), and Core Animation moves the layers (`Stage.swift`, `Board.swift`, `Clock.swift`). Where text has to be broken
 anew while the window changes its width, that happens once a frame, for the lines in sight only. SwiftUI draws what stands
-still: the list, the field, the menus and the cards with questions.
+still: the list, the field, the settings, the menus and the cards with questions.
 
 The list of threads is only drawn here. Its order, the states of the threads, the limits, the sizes and the timing come from
 `core/` in [Quiet Sidebar](https://github.com/lexxakarpov/bb-plugin-quiet-sidebar). `npm run look` writes the sizes into

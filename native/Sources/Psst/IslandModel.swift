@@ -3,12 +3,16 @@ import PsstCore
 import SwiftUI
 
 /// `live` is the island listening while it is folded away.
-enum Layer: Hashable { case collapsed, toast, live, composer, chat }
+enum Layer: Hashable {
+    case collapsed, toast, live, composer, chat, settings
+    /// The window, and not the strip at the notch or what drops out of it.
+    var isWindow: Bool { self == .composer || self == .chat || self == .settings }
+}
 /// Where typed and spoken words go. It outlives the window, so a dictation can go on while it is closed.
 enum Desk { case composer, chat }
 /// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent, of one kind. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `plus`: what can be added to the text of a desk. `deeds`: what can be done with a thread of the list.
 enum MenuKind: Hashable {
-    case project, model, runs, goings(Beside), waits, outcome(Outcome), rest, workspace, settings, thread, which, plus(Desk), send(Desk), deeds(String)
+    case project, model, runs, goings(Beside), waits, outcome(Outcome), rest, workspace, thread, which, plus(Desk), send(Desk), deeds(String)
     static let modelsWidth: CGFloat = 286
     /// It is about the chat in front.
     var ofChat: Bool { isList || [.runs, .plus(.chat), .send(.chat)].contains(self) }
@@ -88,12 +92,14 @@ final class IslandModel {
     @ObservationIgnored var listPointed = false
     var menu: MenuKind? {
         didSet {
-            if menu != .settings { choosesKeys = false; if recording != nil { stopRecording() } }
+            if menu != nil, recording != nil { stopRecording() }
             if case .deeds = oldValue, !listMenuOpen { orderList() }
         }
     }
-    /// The settings show the page with the keys.
-    var choosesKeys = false
+    /// The part of the settings that is shown, or was the last time.
+    var tab = SettingsTab.window { didSet { if tab != oldValue, recording != nil { stopRecording() } } }
+    /// The update the settings have been opened for. The next time they show what they showed last.
+    @ObservationIgnored var seenUpdate: String?
     /// The keys for everything. While new ones are on their way to bb, the window is ahead of it.
     var shortcuts = Shortcuts()
     /// As bb has them, and whether it is just being told of others.
@@ -439,7 +445,7 @@ final class IslandModel {
     /// Enter reaches an agent at work at once. Otherwise its message waits for it, and ⌘Enter does the other thing.
     var steers: Bool { snapshot?.steers ?? true }
     var update: Update? { snapshot?.update }
-    var wide: Bool { layer == .composer || layer == .chat }
+    var wide: Bool { layer.isWindow }
     /// The steps from thread to thread are meant for the window: it has the keyboard, or is about to.
     var takesArrows: Bool { wide ? takesKeyboard : pressed || entering != nil }
     /// A thread below another one belongs to the project of that one, whatever its words are about.
@@ -541,7 +547,7 @@ final class IslandModel {
         for id in tiles?.ids ?? [] where had.contains(id) && !has.contains(id) && !(writing && id == pinnedId) { lose(id) }
         if parting != nil { unseen = next } else if layer == .collapsed, leaving.isEmpty, let snapshot, looksSame(next, as: snapshot) { unseen = next } else {
             // Whoever is looking at the list sees where a thread goes.
-            withAnimation(wide && (layer == .composer || aside > 0) && !moving ? Motion.small : nil) { take(next) }
+            withAnimation(wide && (layer != .chat || aside > 0) && !moving ? Motion.small : nil) { take(next) }
         }
         if !newborns.isEmpty { newborns.removeAll { has.contains($0.id) } }
         // Open, a thread may also be one that is never listed.

@@ -81,12 +81,15 @@ private final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func becomeKey() { super.becomeKey(); onKey?() }
     override func cancelOperation(_ sender: Any?) { onEscape?() }
-    /// Brings the keyboard back to the field.
+    /// Brings the keyboard back to the field. There is none on a page of the settings.
     var onStray: (() -> Void)?
+    var hasField: () -> Bool = { true }
     private var strays: [NSEvent] = []
     /// Nothing has taken this key, for example because a page was clicked last. What is typed is meant for the field.
     override func keyDown(with event: NSEvent) {
-        guard !(firstResponder is NSText), let onStray, event.modifierFlags.isDisjoint(with: [.command, .control]), let first = event.characters?.unicodeScalars.first,
+        // Without a field macOS makes nothing of it.
+        if Keys.chord(event) == .keys([], "escape") { return cancelOperation(nil) }
+        guard !(firstResponder is NSText), hasField(), let onStray, event.modifierFlags.isDisjoint(with: [.command, .control]), let first = event.characters?.unicodeScalars.first,
               first.value >= 32, first.value != 127, !(0xF700...0xF8FF).contains(first.value) else { return super.keyDown(with: event) }
         strays.removeAll { event.timestamp - $0.timestamp > 1 }
         strays.append(event)
@@ -160,6 +163,7 @@ final class PanelController {
         panel.onEscape = { [weak model] in model?.escape() }
         panel.onKey = { [weak model] in model?.tookKeyboard() }
         panel.onStray = { [weak model] in model?.focus() }
+        panel.hasField = { [weak model] in model?.layer != .settings }
         panel.onRecord = { [weak self] in self?.record($0) == true }
         panel.onShortcut = { [weak self] in self?.shortcut($0) == true }
         model.onPress = { [weak self] in _ = self?.perform($0) }
@@ -286,6 +290,8 @@ final class PanelController {
         guard model.wide, let chord = Keys.chord(event) else { return false }
         // Something is selected in a chat. The field keeps the keyboard, so it does not know.
         if chord == .keys(.command, "c") { return copy() }
+        // No field is in sight, so these keys are free.
+        if model.layer == .settings, !(panel.firstResponder is NSText), let way = [Chord.keys([], "left"): -1, .keys([], "right"): 1][chord] { model.turnPage(by: way); return true }
         guard let action = model.shortcuts.action(for: chord) else { return false }
         // In a text these keys move the caret, as everywhere on a Mac.
         if model.shortcuts.verdict(on: chord, for: action) == .onlyWithoutText, let text = panel.firstResponder as? NSText, !text.string.isEmpty { return false }
@@ -293,6 +299,8 @@ final class PanelController {
         return perform(action)
     }
     private func perform(_ action: Shortcuts.Action) -> Bool {
+        // They are about the field or the chat, and those are out of sight.
+        if model.layer == .settings, [.model, .stop, .unread, .sendAndOpen].contains(action) { return false }
         switch action {
         case .wide: broaden()
         case .openInBB: model.showInBB(model.layer == .chat ? model.pinnedId : nil)
@@ -301,9 +309,9 @@ final class PanelController {
         case .rename: if model.layer == .chat, let id = model.pinnedId { model.rename(id) }
         case .unread: model.setAside()
         case .sideChat: if model.layer == .chat, let id = model.pinnedId { model.sideChat(of: id) }
-        case .close: if model.layer == .chat, let id = model.reading.map(Tiles.file(of:)) ?? model.pinnedId { model.close(id) }
+        case .close: if model.layer == .chat, let id = model.reading.map(Tiles.file(of:)) ?? model.pinnedId { model.close(id) } else { model.closeSettings() }
         case .model: model.toggleModels()
-        case .settings: model.toggleMenu(.settings)
+        case .settings: model.toggleSettings()
         case .stop: model.stopAgent()
         case .sidebar: guard model.hasSidebar else { return false }; model.toggleSidebar()
         case .sendAndOpen: model.submit(other: true)
@@ -378,6 +386,8 @@ final class PanelController {
         let next = model.layer
         if next != shown {
             shown = next
+            // What is typed now is not meant for the field behind it.
+            if next == .settings { panel.makeFirstResponder(nil) }
             turn(into: next, on: screen)
             if next == .collapsed { lookBeside() }
         } else if next == .collapsed, geometry.layer == .collapsed { rest() }
@@ -448,7 +458,7 @@ final class PanelController {
             do { try await Task.sleep(for: pause) } catch { return }
             // The island may have been asked to turn into something else while this was waiting for its turn.
             guard let self, !Task.isCancelled, geometry.layer == shown else { return }
-            let open = geometry.layer == .composer || geometry.layer == .chat
+            let open = geometry.layer.isWindow
             if !geometry.still { geometry.still = true }
             if geometry.asleep == open { geometry.asleep.toggle() }
             stage.rest(asleep: !open)

@@ -219,7 +219,7 @@ bb's Account Pooler it is the account in use, without it the one you are signed 
 
 **The folded notch.** On the left is the bb mark, on the right the thread you had open last, with its dot. Both sides are equally
 wide. Icons in the menu bar shorten the name, and the left side with it; at the least the dot stays. The menus of the app in front
-shorten the left side only. To see where they end, Psst needs Accessibility: the gear → **First steps**. On macOS 27
+shorten the left side only. To see where they end, Psst needs Accessibility: the gear → **Psst** → **First steps**. On macOS 27
 it needs screen recording instead, for the icons, too, and without it shows only the dot. Once a second it then looks at a
 picture of the menu bar alone, which stays on your Mac and is not kept.
 
@@ -232,7 +232,11 @@ that distracts you, turn off “Lively eyes” in the window's settings, and a s
 the thread. With “Tell about all threads” turned off in the window's settings, only threads you have started in Psst do that.
 The helpers of an agent report to it, so you hear of them only when they are stuck.
 
-**Turning Psst off.** The last line of the window's settings takes Psst out of the notch. It comes back when you turn on “Show
+**Settings.** The gear or **⌘,** opens them in the place of the field or the chat, and the list of threads stays where it is. Their five
+parts stand at the top; **←** and **→** go from one to the next. Esc, the cross or the gear leads back to what was there, with everything
+you had begun to write, and a click on a thread in the list goes straight to it.
+
+**Turning Psst off.** “Turn off” on the page “Psst” of the window's settings takes Psst out of the notch. It comes back when you turn on “Show
 Psst” in bb, under Settings → Psst, or with `bb psst start`. With several Macs only this one is turned off, and “Turn on” stands
 beside its name on the same page.
 

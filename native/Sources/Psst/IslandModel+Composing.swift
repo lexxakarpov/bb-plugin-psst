@@ -355,6 +355,7 @@ extension IslandModel {
     /// Files that were let go over the window, or chosen. `thread`: whose chat they are for, if there are several.
     func take(_ found: [Attachment.Source], for thread: String?) {
         menu = nil
+        closeSettings()
         if let thread, thread != pinnedId { focus(thread, keyboard: false) }
         attach(found)
     }

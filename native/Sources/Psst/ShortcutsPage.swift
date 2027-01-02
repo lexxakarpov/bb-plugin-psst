@@ -4,32 +4,22 @@ import SwiftUI
 /// All keys, and the way to choose others. A click on some waits for the new ones.
 struct ShortcutsPage: View {
     @Environment(IslandModel.self) private var model
-    let leave: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                TextButton(title: "Shortcuts", symbol: "chevron.left", tint: Ink.text, action: leave)
-                Spacer(minLength: 0)
-                if model.shortcuts != Shortcuts() { TextButton(title: "Restore defaults", tint: Ink.soft, action: model.restoreShortcuts) }
-            }
-            .padding(.horizontal, 2).frame(height: 32)
-            ScrollViewReader { scroll in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Shortcuts.Action.Group.allCases, id: \.self) { group in
-                            MenuTitle(group.rawValue, first: group == .anywhere)
-                            ForEach(Shortcuts.Action.allCases.filter { $0.group == group }, id: \.self) { ShortcutRow(action: $0).id($0) }
-                        }
-                    }
+        ScrollViewReader { scroll in
+            Paged {
+                HStack(spacing: 6) {
+                    Text("Click a shortcut to change it.").font(.system(size: 11.5)).foregroundStyle(Ink.soft)
+                    Spacer(minLength: 0)
+                    if model.shortcuts != Shortcuts() { TextButton(title: "Restore defaults", action: model.restoreShortcuts).transition(.opacity) }
                 }
-                .scrollIndicators(.never)
-                // What follows a row that waits for its keys stays clear of the faded edge.
-                .safeAreaPadding(.bottom, 24)
-                .frame(height: 400)
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.94), .init(color: .black.opacity(0.15), location: 1)], startPoint: .top, endPoint: .bottom))
-                .onChange(of: model.recording) { if let action = model.recording?.action { withAnimation(Motion.small) { scroll.scrollTo(action) } } }
+                .padding(.leading, 10).frame(height: 28)
+                ForEach(Shortcuts.Action.Group.allCases, id: \.self) { group in
+                    MenuTitle(group.rawValue, first: group == .anywhere)
+                    ForEach(Shortcuts.Action.allCases.filter { $0.group == group }, id: \.self) { ShortcutRow(action: $0).id($0) }
+                }
             }
+            .onChange(of: model.recording) { if let action = model.recording?.action { withAnimation(Motion.small) { scroll.scrollTo(action) } } }
         }
         .onDisappear { if model.recording != nil { model.stopRecording() } }
     }
@@ -37,17 +27,12 @@ struct ShortcutsPage: View {
 
 private struct TextButton: View {
     let title: String
-    var symbol: String?
-    let tint: Color
     let action: () -> Void
     @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.soft) }
-                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(hovering ? Ink.text : tint)
-            }
-            .padding(.horizontal, 8).frame(height: 24).background(hovering ? Ink.hover : .clear, in: Capsule()).contentShape(Capsule())
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(hovering ? Ink.text : Ink.soft)
+                .padding(.horizontal, 10).frame(height: 24).background(hovering ? Ink.hover : .clear, in: Capsule()).contentShape(Capsule())
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
     }

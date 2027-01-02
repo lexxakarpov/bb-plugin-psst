@@ -118,6 +118,7 @@ extension IslandModel {
         voiceProblem = snapshot?.voice == nil ? .noService : permissions[.microphone] == .refused ? .microphoneDenied : nil
         guard voiceProblem == nil else { onLayout?(); return }
         if menu == .thread { closeMenu() }
+        closeSettings()
         let current = words
         dictation = Dictation(desk: desk, prefix: current.isEmpty || current.hasSuffix(" ") || current.hasSuffix("\n") ? current : current + " ", written: current)
         dictating = true

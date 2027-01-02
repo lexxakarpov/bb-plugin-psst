@@ -98,7 +98,7 @@ extension IslandModel {
     // MARK: Asking
 
     /// The question on screen is about this one.
-    var isAsking: Bool { asking != nil && wide }
+    var isAsking: Bool { asking != nil && wide && layer != .settings }
     var choices: [ThreadInfo] { asking.map(threads(for:)) ?? [] }
     /// How many threads are still to be told, this one among them.
     var questions: Int { mentioned[desk, default: []].count(where: isUnclear) }

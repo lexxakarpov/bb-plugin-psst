@@ -37,7 +37,7 @@ in Terminal on your Mac. Psst resumes automatically.
 | Screen recording | the button that attaches a picture of your screen; on macOS 27 also a look at the menu bar alone, so that the folded notch covers no menus and icons | files and copied pictures still go along; on macOS 27 the folded notch stays short, without the name of the thread |
 | Accessibility, up to macOS 26 | seeing where the menus of the app in front end, and nothing else | the folded notch stays short on the left, and its bb mark may cover the last menu of an app that has many |
 
-After you allow the screen, macOS starts Psst again. The gear → **First steps** brings the page back at any time.
+After you allow the screen, macOS starts Psst again. The gear → **Psst** → **First steps** brings the page back at any time.
 
 ## The gestures
 
@@ -117,8 +117,8 @@ keep it narrow. Make the glass clearer or darker, and choose your own keys.
 
 ## Settings
 
-The gear in the window has all you need day to day, and the ⓘ beside a setting tells what it is for. The page of the plugin in bb
-has the same settings in the same order, and a few more.
+The gear in the window, or **⌘,**, opens a page with all you need day to day: the window, threads, words and voice, shortcuts, and Psst
+itself. Below each setting stands what it is for. The page of the plugin in bb has the same settings in the same order, and a few more.
 
 <img src="screenshots/settings.jpg" alt="The settings in the window" width="720">
 
@@ -183,7 +183,7 @@ It takes about 330 MB, nearly all of it what the compiler keeps for the next upd
 
 ## Updates
 
-A small dot at the gear means that there is a new version: open the settings and press **Update**. bb installs it, Psst builds itself
+A small dot at the gear means that there is a new version: the gear leads to it, and there you press **Update**. bb installs it, Psst builds itself
 anew, and in one to three minutes it is back in the notch, with your settings and permissions. If a version does not start, bb puts
 the old one back. You can also run `bb plugin update psst` on the bb server. Nothing is installed without you.
 

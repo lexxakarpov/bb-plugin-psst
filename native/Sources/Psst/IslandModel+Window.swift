@@ -71,7 +71,7 @@ extension IslandModel {
     func toggle() {
         onAsk?()
         switch layer {
-        case .composer, .chat: collapse()
+        case .composer, .chat, .settings: collapse()
         case .live: unfold()
         case .collapsed, .toast: if let pinnedId { openChat(pinnedId) } else { openComposer() }
         }
@@ -308,7 +308,7 @@ extension IslandModel {
         case .toast: if let toast { openChat(toast.threadId, keyboard: false) }
         case .collapsed: if let pinnedId { openChat(pinnedId, keyboard: false) } else { openComposer(keyboard: false) }
         case .live: surface()
-        case .composer, .chat: break
+        case .composer, .chat, .settings: break
         }
     }
 
@@ -320,10 +320,10 @@ extension IslandModel {
         if desk == .chat { follow() }
     }
 
-    /// Esc: leave the name as it was, close the menu, then leave dictation, then the file, then the message that is being changed as it
-    /// was, then the chat, then the island.
+    /// Esc: leave the name as it was, close the menu, then leave dictation, then the settings, then the file, then the message that is
+    /// being changed as it was, then the chat, then the island.
     func escape() {
-        if viewing { onView?(nil) } else if renaming != nil { endRenaming() } else if menu != nil { closeMenu() } else if isAsking { choose(nil) } else if dictating { stopDictation() } else if layer == .chat, let reading { leaveFile(of: reading) } else if layer == .chat, editing?.sent == false { leaveEdit() } else if layer == .chat { openComposer() } else { collapse() }
+        if viewing { onView?(nil) } else if renaming != nil { endRenaming() } else if menu != nil { closeMenu() } else if isAsking { choose(nil) } else if dictating { stopDictation() } else if layer == .settings { closeSettings() } else if layer == .chat, let reading { leaveFile(of: reading) } else if layer == .chat, editing?.sent == false { leaveEdit() } else if layer == .chat { openComposer() } else { collapse() }
     }
 
     /// The empty part of the column was clicked.
@@ -345,7 +345,7 @@ extension IslandModel {
         entering = nil
         ready = nil
         catchUp()
-        if next != layer { (menu, plainAt) = (nil, nil); take(nil) }
+        if next != layer { (menu, plainAt) = (nil, nil); take(nil); if recording != nil { stopRecording() } }
         if next == .collapsed { listPointed = false; if !longProjects.isEmpty { longProjects = [] } }
         layer = next
         keepName()
@@ -394,10 +394,31 @@ extension IslandModel {
         welcoming = true
         openComposer()
     }
-    func showKeys() {
-        choosesKeys = true
-        menu = .settings
+    func showKeys() { openSettings(at: .keys) }
+
+    // MARK: The settings
+
+    /// A page in the place of the field or the chat, which wait behind it as they are.
+    func openSettings(at next: SettingsTab? = nil) {
+        if let next { tab = next } else if let update, seenUpdate != update.version { (tab, seenUpdate) = (.psst, update.version) }
+        guard layer != .settings else { return }
+        // The words would go to a field that nobody sees.
+        if dictating { endListening() }
+        stopChat()
+        takesKeyboard = true
+        go(.settings)
     }
+    func closeSettings() {
+        guard layer == .settings else { return }
+        // Another thread has come to this place meanwhile, or its chat was still on its way.
+        if desk == .chat, let pinnedId, chat?.id != pinnedId { return openChat(pinnedId) }
+        // Or it is gone.
+        if desk == .chat, pinnedId == nil { return openComposer() }
+        go(desk == .chat ? .chat : .composer)
+        focusRequest += 1
+        if desk == .chat { follow() }
+    }
+    func toggleSettings() { if layer == .settings { closeSettings() } else { openSettings() } }
 
     /// No microphone, or nobody who reads what it hears.
     var speechless: Bool { permissions[.microphone] == .refused || snapshot != nil && snapshot?.voice == nil }
@@ -413,7 +434,7 @@ extension IslandModel {
             guard one == .microphone else { return }
             // With the question gone, the app from before comes to the front again. That is nobody leaving the window.
             try? await Task.sleep(for: .milliseconds(400))
-            if was == .chat || was == .composer, layer == .collapsed { toggle() }
+            if was.isWindow, layer == .collapsed { toggle() }
             then?()
         }
     }
