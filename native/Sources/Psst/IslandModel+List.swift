@@ -48,13 +48,13 @@ extension IslandModel {
 
     func foldThread(_ id: String) {
         let shows = overview.folded.contains(id), known = Set(threads.map(\.id))
-        fold {
+        fold(opens: shows) {
             foldedThreads = known.intersection(shows ? foldedThreads.subtracting([id]) : foldedThreads.union([id]))
             openedThreads = known.intersection(shows ? openedThreads.union([id]) : openedThreads.subtracting([id]))
         }
     }
     func foldProject(_ id: String) {
-        fold {
+        fold(opens: foldedProjects.contains(id)) {
             foldedProjects = foldedProjects.symmetricDifference([id]).intersection(Set(sections.compactMap(\.id)))
             longProjects.remove(id)
         }
@@ -62,13 +62,13 @@ extension IslandModel {
     /// Only the names, or all of it again.
     func foldProjects() {
         let closed = overview.closed == true
-        fold {
+        fold(opens: closed) {
             foldedProjects = closed ? [] : Set(sections.compactMap(\.id))
             longProjects = []
         }
     }
-    func lengthen(_ id: String) { fold { longProjects.formSymmetricDifference([id]) } }
-    private func fold(_ change: () -> Void) { withAnimation(Motion.fold, change) }
+    func lengthen(_ id: String) { fold(opens: !longProjects.contains(id)) { longProjects.formSymmetricDifference([id]) } }
+    private func fold(opens: Bool, _ change: () -> Void) { withAnimation(opens ? Motion.unfold : Motion.fold, change) }
 
     // MARK: What can be done with a thread
 

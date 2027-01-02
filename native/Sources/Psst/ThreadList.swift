@@ -14,6 +14,7 @@ struct ThreadList: View {
     /// Half a row at the bottom shows that the list goes on.
     private static let visible = 5.5 * Look.row, fade: CGFloat = 26
     @Kept private var pointed = false
+    @Kept private var glide = Glide()
 
     private enum Line: Identifiable {
         case all(closed: Bool), project(id: String, name: String, count: Int, folded: Bool), more(id: String, count: Int), air(String)
@@ -51,6 +52,39 @@ struct ThreadList: View {
             return [.project(id: id, name: name, count: part.count, folded: model.foldedProjects.contains(id))] + rows + (part.more > 0 ? [.more(id: id, count: part.more)] : []) + (rows.isEmpty ? [] : [.air(id)])
         }
     }
+    /// How far the name of each project goes with a change of the list. What is folded into it or comes out of it goes the same way.
+    private final class Glide {
+        private var ids: [String] = [], tops: [String: CGFloat] = [:]
+        /// `waits`: what comes does so after the lines below have made room.
+        private(set) var ways: [String: CGFloat] = [:], waits: [String: Double] = [:]
+        /// Every line with the project it belongs to.
+        func follow(_ lines: [Line]) -> [(line: Line, project: String?)] {
+            var project: String?, top: CGFloat = 0, next: [String: CGFloat] = [:], homes: [String: String] = [:]
+            let all = lines.map { line in
+                if case .project(let id, _, _, _) = line { project = id; next[id] = top } else if let project { homes[line.id] = project }
+                top += line.height
+                return (line: line, project: project)
+            }
+            let now = lines.map(\.id)
+            guard now != ids else { return all }
+            let known = Set(ids)
+            ways = next.reduce(into: [:]) { ways, one in ways[one.key] = tops[one.key].map { one.value - $0 } }
+            // Where several open, the names have to go apart first. In a single one the lines come one after another.
+            let fresh = now.filter { !known.contains($0) }, several = Set(fresh.compactMap { homes[$0] }).count > 1
+            waits = Dictionary(uniqueKeysWithValues: fresh.enumerated().map { ($1, several ? 0.11 : Double(min($0, 8)) * 0.014) })
+            (ids, tops) = (now, next)
+            return all
+        }
+    }
+    /// A line comes out of the name of its project, and goes back into it.
+    private struct Drift: Transition {
+        let glide: Glide, line: String, project: String?
+        func body(content: Content, phase: TransitionPhase) -> some View {
+            let way = project.flatMap { glide.ways[$0] } ?? 0
+            content.offset(y: phase == .willAppear ? -way - 10 : phase == .didDisappear ? way - 10 : 0)
+                .animation(phase == .didDisappear ? .easeOut(duration: 0.12) : .easeOut(duration: 0.2).delay(glide.waits[line] ?? 0)) { $0.opacity(phase.isIdentity ? 1 : 0) }
+        }
+    }
     /// The line that tells of a thread.
     private static func id(of line: ListPreview.Line) -> String {
         switch line { case .thread(let id): id; case .more(let id): "more " + id; case .project(let id): "project " + id }
@@ -60,15 +94,17 @@ struct ThreadList: View {
         let all = found ? model.overview(of: model.found, whole: false) : model.overview, lines = lines(all), grouped = all.parts.first?.id != nil
         let beside = height != nil, tall = lines.reduce(0) { $0 + $1.height }, shown = height ?? min(tall, Self.visible - less)
         ScrollViewReader { list in
+            // From the top, where all the names are. Those further up would be missing until the others have arrived.
+            let foldAll = { list.scrollTo("all", anchor: .top); Task { model.foldProjects() }; return }
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(lines) { line in
+                    ForEach(glide.follow(lines), id: \.line.id) { line, project in
                         Group {
                             switch line {
-                            case .all(let closed): FoldAll(closed: closed, shown: pointed) { list.scrollTo("all", anchor: .top) }
+                            case .all(let closed): FoldAll(closed: closed, shown: pointed, fold: foldAll)
                             case .project(let id, let name, let count, let folded):
                                 Header(project: id, name: name, count: count, folded: folded, holds: folded && model.pinnedId.map { all.lines[$0] == .project(id) } == true && model.desk == .chat,
-                                       tally: all.tallies[.project(id)], clocks: all.clocks[.project(id)])
+                                       tally: all.tallies[.project(id)], clocks: all.clocks[.project(id)], foldAll: foldAll)
                             case .more(let id, let count): More(project: id, count: count, full: model.longProjects.contains(id), tally: all.tallies[.more(id)], clocks: all.clocks[.more(id)])
                             case .air: Color.clear
                             case .thread(let thread, let number, let depth, let below, let folded):
@@ -76,7 +112,9 @@ struct ThreadList: View {
                             }
                         }
                         .frame(height: line.height)
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -10)), removal: .opacity.animation(.easeOut(duration: 0.09)).combined(with: .offset(y: -10))))
+                        // When a line moves, all of it moves, also what has just come into it: the number and the colours of what is folded.
+                        .geometryGroup()
+                        .transition(Drift(glide: glide, line: line.id, project: project))
                     }
                 }
                 .padding(.horizontal, 8)
@@ -102,12 +140,11 @@ struct ThreadList: View {
 
     /// Above the names of the projects, in line with them. It comes with the pointer, and at rest there is only air.
     private struct FoldAll: View {
-        @Environment(IslandModel.self) private var model
         let closed: Bool, shown: Bool
-        let top: () -> Void
+        let fold: () -> Void
         @Kept private var hovering = false
         var body: some View {
-            Button { model.foldProjects(); top() } label: {
+            Button(action: fold) {
                 Text(closed ? "Expand all" : "Collapse all").font(.system(size: Look.note)).foregroundStyle(hovering ? Ink.text : Ink.faint)
                     .padding(.horizontal, 9).frame(maxHeight: .infinity).contentShape(Rectangle())
             }
@@ -124,10 +161,11 @@ struct ThreadList: View {
         /// The thread in front is folded away in it.
         let holds: Bool
         let tally: [ThreadStatus: Int]?, clocks: IslandModel.Clocks?
+        let foldAll: () -> Void
         @Kept private var hovering = false
         var body: some View {
             HStack(spacing: 0) {
-                Button { NSEvent.modifierFlags.contains(.option) ? model.foldProjects() : model.foldProject(project) } label: {
+                Button { NSEvent.modifierFlags.contains(.option) ? foldAll() : model.foldProject(project) } label: {
                     HStack(spacing: 6) {
                         Text(name).font(.system(size: Look.title, weight: .semibold)).foregroundStyle(count > 0 ? Ink.text : Ink.faint).lineLimit(1)
                         if count > 0 {

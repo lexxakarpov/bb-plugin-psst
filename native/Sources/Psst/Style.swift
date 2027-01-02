@@ -18,8 +18,8 @@ enum Motion {
     /// No bounce: the island must not dip under the notch and come back.
     static let close = Animation.spring(response: 0.40, dampingFraction: 1)
     static let small = Animation.spring(response: 0.28, dampingFraction: 0.86)
-    /// What is folded in the list goes first, and the lines below close up after it.
-    static let fold = Animation.timingCurve(0.3, 0.3, 0.2, 1, duration: 0.3)
+    /// What is folded in the list goes first, and the lines below close up after it. The same curves as in Quiet Sidebar.
+    static let fold = Animation.timingCurve(0.6, 0, 0.1, 1, duration: 0.3), unfold = Animation.timingCurve(0.25, 0.9, 0.3, 1, duration: 0.3)
     /// The sidebar, out of the edge and back.
     static let slide = Animation.spring(response: 0.34, dampingFraction: 1)
 }
