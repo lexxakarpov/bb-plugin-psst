@@ -1,5 +1,24 @@
 # What is new
 
+## 0.5.0
+
+**The settings have a page of their own.** They had outgrown their menu.
+
+**New**
+
+- **Five parts:** the window, threads, words and voice, shortcuts, and Psst itself. Click one, or go through them with ← and →. The gear or
+  **⌘,** opens the page, and Esc, **⌘W** or the cross lead back to the chat or the words that you left.
+- **Each setting says what it is for**, right below its name. You no longer have to point at a small sign for it.
+- **Nothing is covered any more.** The list stays beside the page, and you see there at once how it looks when you group or order your threads.
+- **Shortcuts** are a part of the page: click one and press the new keys.
+- **A new version** marks the part “Psst” with a dot, and the gear leads straight to it.
+
+**Fixed**
+
+- **Folding projects** moves every line as one piece. Numbers, colours and clocks no longer appear at their last place while the name is
+  still on its way.
+- **Switch the sidebar on or off** in the settings, and the window changes its size smoothly. It jumped before.
+
 ## 0.4.1
 
 **New**
