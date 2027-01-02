@@ -5,5 +5,5 @@
     "allowImportingTsExtensions": true,
     "paths": { "@get-bb/plugin-sdk": ["./node_modules/@get-bb/plugin-sdk"] }
   },
-  "include": ["lib", "server.ts", "host.ts", "app.tsx"]
+  "include": ["lib", "server.ts", "host.ts", "app.tsx", "ways.tsx"]
 }
