@@ -67,6 +67,7 @@ extension View {
 
 /// The dot of a thread. While it is held down, a ring closes round it, and then the thread is unread, or read again.
 struct HoldDot: View {
+    @Environment(IslandModel.self) private var model
     static let behind = "Running in the background"
     let status: ThreadStatus
     /// Something goes on in the thread beside its agent.
@@ -110,7 +111,7 @@ struct HoldDot: View {
             .onChange(of: status) { turned = nil }
     }
 
-    private func color(_ status: ThreadStatus) -> Color { status == .idle ? Ink.soft : Ink.status(status) }
+    private func color(_ status: ThreadStatus) -> Color { status == .idle ? Ink.soft : model.ink(status) }
 
     private func follow(_ down: Bool) {
         guard next != nil, turned == nil else { return }

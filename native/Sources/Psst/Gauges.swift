@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The line on which the list of the sidebar ends tells how much of the limits is spent, by the
 /// accounts in use. Each window is a stretch of it, and the light has come as far as the spending has. Numbers are there
-/// for those who point at it.
+/// for those who point at it, and where no colour can warn that there is little left.
 struct Gauges: View {
+    @Environment(IslandModel.self) private var model
     let limits: [Limits]
     /// The one under the pointer.
     @Kept private var looked: Stretch.ID?
@@ -46,12 +47,14 @@ struct Gauges: View {
 
     private func part(_ one: Stretch) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Light(used: one.window.used).opacity(looked == nil || looked == one.id ? 1 : 0.45)
+            Light(used: one.window.used, mono: model.monochrome).opacity(looked == nil || looked == one.id ? 1 : 0.45)
             HStack(spacing: 5) {
                 if one.leads { Mark(provider: one.provider).frame(width: 10, height: 10) }
                 Text(one.window.label).font(.system(size: 10.5))
+                if model.monochrome, one.window.used >= Look.high { Text("\(Int((one.window.used * 100).rounded()))%").font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundStyle(Ink.text) }
             }
-            .foregroundStyle(Ink.faint).frame(height: 12).opacity(looked == nil ? 1 : 0)
+            // With a number in each there is just enough room for all of them, so none is cut.
+            .fixedSize().foregroundStyle(Ink.faint).frame(height: 12).opacity(looked == nil ? 1 : 0)
         }
         .padding(.vertical, 9).contentShape(Rectangle())
         .onHover { if $0 { looked = one.id } else if looked == one.id { looked = nil } }
@@ -60,8 +63,8 @@ struct Gauges: View {
 
     /// Brightest where it has come to. It is white until it is worth a look.
     private struct Light: View {
-        let used: Double
-        private var ink: Color { used >= Look.full ? Ink.status(.failed) : used >= Look.high ? Ink.status(.needs) : .white }
+        let used: Double, mono: Bool
+        private var ink: Color { mono ? .white : used >= Look.full ? Ink.status(.failed) : used >= Look.high ? Ink.status(.needs) : .white }
         var body: some View {
             Capsule().fill(Ink.line).frame(height: 2)
                 .overlay {

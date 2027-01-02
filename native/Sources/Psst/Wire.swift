@@ -19,7 +19,7 @@ struct Snapshot: Decodable {
     struct Settings: Decodable, Equatable {
         /// Somebody reads the words, and whether Enter waits for that.
         var smartReading: Bool, sendAtOnce: Bool
-        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, showChanges: Bool, showPullRequest: Bool, widen: Bool, workspace: Workspace, permissionMode: String, allAlerts: Bool, groupByProject: Bool, sortOrder: String, buttons: String, projectsFolder: String, darkness: Int, liveEyes: Bool, sounds: Bool
+        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, showChanges: Bool, showPullRequest: Bool, widen: Bool, workspace: Workspace, permissionMode: String, allAlerts: Bool, groupByProject: Bool, sortOrder: String, buttons: String, projectsFolder: String, darkness: Int, liveEyes: Bool, monochrome: Bool, sounds: Bool
     }
     let revision: Int
     let settings: Settings

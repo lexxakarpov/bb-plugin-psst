@@ -359,7 +359,7 @@ struct Notice: View {
         Button(title, action: run).buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.project).fixedSize()
     }
     private func line(_ text: String, _ symbol: String, _ status: ThreadStatus) -> some View {
-        Label { Text(text).foregroundStyle(Ink.soft).lineLimit(3) } icon: { Image(systemName: symbol).foregroundStyle(Ink.status(status)) }
+        Label { Text(text).foregroundStyle(Ink.soft).lineLimit(3) } icon: { Image(systemName: symbol).foregroundStyle(model.ink(status)) }
             .font(.system(size: 12)).textSelection(.enabled)
     }
 }

@@ -2,7 +2,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { atOnce, MODES, resultSettings, smartReading } from "bb-plugin-quiet-input/core";
 import { READERS } from "bb-plugin-quiet-input/server";
-import { sorting } from "bb-plugin-quiet-sidebar/core";
+import { monochrome, sorting } from "bb-plugin-quiet-sidebar/core";
 
 const readAfter = z.number().min(0).max(3600);
 const darkness = z.number().int().min(0).max(10);
@@ -13,6 +13,9 @@ const shortcuts = z.string().max(4000);
 const MOST = 3;
 const named = (value: string) => value.split(/[\s,]+/).filter((name) => name && name !== "none");
 const buttons = z.string().max(200).refine((value) => named(value).length <= MOST, `${MOST} buttons at most`);
+
+/** Quiet Sidebar says it for phones, too. Psst is only on a Mac, so here it is on or off. */
+export const monochromeIcons = { label: monochrome.label, description: monochrome.description.split(". ").slice(0, 2).join(". ") + "." };
 
 /** The same names in the same order as in the settings of the window. What only bb has comes last. */
 export function defineSettings(bb: BbPluginApi) {
@@ -27,6 +30,7 @@ export function defineSettings(bb: BbPluginApi) {
       default: 5,
     },
     liveEyes: { type: "boolean", label: "Lively eyes", description: "They blink, and look around while threads work.", default: true },
+    monochrome: { type: "boolean", ...monochromeIcons, default: false },
 
     sidebar: { type: "boolean", label: "Sidebar", description: "Keeps the list of threads at the left, also beside an open chat.", default: true },
     widen: { type: "boolean", label: "Widen for two columns", description: "For as long as chats or files stand side by side.", default: true },
@@ -153,6 +157,7 @@ export const settingsPatch = z
     buttons,
     darkness,
     liveEyes: z.boolean(),
+    monochrome: z.boolean(),
     sounds: z.boolean(),
     projectsFolder,
     shortcuts,

@@ -19,20 +19,22 @@ struct CountButton<Sign: View>: View {
     let menu: MenuKind, count: Int
     /// In the place of the number.
     var says: String?
-    var tint: Color?
+    /// Something in the list has gone wrong.
+    var failed = false
     let help: String, label: String
     @ViewBuilder let sign: (Color) -> Sign
     @Kept private var hovering = false
     var body: some View {
-        let lit = hovering || model.menu == menu, color = tint ?? (lit ? Ink.text : Ink.soft), says = says ?? "\(count)"
+        let lit = hovering || model.menu == menu, mono = model.monochrome, color = failed ? model.ink(.failed) : lit ? Ink.text : Ink.soft, says = says ?? "\(count)"
         Button { model.toggleMenu(menu) } label: {
             HStack(spacing: 4) {
                 sign(color).frame(minWidth: 14)
                 if !says.isEmpty { Text(says).font(.system(size: 12, weight: .medium)).monospacedDigit().contentTransition(.numericText()) }
+                if failed, mono { StatusSign(status: .failed, size: 12).frame(width: 12, height: 12).padding(.horizontal, -2) }
             }
             .foregroundStyle(color)
             .padding(.horizontal, 7).frame(height: 26)
-            .background(tint.map { $0.opacity(lit ? 0.24 : 0.15) } ?? (lit ? Ink.hover : .clear), in: Capsule()).contentShape(Capsule())
+            .background(failed && !mono ? color.opacity(lit ? 0.24 : 0.15) : lit ? Ink.hover : .clear, in: Capsule()).contentShape(Capsule())
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
         .opensMenu(menu)
@@ -132,9 +134,12 @@ struct GoingsButton: View {
             if let sign = kind.sign {
                 Image(systemName: sign).font(.system(size: 11.5, weight: .semibold))
             } else {
-                Circle().fill(asks ? Ink.needs : color).frame(width: 5, height: 5)
-                    .frame(width: Orbit.size, height: Orbit.size)
-                    .overlay { Orbit(turns: !still && !asleep) }
+                let sign = asks && model.monochrome, orbit = sign ? Signs.orbit : Look.orbit
+                ZStack {
+                    if sign { StatusSign(status: .needs).frame(width: Signs.box, height: Signs.box) } else { Circle().fill(asks ? Ink.needs : color).frame(width: 5, height: 5) }
+                    Orbit(size: orbit, turns: !still && !asleep).id(orbit)
+                }
+                .frame(width: orbit, height: orbit)
             }
         }
     }
@@ -174,7 +179,7 @@ private struct GoingRow: View {
                     Text(going.title).foregroundStyle(Ink.text).lineLimit(whole ? 8 : 1).truncationMode(.tail).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Group {
-                        if let task = going.task { if halting { Text(Beside.stopping) } else { Age(task: task) } } else if going.asks { Text("Needs you").foregroundStyle(Ink.needs) } else { Text("›") }
+                        if let task = going.task { if halting { Text(Beside.stopping) } else { Age(task: task) } } else if going.asks { Text("Needs you").foregroundStyle(model.ink(.needs)) } else { Text("›") }
                     }
                     .font(.system(size: 11.5)).foregroundStyle(Ink.faint).fixedSize()
                 }

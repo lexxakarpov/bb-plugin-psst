@@ -611,18 +611,20 @@ private struct MarksLine<Content: View>: View {
         }
     }
     private struct Told: View {
+        @Environment(IslandModel.self) private var model
         let context: ContextUse
         var body: some View {
             HStack(spacing: 6) {
                 Text("Context").foregroundStyle(Ink.faint)
                 Text(context.words).foregroundStyle(Ink.soft)
-                Text("\(context.percent)%").foregroundStyle(context.tint ?? Ink.text)
+                Text("\(context.percent)%").foregroundStyle(context.tint(model.monochrome) ?? Ink.text)
             }
             .font(.system(size: 11.5, weight: .medium)).monospacedDigit().lineLimit(1).fixedSize().padding(.leading, 9)
         }
     }
     /// The one that stands beside the model in the chat.
     private struct Ring: View {
+        @Environment(IslandModel.self) private var model
         let context: ContextUse, lit: Bool
         var body: some View {
             let wide = Marks.ring * 2.5 / 11
@@ -630,7 +632,7 @@ private struct MarksLine<Content: View>: View {
                 Circle().stroke(Color.white.opacity(0.18), lineWidth: wide)
                 // The round end alone would already look like a few percent.
                 if context.percent > 0 {
-                    Circle().trim(from: 0, to: max(context.share, 0.01)).stroke(context.tint ?? (lit ? Ink.text : Ink.soft), style: StrokeStyle(lineWidth: wide, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Circle().trim(from: 0, to: max(context.share, 0.01)).stroke(context.tint(model.monochrome) ?? (lit ? Ink.text : Ink.soft), style: StrokeStyle(lineWidth: wide, lineCap: .round)).rotationEffect(.degrees(-90))
                 }
             }
             .frame(width: Marks.ring - wide, height: Marks.ring - wide)
@@ -639,7 +641,7 @@ private struct MarksLine<Content: View>: View {
 }
 private extension ContextUse {
     /// Nil: there is enough of it left.
-    var tint: Color? { switch level { case .soft: nil; case .risk: Ink.risk; case .failed: Ink.failed } }
+    func tint(_ mono: Bool) -> Color? { switch level { case .soft: nil; case .risk: mono ? Ink.text : Ink.risk; case .failed: mono ? Ink.text : Ink.failed } }
 }
 
 /// How hard the model thinks, or how much it may do by itself, as a scale to click on. The pointer previews a level's name.

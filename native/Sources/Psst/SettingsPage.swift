@@ -122,6 +122,7 @@ private struct WindowPage: View {
     var body: some View {
         Darkness()
         Flip("Lively eyes", "eyes", "The logo in the notch blinks, and looks around while threads work.", settings.liveEyes, "liveEyes")
+        Flip(Signs.setting.name, "exclamationmark.questionmark", Signs.setting.about, settings.monochrome, "monochrome")
         Flip("Sidebar", "sidebar.left", "Your threads at the left, beside an open chat, too. Without it they are below the field of a new thread, and the window is smaller.", settings.sidebar, "sidebar")
         Flip("Widen for two columns", "rectangle.split.2x1", "For as long as chats or files stand side by side.", settings.widen, "widen")
         Either("Side chats and files", "plus.bubble", "Where they open. A side chat knows what was said in its thread, and says nothing there.", "Below", "Beside", second: settings.sideChat == "beside") { model.set("sideChat", $0 ? "beside" : "below") }

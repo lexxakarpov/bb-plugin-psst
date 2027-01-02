@@ -91,11 +91,11 @@ final class PulseView: LayerView {
 /// A light that goes round the dot of a thread for as long as something goes on in its background. The dot itself keeps
 /// its colour, for that says how the thread stands. Some watchers run for days, so it goes slowly and with few frames.
 struct Orbit: NSViewRepresentable {
-    static let size = Look.orbit
+    var size = Look.orbit
     let turns: Bool
-    func makeNSView(context: Context) -> OrbitView { OrbitView() }
+    func makeNSView(context: Context) -> OrbitView { OrbitView(size) }
     func updateNSView(_ view: OrbitView, context: Context) { view.turns = turns }
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: OrbitView, context: Context) -> CGSize? { CGSize(width: Self.size, height: Self.size) }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: OrbitView, context: Context) -> CGSize? { CGSize(width: size, height: size) }
 }
 
 final class OrbitView: LayerView {
@@ -103,9 +103,9 @@ final class OrbitView: LayerView {
     private let track = CAShapeLayer(), light = CAGradientLayer()
     var turns = false { didSet { if turns != oldValue { turn() } } }
 
-    override init() {
+    init(_ size: CGFloat) {
         super.init()
-        let frame = CGRect(x: 0, y: 0, width: Orbit.size, height: Orbit.size), arc = CAShapeLayer()
+        let frame = CGRect(x: 0, y: 0, width: size, height: size), arc = CAShapeLayer()
         for ring in [track, arc] {
             ring.frame = frame
             ring.path = CGPath(ellipseIn: frame.insetBy(dx: Self.line / 2, dy: Self.line / 2), transform: nil)

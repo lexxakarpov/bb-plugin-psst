@@ -68,7 +68,7 @@ final class BoardView: FlatView {
             let from = info?.origin.flatMap { one in shares.contains(one.id) ? nil : model.name(of: one.id).map { HeadView.Face.From(origin: one, title: $0) } }
             tile.head.show(.init(
                 thread: thread, title: chat?.title ?? model.name(of: thread) ?? "", from: from, project: project == "Personal" ? "" : project, worktree: info?.worktree ?? "",
-                model: runs?.model ?? "", effort: Effort.words(runs?.effort, runs?.speed), context: chat?.context, status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
+                model: runs?.model ?? "", effort: Effort.words(runs?.effort, runs?.speed), context: chat?.context, mono: model.monochrome, status: chat?.status ?? info?.status ?? .idle, background: chat.map { !$0.background.isEmpty } ?? info?.background ?? false, unread: chat?.status.unread != nil,
                 forking: model.forking == thread, typed: model.renaming.flatMap { $0.id == thread ? $0.name : nil },
                 front: id == front, several: several, first: id == first, movable: movable, keys: keys, choosing: model.menu == .runs && thread == model.pinnedId))
             tile.stand(front: !several || id == front, waits: thread != id, taken: model.carriedId == thread, shown)

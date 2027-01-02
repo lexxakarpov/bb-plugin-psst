@@ -1,9 +1,10 @@
 // Writes what the window has from the two plugins beside it: how the list of threads looks, from Quiet Sidebar, and how the
 // field looks and what it says, from Quiet Input. So both look and read the same in bb and in the notch.
 import * as field from "bb-plugin-quiet-input/core";
-import { colors, look, providers, sorting } from "bb-plugin-quiet-sidebar/core";
+import { colors, look, providers, signs, sorting } from "bb-plugin-quiet-sidebar/core";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { monochromeIcons } from "../lib/settings.ts";
 
 const made = (from) => `// Made by native/look.mjs (npm run look) from ${from}. Change it there.`;
 const words = JSON.stringify;
@@ -12,7 +13,35 @@ const numbers = (all, type = () => "CGFloat") => Object.entries(all).map(([name,
 const cases = (all, one) => Object.entries(all).map(([name, value]) => `        case .${name}: ${one(value, name)}`).join("\n");
 const table = (all) => `[\n${Object.entries(all).map(([name, value]) => `        ${words(name)}: ${words(value)},`).join("\n")}\n    ]`;
 
-const sidebar = `${made("core/look.ts and core/arrange.ts of the plugin Quiet Sidebar")}
+/** A line of an SVG as Core Graphics takes it: where it begins, and then three points for every curve. Its arcs are parts of a circle. */
+export function curves(line) {
+  const parts = line.match(/[a-z]|-?(?:\d+\.?\d*|\.\d+)/gi), out = [];
+  let x = 0, y = 0, way = "";
+  const next = (from = 0) => from + Number(parts.shift());
+  const to = (...points) => { out.push(...points); [x, y] = points.slice(-2); };
+  while (parts.length) {
+    if (/[a-z]/i.test(parts[0])) way = parts.shift();
+    const own = way === way.toLowerCase(), [left, top] = own ? [x, y] : [0, 0];
+    if (/m/i.test(way)) to(next(left), next(top));
+    else if (/c/i.test(way)) to(next(left), next(top), next(left), next(top), next(left), next(top));
+    else if (/v/i.test(way)) { const end = next(top); to(x, y + (end - y) / 3, x, y + ((end - y) * 2) / 3, x, end); }
+    else if (/a/i.test(way)) {
+      const radius = next(), [, , large, sweep] = [next(), next(), next(), next()], [x1, y1, x2, y2] = [x, y, next(left), next(top)];
+      // Its middle lies on the line between the two others, at the side that the flags say.
+      const half = Math.hypot(x2 - x1, y2 - y1) / 2, off = Math.sqrt(Math.max(0, radius ** 2 - half ** 2)) * (large === sweep ? 1 : -1);
+      const cx = (x1 + x2) / 2 + (off * (y2 - y1)) / (2 * half), cy = (y1 + y2) / 2 - (off * (x2 - x1)) / (2 * half);
+      const start = Math.atan2(y1 - cy, x1 - cx), full = Math.atan2(y2 - cy, x2 - cx) - start, angle = sweep ? (full + 4 * Math.PI) % (2 * Math.PI) : -((4 * Math.PI - full) % (2 * Math.PI));
+      const steps = Math.ceil(Math.abs(angle) / (Math.PI / 2)), step = angle / steps, reach = (4 / 3) * Math.tan(step / 4) * radius;
+      for (let at = 0; at < steps; at++) {
+        const [a, b] = [start + at * step, start + (at + 1) * step], [ax, ay, bx, by] = [cx + radius * Math.cos(a), cy + radius * Math.sin(a), cx + radius * Math.cos(b), cy + radius * Math.sin(b)];
+        to(ax - reach * Math.sin(a), ay + reach * Math.cos(a), bx + reach * Math.sin(b), by - reach * Math.cos(b), bx, by);
+      }
+    } else throw new Error(`No way to draw “${way}”`);
+  }
+  return `[${out.map((one) => Number(one.toFixed(3))).join(", ")}]`;
+}
+
+const sidebar = `${made("core/look.ts, core/signs.ts and core/arrange.ts of the plugin Quiet Sidebar")}
 import SwiftUI
 
 enum Look {
@@ -27,6 +56,18 @@ ${Object.entries(colors).map(([name, hex]) => `    static let ${name} = ${color(
     static let marks: [Limits.Provider: (name: String, box: Int, mark: String)] = [
 ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `        .${name}: (${words(title)}, ${box}, ${words(mark)}),`).join("\n")}
     ]
+}
+
+/// A thread without its colour: one dot and one line in a square of \`box\`, measured from its middle.
+enum Signs {
+${numbers(Object.fromEntries(["box", "line", "dot", "foot", "ring", "arc", "turn", "orbit", "grey", "calm"].map((name) => [name, signs[name]])), (name) => (name === "turn" ? "Double" : "CGFloat"))}
+    static let bright = ${color(signs.bright[1])}
+    /// The share of the dot in each status.
+    static let size: [ThreadStatus: CGFloat] = [${Object.entries(signs.size).map(([name, share]) => `.${name}: ${share}`).join(", ")}]
+    /// Where the line begins, and then three points for every curve.
+    static let needs: [CGFloat] = ${curves(signs.needs)}
+    static let failed: [CGFloat] = ${curves(signs.failed)}
+    static let setting = (name: ${words(monochromeIcons.label)}, about: ${words(monochromeIcons.description)})
 }
 `;
 

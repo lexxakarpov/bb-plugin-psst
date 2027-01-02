@@ -166,11 +166,12 @@ final class RingLayer: CALayer {
     required init?(coder: NSCoder) { nil }
     override func action(forKey event: String) -> (any CAAction)? { nil }
 
-    func show(_ context: ContextUse, lit: Bool) {
+    func show(_ context: ContextUse, lit: Bool, mono: Bool) {
         // The round end alone would already look like a few percent.
         (fill.strokeEnd, fill.isHidden) = (max(context.share, 0.01), context.percent == 0)
         fill.strokeColor = switch context.level {
         case .soft: lit ? Paint.white(0.94) : Paint.soft
+        case _ where mono: Paint.white(0.94)
         case .risk: NSColor(Ink.risk).cgColor
         case .failed: NSColor(Ink.failed).cgColor
         }
@@ -216,10 +217,10 @@ final class RunsButton: NSView {
         toolTip = ["Change the model" + keys, filled].compactMap { $0 }.joined(separator: "\n")
         setAccessibilityLabel(["Model: \(words.0) \(words.1)", filled].compactMap { $0 }.joined(separator: ". "))
     }
-    private var words = ("", ""), context: ContextUse?
-    func show(_ model: String, _ level: String, _ context: ContextUse?) {
-        guard words != (model, level) || context != self.context else { return }
-        (words, self.context) = ((model, level), context)
+    private var words = ("", ""), context: ContextUse?, mono = false
+    func show(_ model: String, _ level: String, _ context: ContextUse?, mono: Bool) {
+        guard words != (model, level) || context != self.context || mono != self.mono else { return }
+        (words, self.context, self.mono) = ((model, level), context, mono)
         explain()
         paint()
     }
@@ -237,7 +238,7 @@ final class RunsButton: NSView {
             effort.write(Paint.words(words.1, .systemFont(ofSize: 12), lit ? Paint.soft : Paint.faint))
             ground.opacity = lit ? down ? 1.6 : 1 : 0
             ring.isHidden = context == nil
-            if let context { ring.show(context, lit: lit) }
+            if let context { ring.show(context, lit: lit, mono: mono) }
         }
     }
     override func updateTrackingAreas() {
@@ -407,6 +408,8 @@ final class HeadView: NSView {
         var from: From?
         var project = "", worktree = "", model = "", effort = ""
         var context: ContextUse?
+        /// Nothing is told by a colour alone.
+        var mono = false
         var status = ThreadStatus.idle, background = false, unread = false, forking = false
         /// The new name so far, while it is being changed.
         var typed: String?
@@ -478,7 +481,7 @@ final class HeadView: NSView {
             name.write(Paint.words(next.typed.map { $0.isEmpty ? NameField.empty : $0 } ?? next.title, .systemFont(ofSize: 13, weight: .semibold), Paint.white(1)))
             origin.show(next.from)
             project.write(Paint.words(next.project, .systemFont(ofSize: 12), Paint.faint))
-            runs.show(next.model, next.effort, next.context)
+            runs.show(next.model, next.effort, next.context, mono: next.mono)
             runs.held = next.choosing
             back.isHidden = !goesBack
             close.isHidden = !next.several && next.file == nil

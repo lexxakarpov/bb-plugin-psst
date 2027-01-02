@@ -226,6 +226,21 @@ picture of the menu bar alone, which stays on your Mac and is not kept.
 **Eyes.** The bb logo lives in the notch: it blinks, looks around while agents work, and squints when a task is done. If
 that distracts you, turn off “Lively eyes” in the window's settings, and a still logo stays in the folded notch.
 
+**Without colours.** For a screen that has none, or for more calm, switch on “Monochrome icons” in the window's settings. Signs in one
+tone then take the place of the coloured dots, in the list, above the chat, in the notes and beside the folded notch:
+
+| In colour | In one tone | |
+| --- | --- | --- |
+| amber dot | question mark | waits for your answer |
+| red dot | exclamation mark | has failed |
+| blue dot | turning ring | works |
+| green dot | bright dot | is unread |
+| grey dot | small grey dot | nothing is needed from you |
+
+With something running in the background, a light goes round the sign as it does round the dot; round the ring of an agent at work there
+is no second one, but a dot in its middle. A button in the field that would turn red or orange has one of these marks instead.
+The limits and the ring of the context stay white, and from 80 % on a limit has its percent beside it.
+
 **Darkness.** The slider in the window's settings makes the glass of the open window clearer or darker, in ten steps.
 
 **Notes from the notch.** When a thread ends, fails or needs an answer, a note drops out of the notch, and a click on it opens

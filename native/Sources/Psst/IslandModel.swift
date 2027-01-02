@@ -387,6 +387,9 @@ final class IslandModel {
 
     var meter: VoiceMeter { voice.meter }
     var settings: Snapshot.Settings? { snapshot?.settings }
+    /// Signs in one tone stand in the place of the coloured dots, and nothing else is told by a colour alone.
+    var monochrome: Bool { settings?.monochrome == true }
+    func ink(_ status: ThreadStatus) -> Color { monochrome && status != .idle ? Ink.text : Ink.status(status) }
     /// How dark the glass is, in steps up to `darkest`. While it is being chosen, the window is ahead of bb.
     var darkness: Int { dimming ?? settings?.darkness ?? 5 }
     static let darkest = 10

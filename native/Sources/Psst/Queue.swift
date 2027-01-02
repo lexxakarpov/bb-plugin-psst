@@ -8,7 +8,7 @@ struct WaitsButton: View {
     private struct News: Equatable { let chat: String?, count: Int }
     var body: some View {
         let rows = model.chat?.queue ?? [], failed = rows.count(where: \.failed), wrong = failed > 0 ? ", \(failed) \(Waits.failed)" : ""
-        CountButton(menu: .waits, count: rows.count, tint: failed > 0 ? Ink.failed : nil, help: ([Waits.waits + wrong] + rows.map { $0.title.words(at: .now) }).joined(separator: "\n"), label: "\(Waits.waits): \(rows.count)\(wrong)") { _ in
+        CountButton(menu: .waits, count: rows.count, failed: failed > 0, help: ([Waits.waits + wrong] + rows.map { $0.title.words(at: .now) }).joined(separator: "\n"), label: "\(Waits.waits): \(rows.count)\(wrong)") { _ in
             Image(systemName: Waits.sign).font(.system(size: 11.5, weight: .semibold)).symbolEffect(.bounce, value: pops)
         }
         // One more: this is where it has gone.
@@ -97,7 +97,7 @@ private struct WaitRow: View {
                 }
                 .frame(height: Self.line)
                 if row.failed, let reason = row.waits {
-                    Text(reason.words(at: now)).font(.system(size: 11.5)).foregroundStyle(Ink.failed).frame(height: Self.reason, alignment: .top).offset(y: -5).padding(.leading, Self.words - 10)
+                    Text(reason.words(at: now)).font(.system(size: 11.5)).foregroundStyle(model.ink(.failed)).frame(height: Self.reason, alignment: .top).offset(y: -5).padding(.leading, Self.words - 10)
                 }
             }
             .help([row.text.map { String($0.prefix(1200)) }.flatMap { $0.isEmpty ? nil : $0 } ?? row.title.words(at: now), row.failed ? row.waits?.words(at: now) ?? "" : known(now), row.joined ? Waits.joined : ""].filter { !$0.isEmpty }.joined(separator: "\n\n"))

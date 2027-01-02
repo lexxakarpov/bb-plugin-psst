@@ -1,10 +1,10 @@
 Press Option twice, over any app, and bb comes out of the notch of your Mac. Read what your agents wrote, answer, start the next task, and press Option twice again to be back where you were. [Watch the film](https://github.com/lexxakarpov/bb-plugin-psst#readme), it takes 55 seconds.
 
-[What’s new in 0.4](https://github.com/lexxakarpov/bb-plugin-psst/releases/tag/v0.4.0) · 28 seconds
+[What’s new](https://github.com/lexxakarpov/bb-plugin-psst/releases), with short films
 
 ## What you get
 
-- **The notch.** It shows the thread you had open last, and its dot whether it works, is done or needs you. It takes only the room that the menu bar leaves. When a thread ends or needs an answer, a note drops out of it.
+- **The notch.** It shows the thread you had open last, and its dot whether it works, is done or needs you. It takes only the room that the menu bar leaves. When a thread ends or needs an answer, a note drops out of it. On a screen without colours, signs in one tone take the place of the dots.
 - **Threads and chats.** The list of all your threads, with projects that fold, pins and a menu on right click. Chats with pictures, pages and files, questions with their options, side chats, and up to four chats and files side by side.
 - **In a thread.** Open **+** for skills, files and screenshots. Check context and Fast mode where available, see running commands, and edit or reorder queued replies.
 - **New tasks.** Choose the project, the model and the effort, and where the thread works: in the project folder, in a new worktree, in the files of another thread or on another machine. Begin subthreads from the list. Drop files on the notch, or capture the screen.

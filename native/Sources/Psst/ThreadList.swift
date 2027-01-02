@@ -225,12 +225,20 @@ struct ThreadList: View {
 
     /// What goes on in what is folded away: each of its colours once, the most pressing first.
     private struct Dots: View {
+        @Environment(IslandModel.self) private var model
         let tally: [ThreadStatus: Int]
+        private static let sign: CGFloat = 12
         private static let words: [(ThreadStatus, String, String)] = [(.needs, "waits for an answer", "wait for an answer"), (.failed, "has failed", "have failed"), (.running, "works", "work"), (.done, "unread", "unread")]
         var body: some View {
             let all = Self.words.filter { tally[$0.0] != nil }, told = all.map { status, one, many in "\(tally[status]!) \(tally[status] == 1 ? one : many)" }.joined(separator: ", ")
-            HStack(spacing: 3) { ForEach(all, id: \.0) { Circle().fill(Ink.status($0.0)).frame(width: 6, height: 6) } }
-                .fixedSize().help(told).accessibilityElement().accessibilityLabel(told)
+            HStack(spacing: 3) {
+                ForEach(all, id: \.0) { status, _, _ in
+                    ZStack {
+                        if model.monochrome { StatusSign(status: status, size: Self.sign, turns: false).frame(width: Self.sign, height: Self.sign) } else { Circle().fill(Ink.status(status)).frame(width: 6, height: 6) }
+                    }
+                }
+            }
+            .fixedSize().help(told).accessibilityElement().accessibilityLabel(told)
         }
     }
 
@@ -392,18 +400,27 @@ struct ThreadList: View {
     }
 }
 
+/// How a thread stands: a coloured dot, or a sign in one tone.
 struct StatusDot: View {
+    @Environment(IslandModel.self) private var model
     let status: ThreadStatus
     /// Something goes on in the thread beside its agent.
     var background = false
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.asleep) private var asleep
     var body: some View {
-        let pulses = status == .running && !still && !asleep
-        Circle().fill(Ink.status(status)).opacity(pulses ? 0 : 1)
-            .overlay { if pulses { Pulse(color: Ink.status(status)) } }
-            .frame(width: Look.dot, height: Look.dot)
-            .overlay { if background { Orbit(turns: !still && !asleep).frame(width: Orbit.size, height: Orbit.size).transition(.scale(scale: 0.6).combined(with: .opacity)) } }
-            .animation(Motion.small, value: background)
+        let mono = model.monochrome, pulses = status == .running && !still && !asleep
+        // One ring is enough: a sign that works has a dot in it then.
+        let orbits = background && !(mono && status == .running), orbit = mono ? Signs.orbit : Look.orbit
+        ZStack {
+            if mono { StatusSign(status: status, background: background, turns: !asleep).frame(width: Signs.box, height: Signs.box).transition(.opacity) } else {
+                Circle().fill(Ink.status(status)).opacity(pulses ? 0 : 1)
+                    .overlay { if pulses { Pulse(color: Ink.status(status)) } }
+                    .frame(width: Look.dot, height: Look.dot).transition(.opacity)
+            }
+            if orbits { Orbit(size: orbit, turns: !still && !asleep).frame(width: orbit, height: orbit).id(mono).transition(.scale(scale: 0.6).combined(with: .opacity)) }
+        }
+        .frame(width: Look.dot, height: Look.dot)
+        .animation(Motion.small, value: orbits).animation(Motion.small, value: mono)
     }
 }

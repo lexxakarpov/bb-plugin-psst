@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseChain } from "bb-plugin-quiet-input/server";
-import { defineSettings, readersOf, settingsPatch } from "../lib/settings.ts";
+import { defineSettings, monochromeIcons, readersOf, settingsPatch } from "../lib/settings.ts";
 
 test("by default Claude reads the words, then Codex, then Gemini from either of its agents", () => {
   const { router } = defineSettings({ settings: { define: (settings) => settings } });
@@ -21,6 +21,15 @@ test("changed files and the pull request are in the field only after they were s
   const { showChanges, showPullRequest } = defineSettings({ settings: { define: (settings) => settings } });
   assert.deepEqual([showChanges.default, showPullRequest.default], [false, false]);
   assert.deepEqual(settingsPatch.parse({ showChanges: true, showPullRequest: true }), { showChanges: true, showPullRequest: true });
+});
+
+test("the dots have colours until somebody wants signs in one tone, and the setting speaks of the Mac alone", () => {
+  const { monochrome } = defineSettings({ settings: { define: (settings) => settings } });
+  assert.deepEqual([monochrome.type, monochrome.default, monochrome.label], ["boolean", false, "Monochrome icons"]);
+  assert.deepEqual(settingsPatch.parse({ monochrome: true }), { monochrome: true });
+  for (const one of ["both", "computer"]) assert.equal(settingsPatch.safeParse({ monochrome: one }).success, false);
+  assert.match(monochromeIcons.description, /question mark .*exclamation mark .*screens without colours\.$/s);
+  assert.doesNotMatch(monochromeIcons.description, /phone|tablet/i);
 });
 
 test("the window may switch the sidebar and set the reading time and its darkness, within bounds", () => {

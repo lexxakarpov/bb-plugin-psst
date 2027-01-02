@@ -92,7 +92,7 @@ private struct PullButton: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
         let pulls = model.pulls, says = pulls.count == 1 ? "#\(pulls[0].number)" : "\(pulls.count)", wrong = pulls.filter(\.failed).map(\.says)
-        CountButton(menu: .outcome(.pull), count: pulls.count, says: says, tint: wrong.isEmpty ? nil : Ink.failed, help: ([Outcome.pull.name] + pulls.map { "#\($0.number) \($0.title)\n\($0.says)" }).joined(separator: "\n"), label: ([Outcome.pull.name + ": " + says] + wrong).joined(separator: ", ")) { _ in
+        CountButton(menu: .outcome(.pull), count: pulls.count, says: says, failed: !wrong.isEmpty, help: ([Outcome.pull.name] + pulls.map { "#\($0.number) \($0.title)\n\($0.says)" }).joined(separator: "\n"), label: ([Outcome.pull.name + ": " + says] + wrong).joined(separator: ", ")) { _ in
             OutcomeSign(kind: .pull, size: 11.5)
         }
     }
@@ -127,7 +127,7 @@ private struct PullMenu: View {
         } label: {
             Text(pull.title).foregroundStyle(Ink.text).lineLimit(1).layoutPriority(1)
             Text("#\(pull.number)").font(.system(size: 11.5)).foregroundStyle(Ink.faint).monospacedDigit().fixedSize()
-            Text(pull.says).font(.system(size: 11.5)).foregroundStyle(pull.failed ? Ink.failed : Ink.faint).fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
+            Text(pull.says).font(.system(size: 11.5)).foregroundStyle(pull.failed ? model.ink(.failed) : Ink.faint).fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
             Image(systemName: Outcome.outSign).font(.system(size: 9, weight: .semibold)).foregroundStyle(Ink.faint)
         }
     }
@@ -145,7 +145,7 @@ private struct RestButton: View {
     @Environment(IslandModel.self) private var model
     var body: some View {
         let rest = model.lists.rest, failed = rest.contains(.waits) && model.chat?.queue.contains(where: \.failed) == true || rest.contains(.outcome(.pull)) && model.pulls.contains(where: \.failed)
-        CountButton(menu: .rest, count: rest.count, says: "", tint: failed ? Ink.failed : nil, help: rest.compactMap(Self.name).joined(separator: "\n"), label: "\(Outcome.rest.name): \(rest.count)") { _ in
+        CountButton(menu: .rest, count: rest.count, says: "", failed: failed, help: rest.compactMap(Self.name).joined(separator: "\n"), label: "\(Outcome.rest.name): \(rest.count)") { _ in
             Image(systemName: Outcome.rest.sign).font(.system(size: 12, weight: .medium))
         }
     }

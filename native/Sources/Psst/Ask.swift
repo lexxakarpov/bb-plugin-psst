@@ -209,6 +209,7 @@ private struct SecretsForm: View {
 
 /// The line that says what it is about, and at its end what can be done at once.
 private struct AskHead<Actions: View>: View {
+    @Environment(IslandModel.self) private var model
     /// Where the words begin.
     static var inset: CGFloat { 16 }
     let title: String
@@ -219,8 +220,8 @@ private struct AskHead<Actions: View>: View {
         HStack(alignment: .top, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Group {
-                    if let symbol { Image(systemName: symbol).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Look.needs) } else {
-                        Circle().fill(Look.needs).frame(width: Look.dot, height: Look.dot).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                    if let symbol { Image(systemName: symbol).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(model.ink(.needs)) } else {
+                        StatusDot(status: .needs).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                     }
                 }
                 .frame(width: Self.inset, alignment: .leading)

@@ -71,6 +71,12 @@ An amber dot waits for your answer, blue works, green is done, red failed. A lig
 the background. The folded notch shows the same for the thread you are in, and when a task ends or needs an answer, a note
 drops out of it.
 
+Your screen has no colours, or you want it calmer? Switch on **Monochrome icons**, and signs in one tone take the place of the dots: a question
+mark waits for your answer, an exclamation mark has failed, a turning ring works, a bright dot is unread. Where nothing is needed
+from you, there is a small grey dot, and nothing else.
+
+<img src="screenshots/monochrome.gif" alt="The same list of threads, first with coloured dots, then with signs in one tone" width="720">
+
 <img src="screenshots/menu-bar.jpg" alt="The folded notch with the bb mark, the name of the thread and its dot; beside many menus and icons it is shorter" width="720">
 
 It is never in the way: where the menus of an app or your icons come close, it gets shorter at once.
@@ -126,6 +132,7 @@ itself. Below each setting stands what it is for. The page of the plugin in bb h
 | --- | --- | --- |
 | Darkness | 5 | of the glass, from 0, clear, to 10, almost black |
 | Lively eyes | on | the logo in the notch blinks, and looks around while threads work |
+| Monochrome icons | off | signs in one tone in place of the coloured dots, for screens without colours |
 | Sidebar | on | the list of threads at the left; without it, below the field |
 | Widen for two columns | on | for as long as chats or files stand side by side |
 | Side chats and files | below | the thread, or beside it |

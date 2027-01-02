@@ -1,5 +1,17 @@
 # What is new
 
+## 0.6.0
+
+**New**
+
+- **Signs in one tone** in place of the coloured dots, for a screen without colours or simply for more calm. A question mark waits for your
+  answer, an exclamation mark has failed, a turning ring works, a bright dot is unread. Where nothing is needed from you, there is a small
+  grey dot, and nothing else. Switch on “Monochrome icons” in the window's settings; without it the colours stay.
+- They are everywhere a colour said something: in the list and beside what is folded, above a chat, in the field, in the notes, and beside the
+  folded notch. The limits show their percent from 80 % on.
+- The same signs as in [Quiet Sidebar](https://github.com/lexxakarpov/bb-plugin-quiet-sidebar) 0.3, which has them for bb itself, on the phone,
+  too.
+
 ## 0.5.0
 
 **The settings have a page of their own.** They had outgrown their menu.

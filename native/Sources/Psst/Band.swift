@@ -143,9 +143,10 @@ struct ToastView: View {
     var body: some View { if let alert = model.toast { row(alert) } }
     private func row(_ alert: Alert) -> some View {
         HStack(spacing: 11) {
-            Image(systemName: alert.kind == .done ? "checkmark.circle.fill" : alert.kind == .failed ? "xmark.circle.fill" : "questionmark.circle.fill")
+            // In one tone it is the sign that the list has for it.
+            Image(systemName: alert.kind == .done ? "checkmark.circle.fill" : alert.kind == .failed ? model.monochrome ? "exclamationmark.circle.fill" : "xmark.circle.fill" : "questionmark.circle.fill")
                 .font(.system(size: 19))
-                .foregroundStyle(Ink.status(alert.kind == .done ? .done : alert.kind == .failed ? .failed : .needs))
+                .foregroundStyle(model.ink(alert.kind == .done ? .done : alert.kind == .failed ? .failed : .needs))
             VStack(alignment: .leading, spacing: 2) {
                 Text(alert.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.text).lineLimit(1)
                 if !alert.summary.isEmpty { Text(alert.summary).font(.system(size: 12)).foregroundStyle(Ink.soft).lineLimit(2) }

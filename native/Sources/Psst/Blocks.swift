@@ -610,26 +610,34 @@ final class LineBlock: Block {
 
 /// Who has written into this thread, or what has happened to one of its helpers. A click leads there.
 final class SenderBlock: Block {
-    private let dot = PlainLayer(), name = LabelLayer(), word = LabelLayer()
+    private let dot = PlainLayer(), sign = SignDrawing(size: Signs.box), name = LabelLayer(), word = LabelLayer()
+    private var watch: Watch?
     private let sender: Sender
     private weak var shelf: Shelf?
     private var end: CGFloat = 0
     init(_ sender: Sender, on shelf: Shelf) {
         (self.sender, self.shelf) = (sender, shelf)
         super.init()
-        [dot, name, word].forEach(root.addSublayer)
+        [dot, sign.root, name, word].forEach(root.addSublayer)
+        let status: ThreadStatus = switch sender.event {
+        case .done: .done
+        case .failed: .failed
+        case .message, .stopped, .note: .idle
+        case .needs: .needs
+        }
         dot.cornerRadius = 3.5
-        dot.backgroundColor = switch sender.event {
-        case .done: Paint.status(.done)
-        case .failed: Paint.status(.failed)
-        case .message, .stopped, .note: Paint.status(.idle)
-        case .needs: Paint.status(.needs)
+        dot.backgroundColor = Paint.status(status)
+        sign.show(status, background: false, moves: false)
+        watch = Watch { [weak self, weak shelf] in
+            guard let self, let shelf else { return }
+            (dot.isHidden, sign.root.isHidden) = (shelf.model.monochrome, !shelf.model.monochrome)
         }
         name.write(Paint.words(sender.title, .systemFont(ofSize: 12, weight: .semibold), sender.threadId == nil ? Paint.soft : Paint.text))
         word.write(Paint.words(sender.word, .systemFont(ofSize: 12), Paint.faint))
     }
     override func measure(_ width: CGFloat) -> CGFloat {
         dot.frame = CGRect(x: 0, y: 4, width: 7, height: 7)
+        sign.root.position = CGPoint(x: 3.5 - Signs.box / 2, y: 7.5 - Signs.box / 2)
         let after = sender.word.isEmpty ? 0 : word.width + 6, room = min(name.width, max(0, width - 14 - after))
         name.place(CGPoint(x: 14, y: 0), room: room)
         word.place(CGPoint(x: 14 + room + 6, y: 0))
