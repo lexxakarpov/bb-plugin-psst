@@ -1,6 +1,6 @@
 Press Option twice, over any app, and bb comes out of the notch of your Mac. Read what your agents wrote, answer, start the next task, and press Option twice again to be back where you were. [Watch the film](https://github.com/lexxakarpov/bb-plugin-psst#readme), it takes 55 seconds.
 
-[What’s new in 0.3](https://github.com/lexxakarpov/bb-plugin-psst/releases/tag/v0.3.1) · 37 seconds
+[What’s new in 0.4](https://github.com/lexxakarpov/bb-plugin-psst/releases/tag/v0.4.0) · 28 seconds
 
 ## What you get
 
