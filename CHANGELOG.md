@@ -1,5 +1,19 @@
 # What is new
 
+## 0.4.1
+
+**New**
+
+- **Enter sends at once**, if you want it so. It waits a second or two for the model that reads your words, so that a project you name last is
+  still understood. Switch “Enter sends at once” on in the window's settings, and a task goes at that moment, to the project and the model
+  that the window shows.
+- **Smart reading** has a switch of its own. Off, nobody reads your words: you choose the project and the model by hand, and Enter has
+  nothing to wait for. Spoken commands such as “send it” need it.
+
+**Fixed**
+
+- A field that you empty and fill again no longer shows the project of the words before for a moment.
+
 ## 0.4.0
 
 The list of threads does more, and is calmer. Most of it comes from Quiet Sidebar 0.2 and Quiet Input 0.1.5, made to fit the notch.
