@@ -15,11 +15,11 @@ export interface Found {
 }
 
 const id = z.string().min(1).max(200);
-/** Where the message is going to: a thread, or a new one in this project. */
+/** Where the message is going to: a thread, or a new one in this project. `environmentId`: it joins the files of another one. */
 const thread = z.strictObject({ threadId: id });
-export const commandsQuery = z.union([thread, z.strictObject({ projectId: id, providerId: id, model: id.optional() })]);
+export const commandsQuery = z.union([thread, z.strictObject({ projectId: id, providerId: id, model: id.optional(), hostId: id.optional() })]);
 const words = { query: z.string().trim().min(1).max(200) };
-export const pathsQuery = z.union([thread.extend(words), z.strictObject({ projectId: id, ...words })]);
+export const pathsQuery = z.union([thread.extend(words), z.strictObject({ projectId: id, hostId: id.optional(), environmentId: id.optional(), ...words })]);
 
 const MOST = 8;
 export async function findPaths(sdk: Sdk, where: z.infer<typeof pathsQuery>, { isPersonal }: { isPersonal: (projectId: string) => boolean }): Promise<Found[]> {
@@ -34,19 +34,20 @@ export async function findPaths(sdk: Sdk, where: z.infer<typeof pathsQuery>, { i
       score,
     }));
   const folders = ["main", "extra"] as const;
+  const inFiles = (environmentId: string | null | undefined) => (environmentId ? folders.map((folders) => read(false, sdk.environments.paths({ environmentId, folders, ...asked }))) : []);
   let asking: ReturnType<typeof read>[];
   if ("threadId" in where) {
     const { threadId } = where;
     const { environmentId } = await sdk.threads.get({ threadId });
     asking = [
-      ...(environmentId ? folders.map((folders) => read(false, sdk.environments.paths({ environmentId, folders, ...asked }))) : []),
+      ...inFiles(environmentId),
       read(true, sdk.threads.storagePaths({ threadId, ...asked })),
     ];
   } else {
-    const { projectId } = where;
+    const { projectId, hostId, environmentId } = where;
     // There is no folder before such a thread begins.
-    if (isPersonal(projectId)) return [];
-    asking = folders.map((folders) => read(false, sdk.projects.paths({ projectId, folders, ...asked })));
+    if (!environmentId && isPersonal(projectId)) return [];
+    asking = environmentId ? inFiles(environmentId) : folders.map((folders) => read(false, sdk.projects.paths(hostId ? { projectId, hostId, folders, ...asked } : { projectId, folders, ...asked })));
   }
   return (await Promise.all(asking))
     .flat()

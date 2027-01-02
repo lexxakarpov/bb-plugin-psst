@@ -1,4 +1,4 @@
-// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts and core/folders.ts of the plugin Quiet Input. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts, core/machines.ts and core/folders.ts of the plugin Quiet Input. Change it there.
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -145,6 +145,17 @@ enum Plus: String, Decodable, CaseIterable {
         case .plugin: "powerplug"
         }
     }
+}
+
+/// Where a thread works, for whoever has several machines in bb.
+enum Machines {
+    static let name = "Machine", off = "Offline", none = "No folder", missing = "This project has no folder there yet"
+    static let signs = [
+        "laptop": "laptopcomputer",
+        "desktop": "desktopcomputer",
+        "server": "server.rack",
+        "cloud": "cloud",
+    ]
 }
 
 /// The signs at the upper end of the menu of models: Fast mode and the context.

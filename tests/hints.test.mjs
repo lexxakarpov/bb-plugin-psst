@@ -42,6 +42,9 @@ test("files and folders come from everywhere the agent works, the best ones firs
   assert.equal(found.length, 8);
   assert.equal((await findPaths(sdk, { projectId: "p", query: "app" }, known)).some(({ stored }) => stored), false);
   assert.deepEqual(await findPaths(sdk, { projectId: "mine", query: "app" }, known), [], "a task without a project has no folder yet");
+  const where = [], noted = async ({ signal: _signal, query: _query, ...asked }) => (where.push([asked.environmentId, asked.hostId, asked.folders]), { paths: [] });
+  for (const more of [{ hostId: "server" }, { environmentId: "env" }]) await findPaths({ environments: { paths: noted }, projects: { paths: noted } }, { projectId: "p", query: "app", ...more }, known);
+  assert.deepEqual(where, [[undefined, "server", "main"], [undefined, "server", "extra"], ["env", undefined, "main"], ["env", undefined, "extra"]]);
   const broken = { ...sdk, environments: { paths: async () => { throw new Error("the machine is asleep"); } } };
   assert.deepEqual((await findPaths(broken, { threadId: "thr", query: "app" }, known)).map(({ path }) => path), ["app.log"]);
   assert.equal(pathsQuery.safeParse({ threadId: "thr", query: " " }).success, false, "nothing is looked for without a word");

@@ -37,3 +37,22 @@ test("the agent may do what was chosen for it, and is as fast, and otherwise bb 
   assert.deepEqual(spawned.map(({ permissionMode, serviceTier }) => [permissionMode, serviceTier]), [["accept-edits", "fast"], [undefined, undefined]]);
   assert.deepEqual(["permissionMode", "serviceTier"].filter((name) => name in spawned[1]), []);
 });
+
+test("a new thread works on the machine that was chosen, or in the files of another one", async () => {
+  const asked = [], bb = { sdk: { threads: { spawn: async (request) => (asked.push(request), { id: "t" }) } } };
+  const places = [{ hostId: "mac", repo: false }, { hostId: "server", repo: true }];
+  const state = { choices: { projects: [{ id: "repo", personal: false, hostId: "mac", repo: false, places }, { id: "mine", personal: true }], models: [] }, tags: () => [], schedule() {} };
+  const create = (more) => createThread(bb, state, { projectId: "repo", text: "hello", attachments: [], workspace: "worktree", ...more }).then(() => asked.at(-1));
+  assert.deepEqual((await create({})).environment, { type: "host", hostId: "mac", workspace: { type: "unmanaged", path: null } });
+  assert.deepEqual((await create({ hostId: "server" })).environment, { type: "host", hostId: "server", workspace: { type: "managed-worktree", baseBranch: { kind: "default" } } });
+  assert.equal((await create({ projectId: "mine", hostId: "server" })).environment.hostId, "server");
+  await assert.rejects(create({ hostId: "cloud" }), /no folder on that machine/);
+  assert.deepEqual((await create({ environmentId: "env" })).environment, { type: "reuse", environmentId: "env" });
+});
+
+test("a subthread stands below its parent, and reports there or not", async () => {
+  const asked = [], bb = { sdk: { threads: { spawn: async (request) => (asked.push(request), { id: "t" }) } } };
+  const state = { choices: { projects: [{ id: "repo", personal: false, hostId: "mac" }], models: [] }, tags: () => [], schedule() {} };
+  for (const parent of [{ threadId: "thr", reports: true }, { threadId: "thr", reports: false }, undefined]) await createThread(bb, state, { projectId: "repo", text: "hello", attachments: [], parent });
+  assert.deepEqual(asked.map(({ parentThreadId, parentNotifications }) => [parentThreadId, parentNotifications]), [["thr", "auto"], ["thr", "off"], [undefined, undefined]]);
+});

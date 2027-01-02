@@ -1,10 +1,12 @@
-// Made by native/look.mjs (npm run look) from core/look.ts of the plugin Quiet Sidebar. Change it there.
+// Made by native/look.mjs (npm run look) from core/look.ts and core/arrange.ts of the plugin Quiet Sidebar. Change it there.
 import SwiftUI
 
 enum Look {
     static let row: CGFloat = 33
     static let header: CGFloat = 27
     static let foot: CGFloat = 54
+    static let preview: Int = 5
+    static let helpers: Int = 3
     static let indent: CGFloat = 15
     static let deepest: Int = 3
     static let title: CGFloat = 13
@@ -24,6 +26,9 @@ enum Look {
     static let failed = Color(red: 1.0000, green: 0.4196, blue: 0.4196)
     static let running = Color(red: 0.4196, green: 0.7020, blue: 1.0000)
     static let done = Color(red: 0.3608, green: 0.8588, blue: 0.5608)
+
+    /// The two orders of the list.
+    static let sorting = (about: "Recent moves updated projects and threads to the top. Stable puts urgent threads first and keeps rows in place while you work.", recent: "Recent", stable: "Stable")
 
     /// The marks of the providers, as bb shows them, each on a square of `box`.
     static let marks: [Limits.Provider: (name: String, box: Int, mark: String)] = [

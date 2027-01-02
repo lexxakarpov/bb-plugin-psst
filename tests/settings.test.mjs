@@ -27,5 +27,9 @@ test("the window may switch the sidebar and set the reading time and its darknes
   assert.equal(settingsPatch.safeParse({ shortcuts: "x".repeat(4001) }).success, false);
   assert.deepEqual(settingsPatch.parse({ permissionMode: "auto" }), { permissionMode: "auto" });
   for (const permissionMode of ["project", "yolo"]) assert.equal(settingsPatch.safeParse({ permissionMode }).success, false);
+  for (const buttons of ["none", "side, pin, archive", "rename"]) assert.deepEqual(settingsPatch.parse({ buttons }), { buttons });
+  assert.equal(settingsPatch.safeParse({ buttons: "side, pin, archive, rename" }).success, false, "there is room for three");
+  assert.deepEqual(settingsPatch.parse({ sortOrder: "stable" }), { sortOrder: "stable" });
+  assert.equal(settingsPatch.safeParse({ sortOrder: "newest" }).success, false);
   for (const darkness of [-1, 11, 2.5]) assert.equal(settingsPatch.safeParse({ darkness }).success, false);
 });

@@ -1,8 +1,11 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
+  activityOf,
   arrange,
+  arrangeBy,
   classify,
   isSide,
+  type Last,
   type Limits,
   type List,
   type Listed,
@@ -10,13 +13,15 @@ import {
   type Origin,
   orderThreads,
   sourceOf,
+  standsAlone,
   type Thread,
   type ThreadStatus,
   titleOf,
   toThreads,
   UNNAMED,
 } from "bb-plugin-quiet-sidebar/core";
-import { type Extra, type Filled, filledOf, type Inside, isShown, type Mode, type ModelInfo, namedIn, type Origin as From, originOf, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-input/core";
+import { automationTargets, type Target } from "bb-plugin-quiet-sidebar/automations";
+import { type Extra, type Filled, filledOf, type Inside, isShown, type Mode, type ModelInfo, type MachineInfo, namedIn, type Origin as From, originOf, type ProjectInfo, type Tier, type Work, worksOf } from "bb-plugin-quiet-input/core";
 import { Choices, type ListedCommand, type Speech } from "bb-plugin-quiet-input/server";
 import { type Ask, askOf } from "./asks.ts";
 import { type ChatItem, type PageBefore, toChatItems } from "./chat.ts";
@@ -31,6 +36,10 @@ export interface ThreadInfo extends Thread {
   projectName: string;
   /** The branch of the copy of the project it works in. Null: it works in the project itself. */
   worktree: string | null;
+  /** The files it works in, where another thread can join it. Null: none yet, or none of its own. */
+  files: { id: string; hostId: string; name: string | null; isCopy: boolean } | null;
+  /** The thread above it hears nothing of it, so it speaks for itself. */
+  unlinked: boolean;
   /** The thread it has come from: its parent, or the one it was forked from. */
   origin: From | null;
 }
@@ -56,11 +65,15 @@ export interface Snapshot {
   update: Update | null;
   projects: ProjectInfo[];
   models: ModelInfo[];
+  /** Where the agents can work, the machine of bb first. */
+  machines: MachineInfo[];
   /** The speed chosen last for new threads, by provider. */
   tiers: Record<string, string>;
   /** What the plus offers beside files and the screen, by provider. */
   extras: Record<string, Extra[]>;
   threads: ThreadInfo[];
+  /** The automations that go on in one of them. */
+  automations: Target[];
   /** Them as the window shows them, and as it will show them the next time it opens. */
   list: List;
   fresh: List;
@@ -99,6 +112,9 @@ export interface Chat {
 /** Messages further back. */
 export type Page = Pick<Chat, "items" | "before">;
 
+/** It is a matter of its own, and not only of the thread above it. */
+export const isAlone = (thread: ThreadInfo) => standsAlone(thread) || thread.unlinked;
+
 const CATALOG_TTL = 5 * 60 * 1000;
 
 const snippet = (text: string | null | undefined) => {
@@ -119,6 +135,7 @@ export class State {
   /** The projects and the models. */
   readonly choices: Choices;
   alerts: Alert[] = [];
+  automations: Target[] = [];
   lastError: string | null = null;
   readonly chosen: Chosen;
   /** The commands that the agent of a thread has named by itself. */
@@ -127,6 +144,8 @@ export class State {
   private readonly plugins = new Map<string, string>();
   /** Of every thread seen so far, archived and hidden ones too. null: there is no such thread. */
   private readonly titles = new Map<string, string | null>();
+  /** When something last happened in each of them. */
+  private lasts = new Map<string, Last>();
   private catalogAt = 0;
   private alertId = Date.now();
   private debounce?: NodeJS.Timeout;
@@ -193,12 +212,12 @@ export class State {
    * helpers of an agent report to it, and matter only when they are stuck. An archived one still ends its turn.
    */
   private alert(
-    thread: Origin & Pick<Listed, "id" | "title" | "titleFallback" | "archivedAt" | "parentThreadId">,
+    thread: Origin & Pick<Listed, "id" | "title" | "titleFallback" | "archivedAt" | "parentThreadId" | "parentNotifications">,
     kind: Alert["kind"],
     summary: string | null,
   ) {
     const side = isSide(thread);
-    const ours = thread.originPluginId === this.bb.pluginId || (this.tellsAll() && (thread.parentThreadId === null || kind === "needs"));
+    const ours = thread.originPluginId === this.bb.pluginId || (this.tellsAll() && (thread.parentThreadId === null || thread.parentNotifications === "off" || kind === "needs"));
     if (!ours || (thread.visibility !== "visible" && !side) || thread.archivedAt !== null) return;
     this.alerts = [
       ...this.alerts.slice(-9),
@@ -290,6 +309,14 @@ export class State {
     return this.running;
   }
 
+  /** bb has no news for them. */
+  async refreshAutomations() {
+    const next = await automationTargets(this.bb);
+    if (JSON.stringify(next) === JSON.stringify(this.automations)) return;
+    this.automations = next;
+    this.changed();
+  }
+
   private async loadChoices() {
     await this.choices.load();
     this.catalogAt = this.choices.complete ? Date.now() : 0;
@@ -300,14 +327,27 @@ export class State {
     if (rows.some((row) => !this.choices.projects.some((project) => project.id === row.projectId))) await this.loadChoices();
     for (const row of rows) this.titles.set(row.id, titleOf(row));
     const names = new Map(this.choices.projects.map((project) => [project.id, project.name]));
-    const copies = new Map(rows.flatMap((row) => (row.environmentIsWorktree ? [[row.id, row.environmentBranchName ?? "worktree"]] : [])));
     const all = new Map(rows.map((row) => [row.id, row]));
+    this.lasts = new Map(rows.map((row) => [row.id, activityOf(row, this.lasts.get(row.id))]));
+    const filesOf = ({ environmentId: id, environmentHostId: hostId, environmentName, environmentBranchName, environmentIsWorktree }: Listed) =>
+      id && hostId ? { id, hostId, name: environmentName ?? environmentBranchName ?? null, isCopy: environmentIsWorktree === true } : null;
     const cameFrom = (id: string) => {
       const [row, from] = [all.get(id)!, originOf(all.get(id)!)], other = from && all.get(from.id);
       return other && isShown(from, row, other) ? from : null;
     };
     this.threads = orderThreads(
-      toThreads(rows.map(sourceOf)).map((thread) => ({ ...thread, projectName: names.get(thread.projectId) ?? "", worktree: copies.get(thread.id) ?? null, origin: cameFrom(thread.id) })),
+      toThreads(rows.map(sourceOf)).map((thread) => {
+        const row = all.get(thread.id)!;
+        return {
+          ...thread,
+          updatedAt: this.lasts.get(thread.id)!.at,
+          projectName: names.get(thread.projectId) ?? "",
+          worktree: row.environmentIsWorktree ? (row.environmentBranchName ?? "worktree") : null,
+          files: filesOf(row),
+          unlinked: thread.parentId !== null && row.parentNotifications === "off",
+          origin: cameFrom(thread.id),
+        };
+      }),
     );
   }
 
@@ -343,10 +383,10 @@ export class State {
     this.schedule(0);
   }
 
-  /** `order`: of the list on screen, which has to stay as it is. Null: nobody is looking at it. */
+  /** `order`: of the list on screen, which has to stay as it is. Null: it may follow what happens. */
   snapshot(revision: number, settings: PsstSettings, { service, sparing }: Pick<Speech, "service" | "sparing">, limits: Limits[], update: Update | null = null, order: string[] | null = null): Snapshot {
     const { aliases: _aliases, enabled: _enabled, router: _router, ...visible } = settings;
-    const fresh = arrange(this.threads, settings.groupByProject);
+    const fresh = arrangeBy(settings.sortOrder === "stable" ? "stable" : "recent", this.threads, settings.groupByProject);
     return {
       revision,
       settings: visible,
@@ -357,9 +397,11 @@ export class State {
       update,
       projects: this.choices.projects,
       models: this.choices.offered,
+      machines: this.choices.machines,
       tiers: this.chosen.all,
       extras: this.choices.extras,
       threads: this.threads,
+      automations: this.automations,
       list: order ? arrange(this.threads, settings.groupByProject, order) : fresh,
       fresh,
       alerts: this.alerts,

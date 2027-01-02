@@ -2,12 +2,17 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { MODES, resultSettings } from "bb-plugin-quiet-input/core";
 import { READERS } from "bb-plugin-quiet-input/server";
+import { sorting } from "bb-plugin-quiet-sidebar/core";
 
 const readAfter = z.number().min(0).max(3600);
 const darkness = z.number().int().min(0).max(10);
 const projectsFolder = z.string().trim().max(1000).regex(/^(~|\/)/, "Begin with / or ~");
 /** Read by the window (PsstCore/Shortcuts.swift). */
 const shortcuts = z.string().max(4000);
+/** What a thread offers while the pointer is on it. The names are those of the window (PsstCore/Deed.swift). */
+const MOST = 3;
+const named = (value: string) => value.split(/[\s,]+/).filter((name) => name && name !== "none");
+const buttons = z.string().max(200).refine((value) => named(value).length <= MOST, `${MOST} buttons at most`);
 
 /** The same names in the same order as in the settings of the window. What only bb has comes last. */
 export function defineSettings(bb: BbPluginApi) {
@@ -59,6 +64,21 @@ export function defineSettings(bb: BbPluginApi) {
       default: true,
     },
     groupByProject: { type: "boolean", label: "Group by project", description: "In the list of threads.", default: true },
+    sortOrder: {
+      type: "select",
+      label: sorting.label,
+      description: sorting.description,
+      options: [...sorting.options],
+      experimental_optionLabels: sorting.names,
+      default: sorting.default,
+    },
+    buttons: {
+      type: "string",
+      label: "Buttons on a thread",
+      description: "Shown while the pointer is on it, three at most. Easier in Psst itself: right-click a thread and drag a line of the menu to one of the places at its foot. Names: side, pin, archive, beside, read, rename, title, link, bb, subthread, or none.",
+      experimental_schema: buttons,
+      default: "side, pin, archive",
+    },
     readAfterSeconds: {
       type: "number",
       label: "Mark as read after",
@@ -122,6 +142,8 @@ export const settingsPatch = z
     allAlerts: z.boolean(),
     widen: z.boolean(),
     groupByProject: z.boolean(),
+    sortOrder: z.enum(sorting.options),
+    buttons,
     darkness,
     liveEyes: z.boolean(),
     sounds: z.boolean(),

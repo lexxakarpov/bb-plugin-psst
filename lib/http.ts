@@ -1,5 +1,5 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { modeOf, MODES } from "bb-plugin-quiet-input/core";
+import { modeOf, MODES, placesOf } from "bb-plugin-quiet-input/core";
 import { addFolder, createProject, findCommands, folderOf, projectName, type Router, type Speech } from "bb-plugin-quiet-input/server";
 import type { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { z } from "zod";
@@ -12,7 +12,7 @@ import { fileQuery, placeQuery, readBytes, readFile } from "./files.ts";
 import { commandsQuery, findPaths, pathsQuery } from "./hints.ts";
 import { type Mark, mark, mentionsIn } from "./mentions.ts";
 import type { News } from "./news.ts";
-import { openInBB } from "./open.ts";
+import { linkTo, openInBB } from "./open.ts";
 import { type Caller, mediaQuery, readImage, readPage } from "./media.ts";
 import { onQueue, queueAction } from "./queue.ts";
 import { findThreads, readWords } from "./reading.ts";
@@ -48,6 +48,12 @@ const createBody = z
     serviceTier,
     /** Where it works: in the folder of the project, or in a copy of its own. */
     workspace: z.enum(["folder", "worktree"]).default("folder"),
+    /** On which machine. Nobody has chosen one: where bb has the project. */
+    hostId: id.optional(),
+    /** In the files of another thread, in place of all that. */
+    environmentId: id.optional(),
+    /** The thread it stands below. `reports`: that one hears how it ends. */
+    parent: z.strictObject({ threadId: id, reports: z.boolean() }).optional(),
   })
   .refine((body) => !body.model === !body.providerId, "model and providerId go together")
   .refine(notEmpty, "text or attachments required");
@@ -87,19 +93,24 @@ const input = (state: State, { text, attachments, marks = [] }: Message) => [
 export async function createThread(bb: BbPluginApi, state: State, body: CreateRequest) {
   const project = state.choices.projects.find((candidate) => candidate.id === body.projectId);
   if (!project) throw new Error("bb does not have this project.");
-  if (!project.personal && !project.hostId) throw new Error("This project has no folder in bb.");
-  const own = body.workspace === "worktree" && project.repo;
+  const hostId = body.hostId ?? project.hostId;
+  const place = placesOf(project).find((one) => one.hostId === hostId);
+  if (!body.environmentId && !project.personal && !place) throw new Error(body.hostId ? "This project has no folder on that machine." : "This project has no folder in bb.");
+  const own = body.workspace === "worktree" && place?.repo;
   const model = state.choices.models.find(({ providerId, id }) => providerId === body.providerId && id === body.model);
   const thread = await bb.sdk.threads.spawn({
     projectId: project.id,
-    environment: project.personal
-      ? { type: "host", hostId: model?.hosts[0], workspace: { type: "personal" } }
-      : { type: "host", hostId: project.hostId!, workspace: own ? { type: "managed-worktree", baseBranch: { kind: "default" } } : { type: "unmanaged", path: null } },
+    environment: body.environmentId
+      ? { type: "reuse", environmentId: body.environmentId }
+      : project.personal
+        ? { type: "host", hostId: body.hostId ?? model?.hosts[0], workspace: { type: "personal" } }
+        : { type: "host", hostId: place!.hostId, workspace: own ? { type: "managed-worktree", baseBranch: { kind: "default" } } : { type: "unmanaged", path: null } },
     input: input(state, body),
     ...(body.model && body.providerId ? { providerId: body.providerId, model: body.model } : {}),
     ...(body.reasoningLevel ? { reasoningLevel: body.reasoningLevel } : {}),
     ...(body.permissionMode ? { permissionMode: body.permissionMode } : {}),
     ...(body.serviceTier ? { serviceTier: body.serviceTier } : {}),
+    ...(body.parent ? { parentThreadId: body.parent.threadId, parentNotifications: body.parent.reports ? ("auto" as const) : ("off" as const) } : {}),
   });
   state.schedule(0);
   return { threadId: thread.id };
@@ -256,6 +267,7 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
     void services.router.warm();
     void state.choices.refreshLast();
     void state.choices.refreshGeneral();
+    void state.refreshAutomations();
     // The voice service may have been switched in bb since the window was last open.
     const before = services.speech.service;
     if ((await services.speech.refresh()) !== before) news.bump();
@@ -313,7 +325,8 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   post("switch", z.strictObject({ threadId: id, model: id, reasoningLevel: id.optional() }), async (change) => {
     await threads().update(change);
   });
-  post("open", z.strictObject({ threadId: id.optional(), path: z.string().startsWith("/").max(4000).optional() }), (what, from) => openInBB(bb, what, !!from));
+  post("open", z.strictObject({ threadId: id.optional(), path: z.string().startsWith("/").max(4000).optional(), automation: z.strictObject({ id, projectId: id }).nullish() }), (what, from) => openInBB(bb, what, !!from));
+  post("link", target, async ({ threadId }, from) => ({ url: await linkTo(bb, threadId, !!from) }));
   post("stop", target, async ({ threadId }) => {
     await stopAgent(bb.sdk, threadId);
   });
@@ -343,6 +356,25 @@ export function registerHttp(bb: BbPluginApi, services: Services) {
   });
   post("rename", z.strictObject({ threadId: id, title: z.string().trim().min(1).max(1000) }), async (change) => {
     await threads().update(change);
+    state.schedule(0);
+  });
+  // bb reads the thread for that, and takes its time.
+  post("title", target, async ({ threadId }) => {
+    const { title } = await threads().experimental_regenerateTitle({ threadId });
+    state.schedule(0);
+    return { title };
+  });
+  post("pin", z.strictObject({ threadId: id, pinned: z.boolean() }), async ({ threadId, pinned }) => {
+    await (pinned ? threads().pin({ threadId }) : threads().unpin({ threadId }));
+    state.schedule(0);
+  });
+  // How many more would go along, for the question before it.
+  post("cascade", target, async ({ threadId }) => {
+    const { threads: [all] } = await threads().experimental_listCascade({ threadIds: [threadId], action: "delete" });
+    return { count: all?.cascadeThreadIds.filter((one) => one !== threadId).length ?? 0 };
+  });
+  post("delete", target, async ({ threadId }) => {
+    await threads().delete({ threadId, childThreadsConfirmed: true });
     state.schedule(0);
   });
   post("answer", z.strictObject({ threadId: id, askId: id, answer }), async ({ threadId, askId, answer }) => {

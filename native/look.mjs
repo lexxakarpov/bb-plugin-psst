@@ -1,7 +1,7 @@
 // Writes what the window has from the two plugins beside it: how the list of threads looks, from Quiet Sidebar, and how the
 // field looks and what it says, from Quiet Input. So both look and read the same in bb and in the notch.
 import * as field from "bb-plugin-quiet-input/core";
-import { colors, look, providers } from "bb-plugin-quiet-sidebar/core";
+import { colors, look, providers, sorting } from "bb-plugin-quiet-sidebar/core";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -12,13 +12,16 @@ const numbers = (all, type = () => "CGFloat") => Object.entries(all).map(([name,
 const cases = (all, one) => Object.entries(all).map(([name, value]) => `        case .${name}: ${one(value, name)}`).join("\n");
 const table = (all) => `[\n${Object.entries(all).map(([name, value]) => `        ${words(name)}: ${words(value)},`).join("\n")}\n    ]`;
 
-const sidebar = `${made("core/look.ts of the plugin Quiet Sidebar")}
+const sidebar = `${made("core/look.ts and core/arrange.ts of the plugin Quiet Sidebar")}
 import SwiftUI
 
 enum Look {
-${numbers(look, (name) => (name === "deepest" ? "Int" : name === "hold" || name === "turn" || name === "beat" ? "Double" : "CGFloat"))}
+${numbers(look, (name) => (["preview", "helpers", "deepest"].includes(name) ? "Int" : name === "hold" || name === "turn" || name === "beat" ? "Double" : "CGFloat"))}
 
 ${Object.entries(colors).map(([name, hex]) => `    static let ${name} = ${color(hex)}`).join("\n")}
+
+    /// The two orders of the list.
+    static let sorting = (about: ${words(sorting.description)}, recent: ${words(sorting.names.recent)}, stable: ${words(sorting.names.stable)})
 
     /// The marks of the providers, as bb shows them, each on a square of \`box\`.
     static let marks: [Limits.Provider: (name: String, box: Int, mark: String)] = [
@@ -30,7 +33,7 @@ ${Object.entries(providers).map(([name, { name: title, box, mark }]) => `       
 const signed = (one) => words(field.SIGNS[one][0]);
 const does = ({ name, sign, about }) => `(name: ${words(name)}, ${sign ? `sign: ${signed(sign)}, ` : ""}about: ${words(about)})`;
 // The notch is dark, always.
-const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts and core/folders.ts of the plugin Quiet Input")}
+const shades = `${made("core/look.ts, core/signs.ts, core/beside.ts, core/queue.ts, core/results.ts, core/origin.ts, core/plus.ts, core/machines.ts and core/folders.ts of the plugin Quiet Input")}
 import SwiftUI
 
 /// White in several strengths, and a tint only for what means something.
@@ -130,6 +133,12 @@ ${cases(field.plusItems, ({ name }) => words(name))}
 ${cases(field.plusItems, ({ sign }) => signed(sign))}
         }
     }
+}
+
+/// Where a thread works, for whoever has several machines in bb.
+enum Machines {
+    static let name = ${words(field.machineWords.name)}, off = ${words(field.machineWords.off)}, none = ${words(field.machineWords.none)}, missing = ${words(field.machineWords.missing)}
+    static let signs = ${table(Object.fromEntries(["laptop", "desktop", "server", "cloud"].map((kind) => [kind, field.SIGNS[field.machineSign({ kind })][0]])))}
 }
 
 /// The signs at the upper end of the menu of models: Fast mode and the context.

@@ -1,6 +1,5 @@
 import { type BbPluginApi, defineRpcContract } from "@get-bb/plugin-sdk";
 import { Router, Speech } from "bb-plugin-quiet-input/server";
-import { standsAlone } from "bb-plugin-quiet-sidebar/core";
 import { Usage } from "bb-plugin-quiet-sidebar/usage";
 import { registerHttp } from "./lib/http.ts";
 import { Macs, NEAR } from "./lib/macs.ts";
@@ -9,7 +8,7 @@ import { type HelperCommand, News } from "./lib/news.ts";
 import { nextThread } from "./lib/next.ts";
 import { findThreads, readWords } from "./lib/reading.ts";
 import { defineSettings } from "./lib/settings.ts";
-import { State } from "./lib/state.ts";
+import { isAlone, State } from "./lib/state.ts";
 import { Tour } from "./lib/tour.ts";
 import { Updates } from "./lib/updates.ts";
 
@@ -45,7 +44,7 @@ export default async function psst(bb: BbPluginApi) {
 
   const router = new Router(bb, {
     catalog: () => state.choices.catalog(settings.aliases),
-    threads: () => state.threads.filter(standsAlone),
+    threads: () => state.threads.filter(isAlone),
     chain: () => settings.router,
     personalProject: () => state.choices.personalProject,
   });
@@ -73,7 +72,7 @@ export default async function psst(bb: BbPluginApi) {
   });
 
   bb.rpc.register(defineRpcContract({ next: nextThread, status: nativeStatus, again: nativeAgain, turn: nativeTurn, choose: nativeChoose }), {
-    next: ({ from, by }) => ({ threadId: tour.step(state.threads.filter(standsAlone), from, by) }),
+    next: ({ from, by }) => ({ threadId: tour.step(state.threads.filter(isAlone), from, by) }),
     status: () => macs.told,
     again: async ({ id }) => {
       if (!settings.enabled) await handle.experimental_set({ enabled: true });
@@ -100,7 +99,7 @@ export default async function psst(bb: BbPluginApi) {
       let next: NodeJS.Timeout | undefined;
       let wait = RETRY_FIRST;
       const look = async (catalog = false) => {
-        await Promise.all([refresh(catalog), usage.refresh(), updates.refresh()]);
+        await Promise.all([refresh(catalog), usage.refresh(), updates.refresh(), state.refreshAutomations()]);
         wait = state.choices.complete && speech.service ? LOOK_EVERY : Math.min(wait * 2, LOOK_EVERY);
         if (!signal.aborted) next = setTimeout(() => void look(), wait);
       };

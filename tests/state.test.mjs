@@ -134,7 +134,7 @@ test("the window gets its list ready to draw, and the next one, too", async () =
   const rows = [thread("a"), thread("b", { projectId: "q", updatedAt: old + 1 })];
   const state = bbWith(rows);
   await state.refresh();
-  const snapshot = (order) => state.snapshot(1, { groupByProject: true }, { service: null, sparing: false }, [], null, order);
+  const snapshot = (order, sortOrder = "stable") => state.snapshot(1, { groupByProject: true, sortOrder }, { service: null, sparing: false }, [], null, order);
   const ids = (sections) => sections.map(({ id, rows }) => id + ":" + rows.map((row) => row.id));
   const { list } = snapshot();
   assert.deepEqual(ids(list.sections), ["q:b", "p:a"]);
@@ -142,6 +142,32 @@ test("the window gets its list ready to draw, and the next one, too", async () =
   await state.refresh();
   assert.deepEqual(ids(snapshot(list.order).list.sections), ["q:b", "p:a"]);
   assert.deepEqual(ids(snapshot(list.order).fresh.sections), ["p:a", "q:b"]);
+  // The latest first, whatever it is. Only while the pointer is in the list it stays as it is there, too.
+  assert.deepEqual(ids(snapshot(null, "recent").list.sections), ["q:b", "p:a"]);
+  rows[0].latestAttentionAt = old + 2;
+  await state.refresh();
+  assert.deepEqual(ids(snapshot(null, "recent").list.sections), ["p:a", "q:b"]);
+  assert.deepEqual(ids(snapshot(list.order, "recent").list.sections), ["q:b", "p:a"]);
+});
+
+test("reading, pinning or renaming a thread does not make it a recent one", async () => {
+  const row = thread("a", { statusChangedAt: old, latestAttentionAt: old, lastReadAt: old - 1 }), state = bbWith([row]);
+  await state.refresh();
+  Object.assign(row, { lastReadAt: old + 5, updatedAt: old + 5, pinnedAt: old + 5 });
+  await state.refresh();
+  assert.deepEqual(state.threads.map(({ updatedAt, pinned }) => [updatedAt, pinned]), [[old, true]]);
+  Object.assign(row, { lastReadAt: null, updatedAt: old + 9 });
+  await state.refresh();
+  assert.equal(state.threads[0].updatedAt, old + 9, "marked unread, it is to come up");
+});
+
+test("a thread says whose files it works in, and whether the one above it hears of it", async () => {
+  const files = { environmentId: "env", environmentHostId: "mac", environmentBranchName: "maps", environmentName: null };
+  const state = bbWith([thread("a", { ...files, environmentIsWorktree: true }), thread("b", { ...files, parentThreadId: "a", parentNotifications: "off" }), thread("c", { parentThreadId: "a", parentNotifications: "auto" }), thread("d", { parentNotifications: "off" })]);
+  await state.refresh();
+  const told = Object.fromEntries(state.threads.map(({ id, files, worktree, unlinked }) => [id, [files?.isCopy ?? null, worktree, unlinked]]));
+  assert.deepEqual(told, { a: [true, "maps", false], b: [false, null, true], c: [null, null, false], d: [null, null, false] });
+  assert.deepEqual(state.threads[0].files, { id: "env", hostId: "mac", name: "maps", isCopy: true });
 });
 
 test("the first words name a side chat, and one that was never used goes when it is closed", async () => {
@@ -237,9 +263,10 @@ test("alerts come from the threads started here, or from all that stand alone", 
     say("mine", { originPluginId: "psst" });
     say("bbs");
     say("helper", { parentThreadId: "bbs" });
+    say("unlinked", { parentThreadId: "bbs", parentNotifications: "off" });
     say("hidden", { visibility: "hidden" });
     on["interaction.pending"]({ thread: thread("stuck", { parentThreadId: "bbs" }) });
     told.push(...state.alerts.map(({ threadId, kind }) => threadId + " " + kind));
-    assert.deepEqual(told, all ? ["mine done", "bbs done", "stuck needs"] : ["mine done"]);
+    assert.deepEqual(told, all ? ["mine done", "bbs done", "unlinked done", "stuck needs"] : ["mine done"]);
   }
 });

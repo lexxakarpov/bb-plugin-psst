@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { toast } from "sonner";
 import { type Choice, type Macs, macs, type MacState, NATIVE, nativeAgain, nativeChoose, nativeStatus, nativeTurn } from "./lib/native-status.ts";
 import { nextThread } from "./lib/next.ts";
+import { GO, going } from "./lib/open.ts";
 
 const contract = { status: nativeStatus, again: nativeAgain, turn: nativeTurn, choose: nativeChoose };
 
@@ -23,6 +24,18 @@ function useNative() {
 }
 type Native = ReturnType<typeof useNative>;
 
+/** Psst wants a page of bb that is no thread. bb follows the links of a plugin by itself, in the window that is looked at. */
+function Ways() {
+  const link = useRef<HTMLAnchorElement>(null);
+  useRealtime(GO, (told) => {
+    const way = going.safeParse(told);
+    if (!way.success || document.hidden || !link.current) return;
+    link.current.href = way.data.href;
+    link.current.click();
+  });
+  return <a ref={link} hidden />;
+}
+
 function News() {
   const { now, again, turn, choose, openMachines } = useNative();
   useEffect(() => {
@@ -37,6 +50,7 @@ function News() {
   }, [now?.needsMac, openMachines]);
   return (
     <>
+      <Ways />
       {now?.ask && <Question ask={now.ask} {...{ choose, openMachines }} />}
       {now?.macs.map((mac) => <NewsOf key={mac.id} {...{ mac, again, turn }} several={now.macs.length > 1} />)}
     </>

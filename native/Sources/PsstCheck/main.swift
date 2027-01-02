@@ -471,5 +471,35 @@ expect([-10, -12, -40, -42, -900].map { Rows.place(of: 3, draggedBy: $0, heights
 expect(Rows.place(of: 9, draggedBy: 40, heights: rows), 9, "a row that has just gone")
 expect([Rows.moved(["a", "b", "c"], from: 2, to: 0), Rows.moved(["a", "b", "c"], from: 0, to: 1), Rows.moved(["a"], from: 0, to: 3)], [["c", "a", "b"], ["b", "a", "c"], ["a"]], "the new order")
 
+// The short list of a project. The same lists as in tests/preview.test.mjs of Quiet Sidebar.
+typealias Row = ListRow
+func many(_ count: Int) -> [Row] { (1...count).map { Row(id: "a\($0)", depth: 0, below: 0, under: []) } }
+func family(_ count: Int) -> [Row] { [Row(id: "a1", depth: 0, below: count, under: [])] + (2...count + 1).map { Row(id: "a\($0)", depth: 1, below: 0, under: ["a1"]) } }
+func seen(_ rows: [Row], grouped: Bool = true, closed: Set<String> = [], opened: Set<String> = [], collapsed: Bool = false, full: Bool = false, urgent: String? = nil, stays: String? = nil) -> [String] {
+    let section = ListSection(id: grouped ? "a" : nil, rows: rows)
+    let view = ListPreview.view(section, folded: ListPreview.folded([section], closed: closed, opened: opened, helpers: 3), collapsed: collapsed, full: full, most: 5, urgent: { $0 == urgent }, stays: { $0 == stays })
+    return [view.rows.map(\.id).joined(separator: " "), "\(view.count)", "\(view.more)"]
+}
+expect(seen(many(8)), ["a1 a2 a3 a4 a5", "8", "3"], "the first five of a project")
+expect(seen(many(8), full: true), ["a1 a2 a3 a4 a5 a6 a7 a8", "8", "3"], "all of them")
+expect(seen(many(8), collapsed: true), ["", "8", "0"], "a folded project")
+expect([seen(many(8), stays: "a7"), seen(many(8), urgent: "a8")], [["a1 a2 a3 a4 a5 a7", "8", "2"], ["a1 a2 a3 a4 a5 a8", "8", "2"]], "what matters is in sight")
+expect(seen(many(8), grouped: false), ["a1 a2 a3 a4 a5 a6 a7 a8", "0", "0"], "a list without projects is whole")
+expect([seen(family(3)), seen(family(3), closed: ["a1"]), seen(family(4)), seen(family(4), opened: ["a1"]), seen(family(4), stays: "a3")],
+       [["a1 a2 a3 a4", "1", "0"], ["a1", "1", "0"], ["a1", "1", "0"], ["a1 a2 a3 a4 a5", "1", "0"], ["a1 a3", "1", "0"]], "a large family starts folded")
+let chain = (1...5).map { at in Row(id: "a\(at)", depth: at - 1, below: at < 5 ? 1 : 0, under: (1..<at).map { "a\($0)" }) }
+expect(seen(chain), ["a1", "1", "0"], "and so does a long chain")
+let twins = [ListSection(id: "a", rows: family(4) + [Row(id: "b", depth: 0, below: 0, under: [])]), ListSection(id: "c", rows: [Row(id: "c1", depth: 0, below: 0, under: [])])]
+let shown = zip(twins, [false, true]).map { ListPreview.view($0, folded: ["a1"], collapsed: $1, full: false, most: 1, urgent: { _ in false }, stays: { _ in false }) }
+let tellers = ListPreview.lines(of: twins, shown: shown)
+expect(["a1", "a3", "b", "c1"].map { tellers[$0] }, [.thread("a1"), .thread("a1"), .more("a"), .project("c")], "the line that tells of a thread")
+
+// The buttons on a thread.
+expect([Deed.buttons("side, pin,archive"), Deed.buttons("none"), Deed.buttons("pin pin fly rename side link")], [[.side, .pin, .archive], [], [.pin, .rename, .side]], "known ones, each once, and three at most")
+expect([Deed.text([.pin, .link]), Deed.text([])], ["pin, link", "none"], "as the setting has them")
+let pair: [Deed] = [.side, .pin], trio = pair + [.archive]
+expect([Deed.place(.link, at: 2, in: pair), Deed.place(.link, at: 0, in: pair), Deed.place(.pin, at: 0, in: trio), Deed.place(.side, at: 2, in: pair), Deed.place(.pin, at: nil, in: trio), Deed.place(.link, at: 1, in: [])],
+       [[.side, .pin, .link], [.link, .pin], [.pin, .side, .archive], [.pin, .side], [.side, .archive], [.link]], "put into a place")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)
