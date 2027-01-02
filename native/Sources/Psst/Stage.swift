@@ -364,7 +364,8 @@ final class StageView: NSView {
     func measure() {
         now {
             ground.fit(notch: CGSize(width: geometry.notchWidth, height: geometry.bandHeight))
-            if !slides { takeItsWidth() }
+            // The setting of the sidebar may just have changed. Then it goes to its new width, and does not jump there.
+            if !slides, roomy == model.makesRoom { takeItsWidth() }
             if geometry.asleep { place(nil) }
         }
     }
@@ -479,7 +480,8 @@ final class StageView: NSView {
             aside.jump(to: model.aside)
             return now { place(nil) }
         }
-        if !slides { high.jump(to: height(layerNow)) }
+        // From what is seen now: what is in it may already be as tall as it will be.
+        if !slides { high.jump(to: clip.frame.height - geometry.bandHeight) }
         (wide.target, slim.target, aside.target) = (geometry.chatWidth, least, model.aside)
         board.aim(at: wide.target - 2 * Self.shoulder - aside.target)
         high.target = height(layerNow)
@@ -488,8 +490,10 @@ final class StageView: NSView {
         Clock.shared.run(for: self, on: window?.screen) { [weak self] time in
             guard let self else { return false }
             wide.advance(time); slim.advance(time); aside.advance(time); high.advance(time)
-            let there = [wide.settles(within: 0.3), slim.settles(within: 0.3), aside.settles(within: 0.3), high.settles(within: 0.3)].allSatisfy(\.self)
             place(nil)
+            // Laid out for the new width, its contents may want another height.
+            if layerNow != .chat { high.target = height(layerNow) }
+            let there = [wide.settles(within: 0.3), slim.settles(within: 0.3), aside.settles(within: 0.3), high.settles(within: 0.3)].allSatisfy(\.self)
             guard there else { return true }
             DispatchQueue.main.async { self.finishSliding(); if !Clock.shared.runs(for: self.board) { self.onMove?(false) } }
             return false
