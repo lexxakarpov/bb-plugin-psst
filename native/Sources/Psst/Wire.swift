@@ -17,7 +17,7 @@ enum ThreadStatus: String, Decodable {
 
 struct Snapshot: Decodable {
     struct Settings: Decodable, Equatable {
-        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, showChanges: Bool, showPullRequest: Bool, widen: Bool, workspace: Workspace, permissionMode: String, allAlerts: Bool, groupByProject: Bool, projectsFolder: String, darkness: Int, liveEyes: Bool, sounds: Bool
+        var shortcuts: String, autoSend: Bool, autoSendSeconds: Double, readAfterSeconds: Double, sidebar: Bool, sideChat: String, showChanges: Bool, showPullRequest: Bool, widen: Bool, workspace: Workspace, permissionMode: String, allAlerts: Bool, groupByProject: Bool, sortOrder: String, buttons: String, projectsFolder: String, darkness: Int, liveEyes: Bool, sounds: Bool
     }
     let revision: Int
     let settings: Settings
@@ -35,11 +35,15 @@ struct Snapshot: Decodable {
     let here: Bool
     let projects: [Project]
     let models: [Model]
+    /// Where the agents can work, the machine of bb first.
+    let machines: [Machine]
     /// The speed chosen last for new threads, by provider.
     var tiers: [String: String] = [:]
     /// What the plus offers to write into a message, by provider.
     let extras: [String: [Extra]]
     var threads: [ThreadInfo]
+    /// The automations that go on in one of them.
+    let automations: [Automation]
     /// Them as the window shows them, and as it will show them the next time it opens.
     var list: ThreadLines, fresh: ThreadLines
     let alerts: [Alert]
@@ -50,10 +54,8 @@ enum Workspace: String, Decodable, CaseIterable { case folder, worktree }
 
 /// The list of threads, ready to be drawn: Quiet Sidebar has sorted it, for bb and for the island alike.
 struct ThreadLines: Decodable {
-    /// A project, or all threads in one when they are not grouped.
-    struct Section: Decodable, Equatable { let id: String?; var rows: [Row] }
-    /// `under`: the threads it stands below, the outermost first. `below`: how many stand right below it.
-    struct Row: Decodable, Equatable { let id: String, depth: Int, below: Int, under: [String] }
+    typealias Section = ListSection
+    typealias Row = ListRow
     var sections: [Section]
     /// Handed back with the next question, it keeps everything where it is.
     let order: [String]
@@ -89,11 +91,30 @@ struct Limits: Decodable, Identifiable, Equatable {
     var id: String { provider.rawValue }
 }
 
+/// Where agents work. `kind`: nil if it has not told yet. `isOn`: it is connected, so a thread can begin there.
+struct Machine: Decodable, Identifiable, Equatable {
+    let id: String, name: String, kind: String?, isOn: Bool
+    var symbol: String { Machines.signs[kind ?? "desktop"] ?? "desktopcomputer" }
+    /// “Anna’s MacBook Pro” is the “MacBook Pro”.
+    private var bare: String { name.replacing(#/^\S+[’']s\s+(?=\S)/#, with: "") }
+    /// Where there is little room, and no other one is called the same. Of one that is away this is what matters.
+    func short(among all: [Machine]) -> String { !isOn ? Machines.off : all.contains { $0.id != id && $0.bare == bare } ? name : bare }
+    /// And whether a thread would have to wait for it.
+    var label: String { isOn ? name : "\(name) · \(Machines.off.lowercased())" }
+}
+
+/// An automation that goes on in a thread. `nextRunAt`: nil while it is paused.
+struct Automation: Decodable, Identifiable, Equatable { let threadId: String, id: String, projectId: String, name: String, enabled: Bool, nextRunAt: Double? }
+
 struct Project: Decodable, Identifiable, Equatable {
+    /// A folder of it. `repo`: Git keeps it, so a thread can work in a copy of its own.
+    struct Place: Decodable, Equatable { let hostId: String, repo: Bool }
     let id: String, name: String, personal: Bool, repo: Bool, hostId: String?, providerId: String?, model: String?, effort: String?, mode: Mode?
     /// The speed last used there, and with whom: another provider has its own.
     struct Speed: Decodable, Equatable { let providerId: String, tier: String }
     var speed: Speed?
+    /// Its folders on all machines, the one first that bb takes by itself.
+    var places: [Place]?
     var label: String { personal ? "No project" : name }
 }
 
@@ -107,13 +128,8 @@ struct Model: Decodable, Equatable {
     let hosts: [String]
     /// What its agent may be allowed to do on each of them.
     let modes: [String: [Mode]]
-    func modes(in project: Project?) -> [Mode] { home(in: project).flatMap { modes[$0] } ?? [] }
     /// How fast it can be on each of them, beside the usual speed.
     var tiers: [String: [Tier]] = [:]
-    func tiers(in project: Project?) -> [Tier]? { home(in: project).flatMap { tiers[$0] } }
-    private func home(in project: Project?) -> String? { (project?.personal == false ? project?.hostId : nil) ?? hosts.first }
-    /// A project works where its folder is.
-    func works(in project: Project?) -> Bool { project.map { $0.personal || $0.hostId.map(hosts.contains) != false } ?? true }
     /// What a thread goes on with. It keeps its effort if this model has one like that.
     func runs(like old: Chat.Runs, effort: String?) -> Chat.Runs {
         Chat.Runs(providerId: providerId, model: id, effort: [effort, old.effort, defaultEffort].compactMap { $0 }.first(where: efforts.contains))
@@ -155,12 +171,18 @@ struct ThreadInfo: Decodable, Identifiable, Equatable {
     let side: Bool
     /// Something goes on in it beside its agent: a watcher, a long command, a helper. Its status says nothing of that.
     var background = false
+    var pinned = false
     /// The branch of the copy of the project it works in. Nil: it works in the project itself.
     var worktree: String?
     /// The thread it has come from.
     var origin: Origin?
+    /// The files it works in, where another thread can join it. `isCopy`: a copy of the project, and not its folder.
+    struct Files: Decodable, Equatable { let id: String, hostId: String, name: String?, isCopy: Bool }
+    var files: Files?
+    /// The thread above it hears nothing of it.
+    var unlinked = false
     /// The helpers of an agent report to it, and matter only when they are stuck.
-    var standsAlone: Bool { parentId == nil || side || status == .needs }
+    var standsAlone: Bool { parentId == nil || side || unlinked || status == .needs }
     var projectLabel: String { projectName == "Personal" ? "No project" : projectName }
 }
 

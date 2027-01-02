@@ -266,13 +266,11 @@ extension IslandModel {
             let patience = ContinuousClock.now + .seconds(3)
             while !open(), pinnedId == id, ContinuousClock.now < patience { try? await Task.sleep(for: .milliseconds(20)) }
             guard open() else { return }
-            foldedThreads.remove(id)
+            withAnimation(Motion.small) { _ = foldedThreads.remove(id) }
             tiled[side] = Chat(id: side, title: "Side chat", projectId: thread.projectId, projectName: thread.projectName, status: .idle, runs: chat(of: id)?.runs, mode: chat(of: id)?.mode, modes: chat(of: id)?.modes ?? [], tier: chat(of: id)?.tier, tiers: chat(of: id)?.tiers, hostId: chat(of: id)?.hostId, editable: chat(of: id)?.editable == true, items: [], before: nil, thinking: false, background: [], asks: [])
             place(side, at: .beside(id, settings?.sideChat == "beside" ? .right : .bottom))
         }
     }
-
-    func foldThread(_ id: String) { withAnimation(Motion.small) { if foldedThreads.remove(id) == nil { foldedThreads.insert(id) } } }
 
     // MARK: Chat
 
@@ -497,13 +495,15 @@ extension IslandModel {
     }
 
     /// Brings the thread up in bb and leaves the island.
-    func showInBB(_ id: String?) {
+    /// `automation`: its page, or with nothing in it the one with all of them.
+    func showInBB(_ id: String?, automation: [String: String]? = nil) {
         struct Shown: Decodable { let delivered: Int, url: URL? }
         var what: [String: Any] = [:]
         if let id {
             what["threadId"] = id
             if reading == id, let path = sheets[id]?.path, !path.isEmpty { what["path"] = path }
         }
+        if let automation { what["automation"] = automation.isEmpty ? NSNull() : automation as Any }
         perform { [self] in
             let patience = BBApp.activate()
             func open() async throws -> Shown { try JSONDecoder().decode(Shown.self, from: try await client.post("open", what)) }
@@ -512,7 +512,7 @@ extension IslandModel {
             if dictating { endListening() }
             onLeave?()
             collapse()
-            guard id != nil || patience == nil else { return }
+            guard id != nil || automation != nil || patience == nil else { return }
             // An app that has only just been started takes some seconds until it listens. Without one, or if it belongs to
             // another bb, the browser shows the thread.
             for _ in 0..<(patience ?? 0) where shown.delivered == 0 {

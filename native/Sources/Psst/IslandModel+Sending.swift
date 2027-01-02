@@ -32,7 +32,7 @@ extension IslandModel {
             forgetDictation()
             // Then they go to the model, and the last picture may still be with the screen: give them a moment.
             let deadline = ContinuousClock.now + .seconds(4)
-            let settled = { [self] in understood || desk == .composer && (pickedProject != nil || projectIsTagged) && pickedModel != nil && !missesThread }
+            let settled = { [self] in understood || desk == .composer && (pickedProject != nil || projectIsTagged || parent != nil) && pickedModel != nil && !missesThread }
             // A thread that is named takes a second question.
             while !settled() || capturing > 0 || arriving > 0, ContinuousClock.now < (finding ? deadline + .seconds(8) : deadline) {
                 understandSoon()
@@ -78,7 +78,7 @@ extension IslandModel {
                 busy = false
                 return answerRequest(listening: spoken)
             }
-            if !confirmed, pickedProject == nil, !projectIsTagged, !understood || routerProblem != nil {
+            if !confirmed, pickedProject == nil, !projectIsTagged, parent == nil, !understood || routerProblem != nil {
                 busy = false
                 fail("It is not clear which project you mean. Check it and press Enter.", in: here)
             } else if wantsProject, route?.newProject == nil {
@@ -261,7 +261,8 @@ extension IslandModel {
         if let effort { body["reasoningLevel"] = effort }
         if let mode { body["permissionMode"] = mode.rawValue }
         if let tier { body["serviceTier"] = tier }
-        body["workspace"] = workspace.rawValue
+        body.merge(whereabouts) { $1 }
+        let above = parent, unlinked = above != nil && !reports
         let files = draftFiles
         perform { [self] in
             defer { busy = false }
@@ -279,7 +280,9 @@ extension IslandModel {
             body["attachments"] = try await upload(files, to: project.id)
             let created = try JSONDecoder().decode(Created.self, from: try await client.post("create", body))
             if settings?.sounds == true { Sounds.play(.sent) }
-            newborns.append(ThreadInfo(id: created.threadId, title: "New thread", projectId: project.id, projectName: project.name, status: .running, updatedAt: Date.now.timeIntervalSince1970 * 1000, parentId: nil, side: false))
+            newborns.append(ThreadInfo(id: created.threadId, title: above == nil ? "New thread" : "New subthread", projectId: project.id, projectName: project.name, status: .running, updatedAt: Date.now.timeIntervalSince1970 * 1000, parentId: above?.id, side: false, origin: above.map { Origin(id: $0.id, kind: .parent) }, unlinked: unlinked))
+            // The next one begins anew.
+            standAlone()
             busy = false
             moveOn(to: created.threadId, inBB: openInBB)
         }

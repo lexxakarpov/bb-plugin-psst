@@ -18,6 +18,8 @@ enum Motion {
     /// No bounce: the island must not dip under the notch and come back.
     static let close = Animation.spring(response: 0.40, dampingFraction: 1)
     static let small = Animation.spring(response: 0.28, dampingFraction: 0.86)
+    /// What is folded in the list goes first, and the lines below close up after it.
+    static let fold = Animation.timingCurve(0.3, 0.3, 0.2, 1, duration: 0.3)
     /// The sidebar, out of the edge and back.
     static let slide = Animation.spring(response: 0.34, dampingFraction: 1)
 }
@@ -96,8 +98,16 @@ struct Chip: View {
             HStack(spacing: 5) {
                 Image(systemName: heard ? mark : symbol).font(.system(size: 10.5, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
-                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).contentTransition(.interpolate).layoutPriority(1)
-                if let detail, !detail.isEmpty { Text(detail).font(.system(size: 12)).opacity(0.62).lineLimit(1).contentTransition(.interpolate) }
+                HStack(spacing: 0) {
+                    Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).contentTransition(.interpolate).layoutPriority(1)
+                    if let detail, !detail.isEmpty {
+                        // A part of it says nothing.
+                        ViewThatFits(in: .horizontal) {
+                            Text(detail).font(.system(size: 12)).opacity(0.62).lineLimit(1).contentTransition(.interpolate).padding(.leading, 5)
+                            Color.clear.frame(width: 0, height: 0)
+                        }
+                    }
+                }
             }
             .foregroundStyle(heard ? tint : hovering || open ? Ink.text : Ink.soft)
             .shimmer(pending)
@@ -120,7 +130,10 @@ struct Chip: View {
         }
         .help(help)
         .accessibilityLabel("\(help): \(title)")
+        .layoutValue(key: Detailed.self, value: detail?.isEmpty == false)
     }
+    /// There is something beside its title that it can do without.
+    struct Detailed: LayoutValueKey { static let defaultValue = false }
 }
 
 /// A light that runs over a label while its value is being worked out.

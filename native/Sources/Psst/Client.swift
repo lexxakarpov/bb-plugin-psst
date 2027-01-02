@@ -121,11 +121,11 @@ final class Client {
     /// `place`: the thread the message goes to, or the project, the provider and the model of a new one.
     func commands(_ place: [String: Any]) async throws -> [Command] {
         struct Found: Decodable { let commands: [Command] }
-        return try JSONDecoder().decode(Found.self, from: try await post("commands", place)).commands
+        return try JSONDecoder().decode(Found.self, from: try await post("commands", place.filter { $0.key != "environmentId" })).commands
     }
     func paths(_ query: String, _ place: [String: Any]) async throws -> [FoundPath] {
         struct Found: Decodable { let paths: [FoundPath] }
-        let asked = place.filter { $0.key == "threadId" || $0.key == "projectId" }.merging(["query": query]) { $1 }
+        let asked = place.filter { $0.key != "providerId" && $0.key != "model" }.merging(["query": query]) { $1 }
         return try JSONDecoder().decode(Found.self, from: try await post("paths", asked)).paths
     }
 

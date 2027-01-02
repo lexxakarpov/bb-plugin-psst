@@ -6,9 +6,9 @@ import SwiftUI
 enum Layer: Hashable { case collapsed, toast, live, composer, chat }
 /// Where typed and spoken words go. It outlives the window, so a dictation can go on while it is closed.
 enum Desk { case composer, chat }
-/// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent, of one kind. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `plus`: what can be added to the text of a desk.
+/// `runs`: the model of a thread that is there already. `goings`: what goes on beside its agent, of one kind. `waits`: the messages that wait for it. `which`: a thread was named, and several are called like that. `plus`: what can be added to the text of a desk. `deeds`: what can be done with a thread of the list.
 enum MenuKind: Hashable {
-    case project, model, runs, goings(Beside), waits, outcome(Outcome), rest, workspace, settings, thread, which, plus(Desk), send(Desk)
+    case project, model, runs, goings(Beside), waits, outcome(Outcome), rest, workspace, settings, thread, which, plus(Desk), send(Desk), deeds(String)
     static let modelsWidth: CGFloat = 286
     /// It is about the chat in front.
     var ofChat: Bool { isList || [.runs, .plus(.chat), .send(.chat)].contains(self) }
@@ -22,6 +22,8 @@ enum MenuKind: Hashable {
     /// What else Send can do.
     var ofSending: Bool { if case .send = self { true } else { false } }
     var isPlus: Bool { if case .plus = self { true } else { false } }
+    /// It is about a thread of the list.
+    var ofThread: Bool { if case .deeds = self { true } else { false } }
 }
 
 /// Everything the island shows and does. Views read it and call it, and change nothing in it themselves; the panel and the
@@ -79,7 +81,17 @@ final class IslandModel {
     var layer = Layer.collapsed
     var desk = Desk.composer { didSet { if desk != oldValue { choice = nil; askWhich() } } }
     var toast: Alert?
-    var menu: MenuKind? { didSet { if menu != .settings { choosesKeys = false; if recording != nil { stopRecording() } } } }
+    /// Where the menu of a thread was asked for, and the row the pointer is on.
+    var deedsAt = CGPoint.zero
+    @ObservationIgnored var pointedThread: String?
+    /// The pointer is in the list. Nothing in it changes its place then.
+    @ObservationIgnored var listPointed = false
+    var menu: MenuKind? {
+        didSet {
+            if menu != .settings { choosesKeys = false; if recording != nil { stopRecording() } }
+            if case .deeds = oldValue, !listMenuOpen { orderList() }
+        }
+    }
     /// The settings show the page with the keys.
     var choosesKeys = false
     /// The keys for everything. While new ones are on their way to bb, the window is ahead of it.
@@ -192,10 +204,18 @@ final class IslandModel {
     var landing: Landing?
     /// When the last chat came to the front.
     @ObservationIgnored var turned: TimeInterval = 0
-    /// Threads whose side chats and helpers are folded away in the list.
-    var foldedThreads = Set(UserDefaults.standard.stringArray(forKey: "foldedThreads") ?? []) {
-        didSet { UserDefaults.standard.set(foldedThreads.sorted(), forKey: "foldedThreads") }
-    }
+    /// Threads whose side chats and helpers the user has folded away in the list, or unfolded although there are many of them.
+    var foldedThreads = IslandModel.kept("foldedThreads") { didSet { Self.keep(foldedThreads, "foldedThreads") } }
+    var openedThreads = IslandModel.kept("openedThreads") { didSet { Self.keep(openedThreads, "openedThreads") } }
+    var foldedProjects = IslandModel.kept("foldedProjects") { didSet { Self.keep(foldedProjects, "foldedProjects") } }
+    /// Those that show all of their threads, until the window folds.
+    var longProjects: Set<String> = []
+    private static func kept(_ key: String) -> Set<String> { Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
+    private static func keep(_ ids: Set<String>, _ key: String) { UserDefaults.standard.set(ids.sorted(), forKey: key) }
+    /// The threads that are getting another name from bb.
+    var retitling: Set<String> = []
+    /// What the user has just chosen for the rows, until bb tells it, too.
+    var settlingButtons: [Deed]?
 
     /// The sidebar is out. Without one in the settings it never is.
     var sidebarOut = false
@@ -226,6 +246,14 @@ final class IslandModel {
     var pickedProject: Pick<String>?
     var pickedModel: Pick<Model>?
     var pickedEffort: String?
+    /// The thread that the next one is going to stand below.
+    var parent: Parent?
+    var reportsKept = UserDefaults.standard.object(forKey: "subthreadReports") as? Bool ?? true
+    /// Another thread whose files the next one works in, and the last one that was offered.
+    var joined: Joined?
+    var joinable: Joined?
+    /// The machine that was chosen for each project.
+    var machinePicks = UserDefaults.standard.dictionary(forKey: "machines") as? [String: String] ?? [:] { didSet { UserDefaults.standard.set(machinePicks, forKey: "machines") } }
     /// What the user has chosen for a thread, until bb tells it, too, and those who tell bb.
     var switching: [String: Chat.Runs] = [:]
     @ObservationIgnored var switches: [String: Task<Bool, Never>] = [:]
@@ -361,7 +389,7 @@ final class IslandModel {
         let chosen = settlingMode ?? settings.flatMap { Mode(rawValue: $0.permissionMode) }
         return Mode.fitting(chosen ?? (wantsProject ? nil : project?.mode), modes)
     }
-    var modes: [Mode] { model?.modes(in: project) ?? [] }
+    var modes: [Mode] { model.flatMap { model in home.flatMap { model.modes[$0] } } ?? [] }
     var settlingMode: Mode?
     /// How fast the next thread is: as chosen last for this provider, or else as the last thread of the project was, if it had
     /// the same one. Nil: nobody knows what there is.
@@ -370,7 +398,7 @@ final class IslandModel {
         let last = wantsProject ? nil : project?.speed, its = last?.providerId == model.providerId ? last?.tier : nil
         return Tier.fitting(settlingTiers[model.providerId] ?? snapshot?.tiers[model.providerId] ?? its, tiers)
     }
-    var tiers: [Tier]? { model?.tiers(in: project) }
+    var tiers: [Tier]? { model.flatMap { model in home.flatMap { model.tiers[$0] } } }
     var settlingTiers: [String: String] = [:]
     /// The word for it. Nil: the usual speed, of which nothing is said.
     var speed: String? { tiers?.first { $0.id == tier }?.label }
@@ -410,7 +438,7 @@ final class IslandModel {
     /// The steps from thread to thread are meant for the window: it has the keyboard, or is about to.
     var takesArrows: Bool { wide ? takesKeyboard : pressed || entering != nil }
     var project: Project? {
-        let id = pickedProject?.value ?? taggedProject ?? route?.projectId
+        let id = pickedProject?.value ?? taggedProject ?? route?.projectId ?? parent?.projectId
         return projects.first { $0.id == id } ?? projects.first(where: \.personal) ?? projects.first
     }
     /// The words ask for a project that does not exist yet. It is made when the task is sent.
@@ -432,9 +460,13 @@ final class IslandModel {
     }
     var projectIsHeard: Bool { wantsProject || pickedProject == nil && taggedProject == nil && route?.projectId != nil }
     var model: Model? {
-        if let pickedModel { return pickedModel.value }
+        let there = modelsThere
+        if let pickedModel, there.contains(where: { $0.key == pickedModel.value.key }) { return pickedModel.value }
+        // One that was said is never changed for another: if it is not on that machine, bb says so.
         if let route, let heard = models.first(where: { $0.providerId == route.providerId && $0.id == route.model }) { return heard }
-        return models.first { $0.providerId == project?.providerId && $0.id == project?.model }
+        if let last = there.first(where: { $0.providerId == project?.providerId && $0.id == project?.model }) { return last }
+        // The one used last is not on the machine that was chosen.
+        return severalMachines ? there.first(where: \.isDefault) ?? there.first : nil
     }
     /// What works in the open chat: "Opus 5.6", "Extra High".
     func runs(of id: String) -> (model: String, effort: String?, speed: String?)? {
@@ -453,7 +485,7 @@ final class IslandModel {
     var ahead: (model: Model?, effort: String?, others: [Model], mode: Mode?, modes: [Mode])? {
         guard desk == .chat, let id = pinnedId, let runs = next(of: id) else { return nil }
         let chat = chat(of: id), modes = chat?.modes ?? []
-        return (known(runs), runs.effort, models.filter { $0.providerId == runs.providerId && !$0.isAlias }, (allowing[id] ?? chat?.mode).flatMap { Mode.fitting($0, modes) }, modes)
+        return (known(runs), runs.effort, models(on: chat?.hostId).filter { $0.providerId == runs.providerId && !$0.isAlias }, (allowing[id] ?? chat?.mode).flatMap { Mode.fitting($0, modes) }, modes)
     }
     var modelIsHeard: Bool { pickedModel == nil && route?.model != nil }
     /// The level the thread will get. Like bb's composer, it starts from the one last used in the project.
@@ -541,14 +573,25 @@ final class IslandModel {
         if !settlingTiers.isEmpty { settlingTiers = settlingTiers.filter { next.tiers[$0.key] != $0.value } }
         if tellingKeys == 0, next.settings.shortcuts != keptKeys { keptKeys = next.settings.shortcuts; shortcuts = Shortcuts(keptKeys) }
         if !leaving.isEmpty { leaving.formIntersection(next.threads.map(\.id)) }
+        if let settlingButtons, Deed.text(settlingButtons) == Deed.text(Deed.buttons(next.settings.buttons)) { self.settlingButtons = nil }
+        if case .deeds(let id) = menu, info[id] == nil { menu = nil }
         // Switched on or off, it comes and goes before the user's eyes.
         if had != hasSidebar { settleSidebar() }
         if shown != Outcome.allCases.map(shows), let pinnedId { readResults(of: pinnedId, fresh: false) }
     }
-    /// The rows of the sidebar stay where they are until the window opens again. With every event in bb another thread
-    /// is the most pressing one, and rows that change places all the time can neither be read nor hit. The dots tell the
-    /// news.
-    private var keepsOrder: Bool { wide && hasSidebar }
+    /// In the stable order the rows of the sidebar stay where they are until the window opens again: with every event in bb
+    /// another thread is the most pressing one, and the dots tell the news. In the other one they stay as long as the pointer is
+    /// among them, so that nobody hits a row that has just come there.
+    private var keepsOrder: Bool { wide && hasSidebar && (settings?.sortOrder == "stable" || listPointed || listMenuOpen) }
+    private var listMenuOpen: Bool { menu?.ofThread == true }
+    /// The pointer has come to the list, or has left it.
+    func pointAtList(_ on: Bool) {
+        guard listPointed != on else { return }
+        listPointed = on
+        if !on { orderList() }
+    }
+    /// Nobody is at the list any more, so it may follow what has happened meanwhile.
+    private func orderList() { if wide, !keepsOrder { withAnimation(Motion.small) { catchUp() } } }
     /// The open thread was archived or deleted. Its chat folds back into the list, and there its row goes, too.
     func letGo() {
         openComposer(keyboard: takesKeyboard)

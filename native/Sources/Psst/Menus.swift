@@ -59,10 +59,11 @@ struct MenuLayer: View {
                 case .settings: 334
                 case .send: 212
                 case .plus: 190
+                case .deeds: ThreadMenu.width
                 }
-                let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : kind.ofSending ? 48 : kind.isPlus ? 226 : 370, below = geometry.maxHeight + 50 - anchor.maxY
+                let tallest: CGFloat = kind == .model ? 420 : kind == .runs ? 424 : kind.ofSending ? 48 : kind.isPlus ? 226 : 370, foot = geometry.maxHeight + 50, below = foot - anchor.maxY
                 // At the foot of a tall window there is no room for it below the button.
-                let up = below < tallest && below < anchor.minY, ends = kind == .settings || kind.ofChat || kind.ofSending || kind.isPlus
+                let up = below < tallest && below < anchor.minY && !kind.ofThread, ends = kind == .settings || kind.ofChat || kind.ofSending || kind.isPlus
                 Group {
                     switch kind {
                     case .project: ProjectMenu()
@@ -75,6 +76,7 @@ struct MenuLayer: View {
                     case .which: WhichMenu()
                     case .send: SendMenu()
                     case .plus: PlusMenu()
+                    case .deeds(let id): ThreadMenu(id: id)
                     }
                 }
                 .padding(6)
@@ -84,9 +86,9 @@ struct MenuLayer: View {
                 .contentShape(Rectangle()).onTapGesture {}
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { geometry.card = $0 }
                 .onDisappear { geometry.card = .zero }
-                .transition(.scale(scale: 0.93, anchor: UnitPoint(x: ends ? 1 : 0, y: up ? 1 : 0)).combined(with: .opacity))
+                .transition(.scale(scale: 0.93, anchor: kind.ofThread ? UnitPoint(x: 0, y: lifted(kind, anchor, foot) / max(1, tall(kind))) : UnitPoint(x: ends ? 1 : 0, y: up ? 1 : 0)).combined(with: .opacity))
                 .frame(height: up ? max(0, anchor.minY - 7) : nil, alignment: .bottom)
-                .hung(at: CGPoint(x: kind == .settings || kind.ofSending ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: up ? 0 : anchor.maxY + 7))
+                .hung(at: CGPoint(x: kind == .settings || kind.ofSending ? anchor.maxX - width : ends ? max(geometry.island.minX + 20, min(anchor.maxX, geometry.island.maxX - 20) - width) : min(anchor.minX, geometry.island.maxX - width - 20), y: kind.ofThread ? anchor.minY - lifted(kind, anchor, foot) : up ? 0 : anchor.maxY + 7))
                 .id(kind)
             }
         }
@@ -94,8 +96,12 @@ struct MenuLayer: View {
         .animation(Motion.small, value: model.shownMenu)
         .animation(Motion.small, value: model.asking)
     }
+    /// The menu of a thread opens at the pointer, and higher where there is not enough room below it.
+    private func lifted(_ kind: MenuKind, _ anchor: CGRect, _ foot: CGFloat) -> CGFloat { max(0, anchor.minY + tall(kind) - foot) }
+    private func tall(_ kind: MenuKind) -> CGFloat { if case .deeds(let id) = kind { ThreadMenu.height(of: id, in: model) } else { 0 } }
     private func anchor(of kind: MenuKind) -> CGRect? {
         switch kind {
+        case .deeds: CGRect(origin: model.deedsAt, size: .zero)
         case .thread: model.tagSearch?.place()
         case .which: model.asking.flatMap { $0.place(in: model.words) }.flatMap { geometry.letters[model.desk]?(NSRange($0, in: model.words).location) }
         default: geometry.anchors[kind]?()
@@ -310,31 +316,67 @@ private struct SendMenu: View {
     }
 }
 
-/// Two ways to work, and what each of them means for the files of the user.
+/// Where the next thread works: on which machine, if there are several, and in whose files.
 private struct WorkspaceMenu: View {
     @Environment(IslandModel.self) private var model
+    /// The page with the copies that other threads work in.
+    @Kept private var joining = false
+    @Kept private var query = ""
     var body: some View {
-        VStack(spacing: 0) { ForEach(Workspace.allCases, id: \.self) { Row(one: $0, chosen: $0 == model.workspace) } }
+        if joining { Copies(query: $query).transition(.opacity) } else {
+            let machines = model.severalMachines ? model.machines : [], ways = model.ways, others = model.copies.filter { one in !ways.contains(.with(one)) }
+            VStack(spacing: 0) {
+                if !machines.isEmpty {
+                    MenuTitle(Machines.name, first: true)
+                    ForEach(machines) { one in
+                        let ready = model.isReady(one)
+                        Line(symbol: one.symbol, name: one.name, note: !one.isOn ? Machines.off : ready ? "" : Machines.none, chosen: one.id == model.home) { model.pick(machine: one) }
+                            .disabled(!one.isOn || !ready).help(ready ? "" : Machines.missing)
+                    }
+                    if !ways.isEmpty { Rectangle().fill(Ink.line).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 5) }
+                }
+                ForEach(ways, id: \.id) { way in Line(symbol: way.symbol(model.machine), name: way.name, about: way.about, chosen: way == model.place) { model.pick(files: way); model.closeMenu() } }
+                if !others.isEmpty { Onward(symbol: "arrow.triangle.merge", weight: .regular, name: ways.contains(where: \.isShared) ? "Join another worktree…" : "Join a worktree…", wide: true) { withAnimation(Motion.small) { joining = true } }.padding(.top, 2) }
+            }
             .focusable().focusEffectDisabled()
             .onKeyPress(.escape) { model.closeMenu(); return .handled }
+            .transition(.opacity)
+        }
     }
-    private struct Row: View {
+    private struct Copies: View {
         @Environment(IslandModel.self) private var model
-        let one: Workspace, chosen: Bool
-        @Kept private var hovering = false
+        @Binding var query: String
         var body: some View {
-            Button { model.pick(workspace: one); model.closeMenu() } label: {
+            OptionList(prompt: "Work together with", query: $query,
+                       options: model.copies.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || $0.name?.localizedCaseInsensitiveContains(query) == true },
+                       key: \.id, chosen: model.sharing?.id, pick: { model.pick(files: .with($0)); model.closeMenu() }) { one in
+                Text(one.title).font(.system(size: 12.5)).foregroundStyle(Ink.text).lineLimit(1).layoutPriority(1)
+                if let name = one.name { Text(name).font(.system(size: 11.5)).foregroundStyle(Ink.faint).lineLimit(1).truncationMode(.head) }
+            }
+        }
+    }
+    private struct Line: View {
+        let symbol: String, name: String
+        /// `about`: what it means for the files of the user.
+        var about = "", note = ""
+        let chosen: Bool
+        let action: () -> Void
+        @Kept private var hovering = false
+        @Environment(\.isEnabled) private var enabled
+        var body: some View {
+            Button(action: action) {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    Image(systemName: one.symbol).font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
+                    Image(systemName: symbol).font(.system(size: 11.5)).foregroundStyle(Ink.faint).frame(width: 17)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(one.name).font(.system(size: 12.5)).foregroundStyle(Ink.text)
-                        Text(one.about).font(.system(size: 11)).foregroundStyle(Ink.faint).fixedSize(horizontal: false, vertical: true)
+                        Text(name).font(.system(size: 12.5)).foregroundStyle(enabled ? Ink.text : Ink.faint).lineLimit(1)
+                        if !about.isEmpty { Text(about).font(.system(size: 11)).foregroundStyle(Ink.faint).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
                     }
                     Spacer(minLength: 6)
+                    if !note.isEmpty { Text(note).font(.system(size: 11.5)).foregroundStyle(Ink.faint) }
                     if chosen { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Ink.text) }
                 }
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.horizontal, 10).padding(.vertical, about.isEmpty ? 6 : 8)
+                .background(hovering && enabled ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain).onHover { hovering = $0 }
@@ -346,12 +388,14 @@ private struct WorkspaceMenu: View {
 /// A line that leads on, below a list or a field.
 private struct Onward: View {
     let symbol: String, weight: Font.Weight, name: String
+    /// In line with names that have a wider sign.
+    var wide = false
     let action: () -> Void
     @Kept private var hovering = false
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 11, weight: weight)).frame(width: 15)
+            HStack(spacing: wide ? 9 : 8) {
+                Image(systemName: symbol).font(.system(size: 11, weight: weight)).frame(width: wide ? 17 : 15)
                 Text(name).font(.system(size: 12.5)).lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -444,7 +488,7 @@ private struct ModelMenu: View {
     @Kept private var query = ""
     @Kept private var tab: String?
 
-    private var models: [Model] { model.models.filter { !$0.isAlias && $0.works(in: model.project) } }
+    private var models: [Model] { model.modelsThere.filter { !$0.isAlias } }
     private var providers: [(id: String, name: String)] {
         var seen = Set<String>()
         return models.filter { seen.insert($0.providerId).inserted }.map { ($0.providerId, $0.providerName) }
@@ -784,12 +828,13 @@ private struct SettingsMenu: View {
                 MenuTitle("Window")
                 row("Sidebar", "sidebar.left", settings.sidebar, "sidebar", "The list of threads stands at the left, beside an open chat, too. Without it the list is below the field of a new thread, and the window is smaller.")
                 row("Widen for two columns", "rectangle.split.2x1", settings.widen, "widen", "The window gets wider while chats or files stand side by side, and goes back after that.")
-                SideChats(beside: settings.sideChat == "beside")
+                Either("Side chats and files", "plus.bubble", "Where they open: below their thread, or beside it. A side chat knows what was said in its thread, and says nothing there.", "Below", "Beside", second: settings.sideChat == "beside") { model.set("sideChat", $0 ? "beside" : "below") }
                 Row(name: SettingName(.changes), on: settings.showChanges) { model.set("showChanges", !settings.showChanges) }
                 Row(name: SettingName(.pull), on: settings.showPullRequest) { model.set("showPullRequest", !settings.showPullRequest) }
                 MenuTitle("Threads and projects")
                 row("Tell about all threads", "bell", settings.allAlerts, "allAlerts", "When a thread ends, fails or asks you something, a note drops out of the notch. Turned off, that is only for threads you started in Psst.")
                 row("Group by project", "square.stack.3d.up", settings.groupByProject, "groupByProject", "In the list, the threads of a project stand together below its name.")
+                Either("Order", "arrow.up.arrow.down", Look.sorting.about, Look.sorting.recent, Look.sorting.stable, second: settings.sortOrder == "stable") { model.set("sortOrder", $0 ? "stable" : "recent") }
                 ReadAfter(seconds: settings.readAfterSeconds)
                 ProjectsFolder(folder: settings.projectsFolder)
                 MenuTitle("Voice and sound")
@@ -979,22 +1024,25 @@ struct FolderPill: View {
     }
 }
 
-/// Which side of its thread a side chat or a file opens on.
-private struct SideChats: View {
-    @Environment(IslandModel.self) private var model
-    let beside: Bool
+/// One of two things. A click anywhere on the line takes the other one.
+private struct Either: View {
+    let name: SettingName, first: String, other: String, second: Bool
+    let pick: (Bool) -> Void
     @Kept private var hovering = false
+    init(_ title: String, _ symbol: String, _ info: String, _ first: String, _ other: String, second: Bool, pick: @escaping (Bool) -> Void) {
+        (name, self.first, self.other, self.second, self.pick) = (SettingName(title, symbol, info), first, other, second, pick)
+    }
     var body: some View {
-        Button { model.set("sideChat", beside ? "below" : "beside") } label: {
+        Button { pick(!second) } label: {
             HStack(spacing: 9) {
-                SettingName("Side chats and files", "plus.bubble", "Where they open: below their thread, or beside it. A side chat knows what was said in its thread, and says nothing there.")
+                name
                 Spacer(minLength: 6)
                 HStack(spacing: 0) {
-                    side("Below", !beside)
-                    side("Beside", beside)
+                    side(first, !second)
+                    side(other, second)
                 }
                 .background(Ink.fill, in: Capsule())
-                .animation(Motion.small, value: beside)
+                .animation(Motion.small, value: second)
             }
             .padding(.leading, 10).padding(.trailing, 10).frame(height: 34)
             .background(hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1002,7 +1050,7 @@ private struct SideChats: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityValue(beside ? "beside its thread" : "below its thread")
+        .accessibilityValue(second ? other : first)
     }
     private func side(_ name: String, _ on: Bool) -> some View {
         Text(name).font(.system(size: 11.5, weight: .medium)).foregroundStyle(on ? Ink.text : Ink.faint)

@@ -355,7 +355,7 @@ private final class BranchTag: NSView {
         layerContentsRedrawPolicy = .never
         ground.cornerRadius = Self.height / 2
         ground.backgroundColor = Paint.fill
-        glyph.show(Workspace.worktree.symbol, 9.5, .semibold)
+        glyph.show(IslandModel.Files.way(.worktree).symbol(nil), 9.5, .semibold)
         glyph.opacity = 0.62
         glyph.position = CGPoint(x: 14, y: Self.height / 2)
         for next in [ground, glyph, name] { layer?.addSublayer(next) }

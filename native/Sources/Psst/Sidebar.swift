@@ -9,13 +9,13 @@ struct Sidebar: View {
 
     var body: some View {
         // Words that ask for a thread narrow the list down, but only where they are written.
-        let looking = model.desk == .composer && model.opening, sections = looking ? model.found : model.sections
+        let looking = model.desk == .composer && model.opening, empty = looking ? model.listed.isEmpty : model.sections.isEmpty && (model.projects.isEmpty || model.settings?.groupByProject != true)
         let limits = model.limits, foot = limits.isEmpty ? 0 : Gauges.height
         VStack(spacing: 0) {
-            ThreadList(sections: sections, numbered: looking && model.listed.count > 1, height: geometry.full - foot)
+            ThreadList(found: looking, height: geometry.full - foot)
                 .opacity(looking && model.finding ? 0.45 : 1).animation(.easeOut(duration: 0.2), value: model.finding)
                 .overlay(alignment: .top) {
-                    if sections.isEmpty { Text("No threads yet").font(.system(size: 12)).foregroundStyle(Ink.faint).padding(.top, 9) }
+                    if empty { Text("No threads yet").font(.system(size: 12)).foregroundStyle(Ink.faint).padding(.top, 9) }
                 }
             if !limits.isEmpty { Gauges(limits: limits) }
         }

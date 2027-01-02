@@ -106,7 +106,10 @@ extension IslandModel {
         if desk == .chat { return pinnedId.map { ($0, ["threadId": $0]) } }
         // A project that is not made yet has neither.
         guard let model, let project = wantsProject ? projects.first(where: \.personal) : project else { return nil }
-        return ([project.id, model.providerId].joined(separator: " "), ["projectId": project.id, "providerId": model.providerId, "model": model.id])
+        var body = ["projectId": project.id, "providerId": model.providerId, "model": model.id]
+        if severalMachines || sharing != nil, let home { body["hostId"] = home }
+        if let sharing { body["environmentId"] = sharing.id }
+        return ([project.id, model.providerId, body["hostId"] ?? "", body["environmentId"] ?? ""].joined(separator: " "), body)
     }
     /// Those that are known are offered at once, and bb is asked again with every new sign: there may be others by now.
     private func learnCommands() {

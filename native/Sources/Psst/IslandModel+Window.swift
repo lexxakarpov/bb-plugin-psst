@@ -110,16 +110,10 @@ extension IslandModel {
         onLayout?()
     }
 
-    /// The rows of the list from the top, as they are drawn: without those that are folded away.
+    /// Where a step may lead: to the rows in sight, or to the active threads, and those are found in what is folded, too.
     private func rows(active: Bool) -> Set<String> {
-        let info = Dictionary(uniqueKeysWithValues: threads.map { ($0.id, $0) })
-        return Set(sections.flatMap(\.rows).filter { row in
-            guard let thread = info[row.id], drawn(row, thread) else { return false }
-            return !active || thread.status != .idle && thread.standsAlone
-        }.map(\.id))
+        active ? Set(threads.filter { $0.status != .idle && $0.standsAlone }.map(\.id)) : Set(overview.parts.flatMap { $0.rows.map(\.id) })
     }
-    /// Folded away, a thread still shows up when it needs an answer.
-    func drawn(_ row: ThreadLines.Row, _ thread: ThreadInfo) -> Bool { foldedThreads.isDisjoint(with: row.under) || thread.status == .needs }
     func neighbour(_ by: Int, active: Bool, of id: String?) -> String? {
         Walk.step(by, in: sections.flatMap { $0.rows.map(\.id) }, stops: rows(active: active), from: id)
     }
@@ -151,12 +145,19 @@ extension IslandModel {
     }
 
     func openComposer() { openComposer(keyboard: true) }
+    /// For a thread of its own, whatever the last one was going to be.
+    func beginNew() {
+        standAlone()
+        openComposer()
+    }
     func openComposer(keyboard: Bool) {
         dismissToast()
         stopChat()
         leaveFailure(for: nil)
         screenDenied = false
         if desk == .chat, dictating { endListening() }
+        // What was begun below another thread is taken up again only if there is something of it.
+        if desk == .chat, trimmed(.composer).isEmpty, draftFiles.isEmpty { standAlone() }
         desk = .composer
         shelve(tiles)
         tiles = nil
@@ -170,7 +171,7 @@ extension IslandModel {
 
     /// From the name of a project in the list. What is already in the field goes there, too.
     func openComposer(in project: String) {
-        openComposer()
+        beginNew()
         if let project = projects.first(where: { $0.id == project }) { pick(project: project) }
     }
 
@@ -344,6 +345,7 @@ extension IslandModel {
         ready = nil
         catchUp()
         if next != layer { (menu, plainAt) = (nil, nil); take(nil) }
+        if next == .collapsed { listPointed = false; if !longProjects.isEmpty { longProjects = [] } }
         layer = next
         keepName()
         onLayout?()

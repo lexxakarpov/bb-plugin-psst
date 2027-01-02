@@ -34,8 +34,9 @@ struct ComposerView: View {
     var body: some View {
         let long = fold.isLong(model.draft, size: 17, titleOf: model.name(of:)), highlights = highlights
         VStack(alignment: .leading, spacing: 0) {
+            if let parent = model.parent { Below(parent: parent).transition(.opacity) }
             PromptField(text: model.draft, spoken: model.isSpoken(on: .composer), dictating: model.dictating, placeholder: model.dictating ? "Speak, then say “send it”" : "What needs doing?", highlights: highlights,
-                        focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot : 190,
+                        focusRequest: model.desk == .composer ? model.focusRequest : 0, fontSize: 17, maxHeight: fold.folded ? 0 : model.makesRoom ? geometry.full - Self.foot - (model.parent == nil ? 0 : Below.height) : 190,
                         onType: model.type, onSubmit: { model.submit() }, onEscape: model.escape, onPaste: model.pasteFiles,
                         titleOf: model.name(of:), onSearch: model.search, onSteer: model.steer, onUnfold: { fold.open(); model.focus() }, onPlaces: { geometry.letters[.composer] = $0 }, onAdds: { model.adds[.composer] = $0 })
                 .listsThreads()
@@ -52,7 +53,7 @@ struct ComposerView: View {
                     ChipRow {
                         ProjectChip()
                         ModelChip()
-                        if model.project?.repo == true, !model.wantsProject { WorkspaceChip(short: tight) }
+                        if model.hasCopies || model.severalMachines || model.sharing != nil, !model.wantsProject { PlaceChip(short: tight) }
                     }
                 }
                 Spacer(minLength: 0)
@@ -65,7 +66,7 @@ struct ComposerView: View {
                 .overlay { Comet(on: model.activity != nil && !model.dictating).frame(height: 1.5) }
                 .padding(.horizontal, 14).padding(.top, model.makesRoom ? 0 : 13)
             if listed {
-                ThreadList(sections: model.opening ? model.found : model.sections, numbered: model.opening && model.listed.count > 1,
+                ThreadList(found: model.opening,
                            // They take their room from the list, and the window stays as it is.
                            less: model.draftFiles.isEmpty ? 0 : AttachmentStrip.height)
                     .opacity(model.finding && model.opening ? 0.45 : 1).animation(.easeOut(duration: 0.2), value: model.finding)
@@ -78,22 +79,48 @@ struct ComposerView: View {
         .animation(Motion.small, value: model.draft)
         .animation(Motion.small, value: highlights)
         .animation(Motion.small, value: model.opening)
+        .animation(Motion.small, value: model.parent)
     }
 }
 
-/// The chips in one line. When it is full, the name of the project gives way first, and then the one of the model.
+/// Above the words for a subthread: which thread it will stand below, and whether that one hears how it ends.
+private struct Below: View {
+    @Environment(IslandModel.self) private var model
+    let parent: Parent
+    static let height: CGFloat = 30
+    @Kept private var hovering = false
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.turn.down.right").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.faint)
+            Text("Subthread of \(Text(parent.title).foregroundStyle(Ink.text).fontWeight(.medium))").foregroundStyle(Ink.faint).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 6)
+            Button { model.reports.toggle() } label: {
+                Text(model.reports ? "Reports back" : "Doesn’t report back").foregroundStyle(hovering ? Ink.text : Ink.soft).contentTransition(.opacity).fixedSize()
+                    .padding(.horizontal, 8).frame(height: 22).background(hovering ? Ink.hover : Ink.fill, in: Capsule()).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }
+            .help(model.reports ? "The thread above hears how it ends. Click if it need not" : "The thread above hears nothing of it. Click if it should")
+            IconButton(symbol: "xmark", help: "Make it a thread of its own", width: 22) { model.standAlone(); model.focus() }
+        }
+        .font(.system(size: 12)).animation(Motion.small, value: model.reports)
+        .padding(.leading, 21).padding(.trailing, 12).padding(.top, 8).frame(height: Self.height)
+    }
+}
+
+/// The chips in one line. When it is full, what stands beside a name goes first: that of the last one, and then that of the model.
+/// After that the name of the project gives way, and then the one of the model.
 private struct ChipRow: Layout {
-    private static let gap: CGFloat = 7, least: [CGFloat] = [74, 96]
+    private static let gap: CGFloat = 7, least: [CGFloat] = [74, 60]
     private func widths(_ proposal: ProposedViewSize, _ views: Subviews) -> [CGFloat] {
         var widths = views.map { $0.sizeThatFits(.unspecified).width }
         var over = widths.reduce(0, +) + Self.gap * CGFloat(max(0, views.count - 1)) - (proposal.width ?? .infinity)
-        for (i, least) in Self.least.enumerated() where i < widths.count && over > 0 {
-            let less = min(over, max(0, widths[i] - least))
-            if less == 0 { continue }
-            // A name that is cut short ends at a letter, and the next chip follows there.
-            let width = views[i].sizeThatFits(ProposedViewSize(width: widths[i] - less, height: 26)).width
+        // A chip takes what it needs of the room it gets: without its detail, or with a name that ends at a letter. The next one follows there.
+        func give(_ i: Int, _ room: CGFloat) {
+            let width = views[i].sizeThatFits(ProposedViewSize(width: room, height: 26)).width
             over -= widths[i] - width; widths[i] = width
         }
+        for i in views.indices.reversed() where over > 0 && views[i][Chip.Detailed.self] { give(i, widths[i] - 1) }
+        for (i, least) in Self.least.enumerated() where i < widths.count && over > 0 && widths[i] > least { give(i, max(least, widths[i] - over)) }
         return widths
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -155,20 +182,47 @@ private struct ModelChip: View {
     }
 }
 
-/// Only Git can make a copy of a project, so without it there is nothing to choose.
-private struct WorkspaceChip: View {
+/// On which machine and in whose files. Without Git and with a single machine there is nothing to choose.
+private struct PlaceChip: View {
     let short: Bool
     @Environment(IslandModel.self) private var model
     var body: some View {
-        Chip(symbol: model.workspace.symbol, title: short ? model.workspace.short : model.workspace.name, tint: Ink.soft, heard: false, open: model.menu == .workspace, help: model.workspace.about) { model.toggleMenu(.workspace) }
+        let place = model.place, machine = model.machine, name = machine.map { short ? $0.short(among: model.machines) : $0.label }
+        // Without a project there is only the machine to tell of. Where the room is small, the sign tells of the files, and files that
+        // are shared are where they are.
+        let plain = machine != nil && (short ? !place.isShared : model.project?.personal == true && place == .way(.folder))
+        Chip(symbol: place.symbol(machine), title: plain ? name! : short ? place.short : place.name, detail: plain || short ? nil : name, tint: Ink.soft, heard: false, open: model.menu == .workspace, help: plain ? Machines.name : place.about) { model.toggleMenu(.workspace) }
             .opensMenu(.workspace)
     }
 }
-extension Workspace {
-    var name: String { self == .folder ? "Project folder" : "New worktree" }
-    var short: String { self == .folder ? "Folder" : "Worktree" }
-    var symbol: String { self == .folder ? "laptopcomputer" : "arrow.triangle.branch" }
-    var about: String { self == .folder ? "The thread works right in your files" : "The thread gets a copy of the project on a branch of its own" }
+extension IslandModel.Files {
+    var id: String { switch self { case .way(let way): way.rawValue; case .with(let one): one.id } }
+    var isShared: Bool { if case .with = self { true } else { false } }
+    var name: String {
+        switch self {
+        case .way(let way): way == .folder ? "Project folder" : "New worktree"
+        case .with(let one): one.isCopy ? "Shared worktree" : "Shared folder"
+        }
+    }
+    var short: String {
+        switch self {
+        case .way(let way): way == .folder ? "Folder" : "Worktree"
+        case .with: "Shared"
+        }
+    }
+    func symbol(_ machine: Machine?) -> String {
+        switch self {
+        case .way(.folder): machine?.symbol ?? "laptopcomputer"
+        case .way(.worktree): "arrow.triangle.branch"
+        case .with: "arrow.triangle.merge"
+        }
+    }
+    var about: String {
+        switch self {
+        case .way(let way): way == .folder ? "The thread works right in your files" : "The thread gets a copy of the project on a branch of its own"
+        case .with(let one): "Together with “\(one.title)”"
+        }
+    }
 }
 
 /// Names of the effort levels, spelled as in bb.

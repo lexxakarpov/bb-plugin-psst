@@ -1,54 +1,82 @@
+import PsstCore
 import SwiftUI
 
-/// The threads, the most pressing first: below the field for a new task, or in the sidebar.
+/// The threads, as the user has ordered them: below the field for a new task, or in the sidebar. A click on the name of a project
+/// folds it, and of a long one only the beginning is there.
 struct ThreadList: View {
     @Environment(IslandModel.self) private var model
-    let sections: [ThreadLines.Section]
-    /// An answer to “which one?” is a number.
-    let numbered: Bool
+    /// What the words may mean takes the place of the list. An answer to “which one?” is a number.
+    var found = false
     /// How tall the sidebar is. Nil: the list is below the field, and only as tall as it has to be.
     var height: CGFloat?
     /// What something else needs of the room below the field.
     var less: CGFloat = 0
-    private static let row = Look.row, header = Look.header
     /// Half a row at the bottom shows that the list goes on.
-    private static let visible = 5.5 * row, fade: CGFloat = 26
+    private static let visible = 5.5 * Look.row, fade: CGFloat = 26
+    @Kept private var pointed = false
 
     private enum Line: Identifiable {
-        case project(id: String, name: String, count: Int), thread(ThreadInfo, number: Int?, depth: Int, below: Int)
+        case all(closed: Bool), project(id: String, name: String, count: Int, folded: Bool), more(id: String, count: Int), air(String)
+        case thread(ThreadInfo, number: Int?, depth: Int, below: Int, folded: Bool)
         var id: String {
             switch self {
-            case .project(let id, _, _): "project " + id
-            case .thread(let thread, _, _, _): thread.id
+            case .all: "all"
+            case .project(let id, _, _, _): "project " + id
+            case .thread(let thread, _, _, _, _): thread.id
+            case .more(let id, _): "more " + id
+            case .air(let id): "air " + id
             }
         }
-        var height: CGFloat { if case .project = self { ThreadList.header } else { ThreadList.row } }
+        var height: CGFloat {
+            switch self {
+            case .all: 20
+            case .project: 26
+            case .thread: Look.row
+            case .more: 28
+            // It belongs to what can be folded, so the name that is clicked stays where it is.
+            case .air: 5
+            }
+        }
     }
-    private var grouped: Bool { sections.first?.id != nil }
-    private var lines: [Line] {
-        let info = Dictionary(uniqueKeysWithValues: model.threads.map { ($0.id, $0) })
-        return sections.flatMap { section -> [Line] in
-            let rows = section.rows.enumerated().compactMap { at, row -> Line? in
-                guard let thread = info[row.id], model.drawn(row, thread) else { return nil }
-                return .thread(thread, number: numbered ? at + 1 : nil, depth: min(row.depth, Look.deepest), below: row.below)
+    private func lines(_ all: IslandModel.Overview) -> [Line] {
+        let info = Dictionary(model.threads.map { ($0.id, $0) }) { one, _ in one }, names = Dictionary(model.projects.map { ($0.id, $0.label) }) { one, _ in one }
+        let numbered = found && model.listed.count > 1
+        let top = height != nil ? all.closed.map { [Line.all(closed: $0)] } ?? [] : []
+        return top + all.parts.flatMap { part -> [Line] in
+            let rows = part.rows.enumerated().compactMap { at, row in
+                info[row.id].map { Line.thread($0, number: numbered ? at + 1 : nil, depth: min(row.depth, Look.deepest), below: row.below, folded: all.folded.contains(row.id)) }
             }
-            guard let id = section.id else { return rows }
-            let name = section.rows.first.flatMap { info[$0.id]?.projectLabel } ?? "", roots = section.rows.count { $0.depth == 0 }
-            return [.project(id: id, name: name, count: roots)] + rows
+            guard let id = part.id else { return rows }
+            let name = names[id] ?? part.rows.first.flatMap { info[$0.id]?.projectLabel } ?? "Project"
+            return [.project(id: id, name: name, count: part.count, folded: model.foldedProjects.contains(id))] + rows + (part.more > 0 ? [.more(id: id, count: part.more)] : []) + (rows.isEmpty ? [] : [.air(id)])
         }
+    }
+    /// The line that tells of a thread.
+    private static func id(of line: ListPreview.Line) -> String {
+        switch line { case .thread(let id): id; case .more(let id): "more " + id; case .project(let id): "project " + id }
     }
 
     var body: some View {
-        let lines = lines, beside = height != nil, all = lines.reduce(0) { $0 + $1.height }, shown = height ?? min(all, Self.visible - less)
+        let all = found ? model.overview(of: model.found, whole: false) : model.overview, lines = lines(all), grouped = all.parts.first?.id != nil
+        let beside = height != nil, tall = lines.reduce(0) { $0 + $1.height }, shown = height ?? min(tall, Self.visible - less)
         ScrollViewReader { list in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(lines) { line in
-                        switch line {
-                        case .project(let id, let name, let count): Header(project: id, name: name, count: count).frame(height: Self.header)
-                        case .thread(let thread, let number, let depth, let below):
-                            Row(thread: thread, number: number, depth: depth, below: below, showsProject: !grouped && depth == 0, beside: beside).frame(height: Self.row)
+                        Group {
+                            switch line {
+                            case .all(let closed): FoldAll(closed: closed, shown: pointed) { list.scrollTo("all", anchor: .top) }
+                            case .project(let id, let name, let count, let folded):
+                                Header(project: id, name: name, count: count, folded: folded, holds: folded && model.pinnedId.map { all.lines[$0] == .project(id) } == true && model.desk == .chat,
+                                       tally: all.tallies[.project(id)], clocks: all.clocks[.project(id)])
+                            case .more(let id, let count): More(project: id, count: count, full: model.longProjects.contains(id), tally: all.tallies[.more(id)], clocks: all.clocks[.more(id)])
+                            case .air: Color.clear
+                            case .thread(let thread, let number, let depth, let below, let folded):
+                                Row(thread: thread, number: number, depth: depth, below: below, folded: folded, tally: folded ? all.tallies[.thread(thread.id)] : nil, clocks: all.clocks[.thread(thread.id)], showsProject: !grouped && depth == 0, beside: beside)
+                            }
                         }
+                        .frame(height: line.height)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -10)), removal: .opacity.animation(.easeOut(duration: 0.09)).combined(with: .offset(y: -10))))
                     }
                 }
                 .padding(.horizontal, 8)
@@ -58,37 +86,113 @@ struct ThreadList: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
             .contentMargins(.bottom, beside ? 20 : 0, for: .scrollContent)
-            // Stepping through the threads may lead to one further down, or to one that has yet to come.
-            .onChange(of: beside ? lines.first { $0.id == model.pinnedId }?.id : nil) { if let id = $1 { withAnimation(Motion.small) { list.scrollTo(id) } } }
+            // Stepping through the threads may lead to one further down, or to one that has yet to come. What is folded and unfolded by hand moves nothing.
+            .onChange(of: beside ? model.pinnedId.flatMap { all.lines[$0] == nil ? nil : $0 } : nil) { if let id = $1, let line = all.lines[id] { withAnimation(Motion.small) { list.scrollTo(Self.id(of: line)) } } }
         }
         .frame(height: shown)
         .mask(LinearGradient(stops: [.init(color: .black.opacity(beside ? 0 : 1), location: 0), .init(color: .black, location: 6 / shown),
-                                     .init(color: .black, location: 1 - Self.fade / shown), .init(color: .black.opacity(all > shown ? beside ? 0 : 0.25 : 1), location: beside ? 1 - 8 / shown : 1)],
+                                     .init(color: .black, location: 1 - Self.fade / shown), .init(color: .black.opacity(tall > shown ? beside ? 0 : 0.25 : 1), location: beside ? 1 - 8 / shown : 1)],
                              startPoint: .top, endPoint: .bottom))
         .padding(.top, beside ? 0 : grouped ? 3 : 7)
         .animation(Motion.small, value: grouped)
+        .contentShape(Rectangle())
+        .onHover { pointed = $0; model.pointAtList($0) }
+        .onDisappear { model.pointAtList(false) }
     }
 
-    /// The name of a project. A click on it begins a new thread there, as in Quiet Sidebar.
-    private struct Header: View {
+    /// Above the names of the projects, in line with them. It comes with the pointer, and at rest there is only air.
+    private struct FoldAll: View {
         @Environment(IslandModel.self) private var model
-        let project: String, name: String
-        let count: Int
+        let closed: Bool, shown: Bool
+        let top: () -> Void
         @Kept private var hovering = false
         var body: some View {
-            Button { model.openComposer(in: project) } label: {
-                HStack(spacing: 6) {
-                    Text(name).font(.system(size: Look.small, weight: .semibold)).foregroundStyle(hovering ? Ink.text : Ink.soft).lineLimit(1)
-                    Text("\(count)").font(.system(size: Look.small)).monospacedDigit().foregroundStyle(Ink.faint).fixedSize()
-                    Spacer(minLength: 0)
-                    // Right above the last button of a row.
-                    Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.text).frame(width: 13).opacity(hovering ? 1 : 0)
-                }
-                .padding(.horizontal, 11).padding(.top, 6).frame(maxHeight: .infinity).contentShape(Rectangle())
+            Button { model.foldProjects(); top() } label: {
+                Text(closed ? "Expand all" : "Collapse all").font(.system(size: Look.note)).foregroundStyle(hovering ? Ink.text : Ink.faint)
+                    .padding(.horizontal, 9).frame(maxHeight: .infinity).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("New thread").onHover { hovering = $0 }
+            .buttonStyle(.plain).onHover { hovering = $0 }.help("Option-click the name of a project does the same")
+            .opacity(shown ? 1 : 0).animation(.easeOut(duration: 0.2), value: shown)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The name of a project. Its weight and the air above it set it apart. A click folds it, and the plus begins a new thread there.
+    private struct Header: View {
+        @Environment(IslandModel.self) private var model
+        let project: String, name: String, count: Int, folded: Bool
+        /// The thread in front is folded away in it.
+        let holds: Bool
+        let tally: [ThreadStatus: Int]?, clocks: IslandModel.Clocks?
+        @Kept private var hovering = false
+        var body: some View {
+            HStack(spacing: 0) {
+                Button { NSEvent.modifierFlags.contains(.option) ? model.foldProjects() : model.foldProject(project) } label: {
+                    HStack(spacing: 6) {
+                        Text(name).font(.system(size: Look.title, weight: .semibold)).foregroundStyle(count > 0 ? Ink.text : Ink.faint).lineLimit(1)
+                        if count > 0 {
+                            HStack(spacing: 3) {
+                                Chevron(open: !folded).opacity(folded || hovering ? 1 : 0)
+                                if folded { Text("\(count)").font(.system(size: Look.note)).monospacedDigit().foregroundStyle(Ink.faint).fixedSize() }
+                            }
+                        }
+                        if folded {
+                            Group {
+                                if let tally { Dots(tally: tally) }
+                                if let clocks { Image(systemName: "clock").font(.system(size: 10)).foregroundStyle(Ink.faint).help(clocks.words) }
+                            }
+                            .transition(.opacity)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 9).frame(maxHeight: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(count == 0)
+                .accessibilityLabel("\(name), \(count)").accessibilityValue(folded ? "collapsed" : "expanded")
+                // Right above the last button of a row.
+                IconButton(symbol: "plus", help: "New thread", width: 24) { model.openComposer(in: project) }.opacity(hovering ? 1 : 0).padding(.trailing, 5)
+            }
+            .background(holds ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.15), value: hovering)
-            .accessibilityLabel("\(name), \(count)").accessibilityHint("New thread")
+        }
+    }
+
+    /// The end of a long project.
+    private struct More: View {
+        @Environment(IslandModel.self) private var model
+        let project: String, count: Int, full: Bool
+        let tally: [ThreadStatus: Int]?, clocks: IslandModel.Clocks?
+        @Kept private var hovering = false
+        var body: some View {
+            Button { model.lengthen(project) } label: {
+                HStack(spacing: 6) {
+                    Text(full ? "Show less" : "\(count) more").font(.system(size: 12)).monospacedDigit().foregroundStyle(hovering ? Ink.text : Ink.faint)
+                    if let tally { Dots(tally: tally) }
+                    if let clocks { Image(systemName: "clock").font(.system(size: 10)).foregroundStyle(Ink.faint).help(clocks.words) }
+                    Spacer(minLength: 0)
+                }
+                // In line with the names above it.
+                .padding(.leading, 9 + Look.dot + 8).frame(maxHeight: .infinity).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }
+        }
+    }
+
+    /// It points down while something is open.
+    private struct Chevron: View {
+        let open: Bool
+        var body: some View { Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 9) }
+    }
+
+    /// What goes on in what is folded away: each of its colours once, the most pressing first.
+    private struct Dots: View {
+        let tally: [ThreadStatus: Int]
+        private static let words: [(ThreadStatus, String, String)] = [(.needs, "waits for an answer", "wait for an answer"), (.failed, "has failed", "have failed"), (.running, "works", "work"), (.done, "unread", "unread")]
+        var body: some View {
+            let all = Self.words.filter { tally[$0.0] != nil }, told = all.map { status, one, many in "\(tally[status]!) \(tally[status] == 1 ? one : many)" }.joined(separator: ", ")
+            HStack(spacing: 3) { ForEach(all, id: \.0) { Circle().fill(Ink.status($0.0)).frame(width: 6, height: 6) } }
+                .fixedSize().help(told).accessibilityElement().accessibilityLabel(told)
         }
     }
 
@@ -97,65 +201,87 @@ struct ThreadList: View {
         @Environment(Geometry.self) private var geometry
         let thread: ThreadInfo
         let number: Int?
-        /// How many threads it stands below, and how many stand below it.
-        let depth: Int, below: Int
+        /// How many threads it stands below, and how many stand right below it.
+        let depth: Int, below: Int, folded: Bool
+        let tally: [ThreadStatus: Int]?, clocks: IslandModel.Clocks?
         let showsProject: Bool
         let beside: Bool
         @Kept private var hovering = false
+        /// The pointer went straight to a sign. It stays where it is, and the buttons come when the pointer goes on.
+        @Kept private var reached = false
+        @Kept private var came: TimeInterval = 0
         /// It is in the window, and the one in front there.
-        private var open: Bool { beside && model.desk == .chat && (front || model.tiles?.contains(thread.id) == true) }
+        private var open: Bool { beside && model.isOpen(thread.id) }
         private var front: Bool { model.pinnedId == thread.id }
-        private var folded: Bool { model.foldedThreads.contains(thread.id) }
+        /// The pointer is on it, or its menu is open.
+        private var lit: Bool { hovering || model.menu == .deeds(thread.id) }
         /// The name of the open thread is changed above its chat.
         private var renaming: Bool { !open && model.renaming?.id == thread.id }
         /// Its buttons are out, in place of what stands at its end.
-        private var pointed: Bool { hovering && !renaming }
+        private var pointed: Bool { lit && !renaming && !reached }
+        /// The pin of a thread removes itself, so there is no button for that.
+        private var deeds: [Deed] { model.buttons.filter { !(thread.pinned && $0 == .pin) && model.offers($0, thread) } }
         var body: some View {
+            let deeds = deeds
             Group {
-                if renaming { line } else { line.press(tap: enter, hold: rename, carry: beside ? { model.carry(thread.id, $0, on: geometry.boards()) } : nil).help(beside ? "Hold to rename. Drag it beside another chat" : "Hold to rename") }
+                if renaming { line(deeds) } else { line(deeds).press(tap: enter, hold: rename, carry: beside ? { model.carry(thread.id, $0, on: geometry.boards()) } : nil).help(beside ? "Hold to rename, drag it beside another chat, right-click for more" : "Hold to rename, right-click for more") }
             }
             .opacity(model.carriedId == thread.id ? 0.4 : 1)
-            .background(open ? front ? Ink.hover : Ink.fill : hovering ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(open ? front ? Ink.hover : Ink.fill : lit ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(alignment: .trailing) {
                 if pointed {
                     HStack(spacing: 0) {
-                        if model.forking == thread.id { Spinner(size: 11).frame(width: Self.button, height: Self.button) } else {
-                            IconButton(symbol: "plus.bubble", help: "Side chat. It knows this thread and says nothing in it", width: Self.button) { model.sideChat(of: thread.id) }
+                        ForEach(deeds, id: \.self) { deed in
+                            if deed == .side, model.forking == thread.id { Spinner(size: 11).frame(width: Self.button, height: Self.button) } else {
+                                IconButton(symbol: deed.symbol(thread), help: deed.about.isEmpty ? deed.name(thread) : deed.about, width: Self.button) { model.perform(deed, on: thread) }
+                            }
                         }
-                        IconButton(symbol: "archivebox", help: "Archive", width: Self.button, action: archive)
-                        IconButton(symbol: "arrow.up.forward.app", help: "Open in bb", width: Self.button) { model.showInBB(thread.id) }
                     }
-                    .padding(.trailing, 5)
+                    .padding(.trailing, 5).transition(.opacity.animation(.easeOut(duration: 0.12)))
                 }
             }
             // When the row moves, all of it moves, also what has just changed.
             .geometryGroup()
-            .onHover { hovering = $0; model.expect($0 ? thread.id : nil) }
+            .onHover { point($0) }
+            .onDisappear { if model.pointedThread == thread.id { model.pointedThread = nil } }
             .accessibilityElement(children: renaming ? .contain : .combine).accessibilityAddTraits(.isButton)
-            .accessibilityValue(thread.background ? HoldDot.behind : "")
+            .accessibilityValue([thread.pinned ? "Pinned" : "", thread.background ? HoldDot.behind : "", clocks?.words ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
             .accessibilityAction(.default, enter).accessibilityAction(named: "Rename", rename)
-            .accessibilityAction(named: thread.status.unread == true ? "Mark read" : "Mark unread", turn).accessibilityAction(named: "Archive", archive)
+            .accessibilityAction(named: thread.status.unread == true ? "Mark read" : "Mark unread", turn).accessibilityAction(named: "Archive") { model.perform(.archive, on: thread) }
+            .accessibilityAction(named: thread.pinned ? "Unpin" : "Pin") { model.perform(.pin, on: thread) }
         }
         private static let button: CGFloat = 25
-        private func enter() { model.enter(thread) }
+        private var signs: Bool { thread.pinned || clocks != nil }
+        private func point(_ on: Bool) {
+            hovering = on
+            if on { came = Voice.now } else { reached = false }
+            if on { model.pointedThread = thread.id } else if model.pointedThread == thread.id { model.pointedThread = nil }
+            model.expect(on ? thread.id : nil)
+        }
+        private func enter() {
+            // As with a link: beside what is open.
+            if NSEvent.modifierFlags.contains(.command), model.offers(.beside, thread) { model.perform(.beside, on: thread) } else { model.enter(thread) }
+        }
         private func rename() { model.rename(thread.id) }
-        private func archive() { model.archive(thread.id) }
-        private func fold() { model.foldThread(thread.id) }
         private func turn() { if let unread = thread.status.unread { model.mark(thread.id, unread: !unread) } }
-        private var line: some View {
+        private func line(_ deeds: [Deed]) -> some View {
             HStack(spacing: beside ? 8 : 10) {
                 if let number { Text("\(number)").font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(Ink.thread).frame(minWidth: 15, alignment: .trailing) }
                 HoldDot(status: thread.status, background: thread.background, next: thread.status.unread.map { $0 ? .idle : .done }, help: thread.status.unread == true ? "Hold to mark read" : "Hold to mark unread", tap: enter, turn: turn)
-                if renaming { NameField() } else { Text(thread.title).font(.system(size: Look.title)).foregroundStyle(thread.side ? Ink.soft : Ink.text).lineLimit(1).layoutPriority(1) }
-                if below > 0 {
-                    Button(action: fold) {
+                if renaming { NameField() } else { Text(thread.title).font(.system(size: Look.title)).foregroundStyle(thread.side ? Ink.soft : Ink.text).lineLimit(1).shimmer(model.retitling.contains(thread.id)).layoutPriority(1) }
+                // A name that is cut short gets this room too, until the pointer comes.
+                if below > 0, folded || lit {
+                    Button { model.foldThread(thread.id) } label: {
                         HStack(spacing: 3) {
-                            Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(folded ? 0 : 90))
-                            if folded { Text("\(below)").font(.system(size: Look.small)).monospacedDigit() }
+                            Chevron(open: !folded)
+                            if folded {
+                                Text("\(below)").font(.system(size: Look.note)).monospacedDigit().foregroundStyle(Ink.faint)
+                                if let tally { Dots(tally: tally) }
+                            }
                         }
-                        .foregroundStyle(Ink.faint).frame(minWidth: 16, minHeight: 24).contentShape(Rectangle())
+                        .frame(minWidth: 16, minHeight: 24).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).padding(.leading, -3).layoutPriority(2)
+                    .buttonStyle(.plain).padding(.leading, -3).layoutPriority(2).transition(.opacity)
                     .help(folded ? "Show what belongs to it" : "Fold").accessibilityLabel(folded ? "Unfold" : "Fold")
                 }
                 Spacer(minLength: beside ? 0 : 8)
@@ -167,15 +293,44 @@ struct ThreadList: View {
                     }
                     .opacity(pointed ? 0 : 1)
                 }
-                Text(age).fixedSize().font(.system(size: Look.note)).foregroundStyle(Ink.faint).monospacedDigit().opacity(pointed ? 0 : 1)
-                    // A long name ends before the buttons.
-                    .frame(minWidth: pointed ? 3 * Self.button - 8 : nil)
+                HStack(spacing: 0) {
+                    if !renaming {
+                        if let clocks { Sign(symbol: clocks.paused ? "pause.circle" : "clock", help: (clocks.own.isEmpty ? "" : "Open automation. ") + clocks.words, reach: reach, action: clocks.own.isEmpty ? nil : { model.open(clocks.own) }) }
+                        // Under the pointer it is crossed out, where it stands.
+                        if thread.pinned { Sign(symbol: lit ? "pin.slash" : "pin", help: "Unpin", reach: reach) { model.perform(.pin, on: thread) } }
+                    }
+                    Text(age).fixedSize().font(.system(size: Look.note)).foregroundStyle(Ink.faint).monospacedDigit().opacity(pointed ? 0 : 1)
+                        // A long name ends before the buttons.
+                        .frame(minWidth: pointed ? CGFloat(deeds.count) * Self.button - (beside ? 4 : 6) : 0, alignment: .trailing)
+                        // The signs stand in a column, however long ago it was.
+                        .frame(minWidth: signs ? 25 : 0, alignment: .trailing)
+                }
+                // One gap after the name is enough.
+                .padding(.leading, beside ? -8 : 0).layoutPriority(2)
             }
             .padding(.leading, CGFloat(depth) * Look.indent).padding(.horizontal, beside ? 9 : 11).frame(height: 32)
+            .animation(signs ? .easeOut(duration: 0.18) : nil, value: pointed)
         }
+        /// Whoever goes straight for a sign finds it where it was.
+        private func reach(_ on: Bool) { if !on { reached = false } else if !hovering || Voice.now - came < 0.06 { reached = true } }
         private var age: String {
             let minutes = Int(max(0, Date.now.timeIntervalSince1970 - thread.updatedAt / 1000) / 60)
             return minutes < 1 ? "now" : minutes < 60 ? "\(minutes)m" : minutes < 1440 ? "\(minutes / 60)h" : "\(minutes / 1440)d"
+        }
+
+        /// A pin or a clock. It belongs to the age, and is no louder.
+        private struct Sign: View {
+            let symbol: String, help: String
+            let reach: (Bool) -> Void
+            let action: (() -> Void)?
+            @Kept private var hovering = false
+            var body: some View {
+                Button { action?() } label: {
+                    Image(systemName: symbol).font(.system(size: 10.5)).foregroundStyle(hovering && action != nil ? Ink.text : Ink.faint)
+                        .frame(width: 18, height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).onHover { hovering = $0; reach($0) }.help(help).accessibilityLabel(help)
+            }
         }
     }
 }

@@ -297,7 +297,7 @@ final class PanelController {
         case .wide: broaden()
         case .openInBB: model.showInBB(model.layer == .chat ? model.pinnedId : nil)
         case .dictate: model.toggleDictation()
-        case .new: model.openComposer()
+        case .new: model.beginNew()
         case .rename: if model.layer == .chat, let id = model.pinnedId { model.rename(id) }
         case .unread: model.setAside()
         case .sideChat: if model.layer == .chat, let id = model.pinnedId { model.sideChat(of: id) }
@@ -572,28 +572,39 @@ final class PanelController {
             MainActor.assumeIsolated { [.mouseMoved, .leftMouseDragged].contains(event.type) ? self?.aim() : self?.clickedOutside() }
         }
         let here = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self, event.window === self.panel else { return }
-                if event.type == .mouseMoved { self.aim() } else if !self.covers(NSEvent.mouseLocation) { self.clickedOutside() } else { self.clickedInside(event) }
+            let dealtWith = MainActor.assumeIsolated {
+                guard let self, event.window === self.panel else { return false }
+                if event.type == .mouseMoved { self.aim() } else if !self.covers(NSEvent.mouseLocation) { self.clickedOutside() } else { return self.clickedInside(event) }
+                return false
             }
-            return event
+            return dealtWith ? nil : event
         }
         monitors = [elsewhere, here].compactMap { $0 }
         aim()
     }
     private func clickedOutside() { if model.wide, !choosing { leaves = true; model.collapse() } }
-    /// A click past an open picker closes it, one past a name keeps the name, and both still do what they were meant for.
-    private func clickedInside(_ event: NSEvent?) {
+    /// A click past an open picker closes it, one past a name keeps the name, and both still do what they were meant for. Only past the
+    /// menu of a thread a click is nothing more, as with every menu of that kind. True: it has been dealt with.
+    @discardableResult
+    private func clickedInside(_ event: NSEvent?) -> Bool {
         // Nothing below a picture is meant.
-        guard !model.viewing else { return }
+        guard !model.viewing else { return false }
         let point = local(NSEvent.mouseLocation)
         if model.renaming != nil, geometry.field()?.contains(point) != true { model.keepName() }
         // What is selected in a page is a selection, too, and there is one at a time.
         let page = event.map { panel.contentView?.hitTest($0.locationInWindow) is WKWebView } ?? false
         stage.board.forget(except: page ? nil : event?.locationInWindow)
         chooseChat(at: point)
-        guard model.menu != nil, !geometry.card.contains(point), !geometry.anchors.values.contains(where: { $0()?.contains(point) == true }) else { return }
+        let other = event.map { $0.type == .rightMouseDown || $0.type == .leftMouseDown && $0.modifierFlags.contains(.control) } ?? false
+        let over = model.menu != nil && geometry.card.contains(point)
+        if other, !over, let id = model.pointedThread {
+            model.showDeeds(of: id, at: point)
+            return true
+        }
+        guard model.menu != nil, !over, !geometry.anchors.values.contains(where: { $0()?.contains(point) == true }) else { return false }
+        let past = model.menu?.ofThread == true
         model.closeMenu()
+        return past
     }
 
     /// Whatever is clicked in a chat, the field below is for this one from then on. Its buttons work without that.
