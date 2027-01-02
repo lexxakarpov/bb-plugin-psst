@@ -91,7 +91,7 @@ private struct Below: View {
     @Kept private var hovering = false
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "arrow.turn.down.right").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.faint)
+            Icon(.below).foregroundStyle(Ink.faint)
             Text("Subthread of \(Text(parent.title).foregroundStyle(Ink.text).fontWeight(.medium))").foregroundStyle(Ink.faint).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 6)
             Button { model.reports.toggle() } label: {

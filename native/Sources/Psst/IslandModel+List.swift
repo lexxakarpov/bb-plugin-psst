@@ -123,9 +123,11 @@ extension IslandModel {
     private func pin(_ id: String, _ pinned: Bool) {
         func set(_ pinned: Bool) { if let at = snapshot?.threads.firstIndex(where: { $0.id == id }) { snapshot?.threads[at].pinned = pinned } }
         set(pinned)
+        repinned = (id, pinned)
         perform { [self] in
             do { try await client.post("pin", ["threadId": id, "pinned": pinned]) } catch {
                 set(!pinned)
+                repinned = nil
                 throw error
             }
         }
@@ -193,18 +195,18 @@ extension Deed {
         case .archive: "Archive"
         }
     }
-    func symbol(_ thread: ThreadInfo?) -> String {
+    func icon(_ thread: ThreadInfo?) -> Icon.Sign {
         switch self {
-        case .beside: "rectangle.split.2x1"
-        case .side: "plus.bubble"
-        case .bb: "arrow.up.forward.app"
-        case .link: "link"
-        case .pin: thread?.pinned == true ? "pin.slash" : "pin"
-        case .read: thread?.status.unread == true ? "envelope.open" : "envelope.badge"
-        case .rename: "pencil"
-        case .title: "arrow.clockwise"
-        case .subthread: "arrow.turn.down.right"
-        case .archive: "archivebox"
+        case .beside: .beside
+        case .side: .sideChat
+        case .bb: .outside
+        case .link: .copy
+        case .pin: thread?.pinned == true ? .unpin : .pin
+        case .read: thread?.status.unread == true ? .read : .unread
+        case .rename: .rename
+        case .title: .again
+        case .subthread: .below
+        case .archive: .archive
         }
     }
     var about: String {

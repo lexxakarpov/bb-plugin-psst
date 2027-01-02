@@ -15,7 +15,8 @@ The list of threads does more, and is calmer. Most of it comes from Quiet Sideba
 - **Fold a project** with a click on its name, or all of them with “Collapse all”. What is folded keeps a dot for each of its colours. A new
   thread in a project begins with the + beside its name.
 - **Long projects start with five threads.** “30 more” shows the rest.
-- **Pins** have a sign and stay at the top of their project. **A clock** marks a thread with an automation: point at it for the next run.
+- **Pins** have a sign and stay at the top of their project. Pin and unpin a thread with a click in the same place. **A clock** marks a thread with an automation: point at it for the next run, click it to
+  open the automation in bb.
 - **Where a task works.** “Join another worktree…” goes on in the files of another thread. With several machines in bb you choose one, in the
   same menu.
 

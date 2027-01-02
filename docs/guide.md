@@ -167,7 +167,8 @@ and says how many threads below it would go along. The arrows, Enter and Esc wor
 there? Drag a line of that menu to one of the places at its foot, or press 1, 2 or 3 while the line is lit. A click on a place removes its
 button.
 
-**Pins.** A pinned thread has a sign and stays at the top of its project, here and in bb. Click the sign to unpin it.
+**Pins.** A pinned thread has a sign and stays at the top of its project, here and in bb. Click the sign to unpin it. Under the
+pointer it stands where its button was, and the thread goes to its place at once.
 
 **Automations.** A clock marks a thread with an automation. Point at it for the next run, and click it to open the automation in bb.
 

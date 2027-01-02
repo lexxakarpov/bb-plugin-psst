@@ -76,22 +76,6 @@ struct IconButton: View {
     }
 }
 
-/// The sign of something that can be done with a thread. Apple draws some larger than others and centres each in its own way.
-/// Here they have one size for the eye, and stand in one line with the words beside them.
-struct Icon: View {
-    let symbol: String
-    /// By how much it is smaller or larger than the others, and how far down it goes: half a point is one pixel.
-    private static let fits: [String: (scale: CGFloat, down: CGFloat)] = [
-        "clock": (1, -0.5), "pause.circle": (1, -0.5), "pin": (0.92, 0), "pin.slash": (0.92, 0), "plus.bubble": (0.96, 0), "archivebox": (1, -0.5), "trash": (0.95, -0.5),
-        "rectangle.split.2x1": (0.94, -0.5), "link": (0.94, -0.5), "arrow.up.forward.app": (1, -0.5), "envelope.badge": (0.88, -0.5), "envelope.open": (0.9, -0.5),
-        "pencil": (1.1, -0.5), "plus": (1, -0.5), "arrow.clockwise": (0.94, -0.5), "arrow.turn.down.right": (1, -0.5),
-    ]
-    var body: some View {
-        let fit = Self.fits[symbol] ?? (1, -0.5)
-        Image(systemName: symbol).font(.system(size: 12 * fit.scale)).offset(y: fit.down)
-    }
-}
-
 /// The button that opens a picker. It lights up when the words themselves chose the value.
 struct Chip: View {
     let symbol: String

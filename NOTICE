@@ -6,6 +6,10 @@ The outlines of the Claude and OpenAI marks in native/Sources/Psst/Look.swift
 are the ones bb shows. The marks belong to Anthropic and OpenAI and only name
 their services here.
 
+The icons of a thread in native/Sources/Psst/Icons.swift are the ones bb shows.
+They come from Hugeicons (npm package @hugeicons/core-free-icons, MIT License,
+Copyright (c) 2025 Hugeicons).
+
 What comes from bb is used under this license:
 
 MIT License

@@ -216,6 +216,8 @@ final class IslandModel {
     var retitling: Set<String> = []
     /// What the user has just chosen for the rows, until bb tells it, too.
     var settlingButtons: [Deed]?
+    /// Pinned or let go here just now: when bb tells of it, the thread goes to its place, also under the pointer.
+    @ObservationIgnored var repinned: (id: String, pinned: Bool)?
 
     /// The sidebar is out. Without one in the settings it never is.
     var sidebarOut = false
@@ -564,7 +566,9 @@ final class IslandModel {
     func take(_ next: Snapshot) {
         let had = hasSidebar, shown = Outcome.allCases.map(shows)
         var now = next
-        if !keepsOrder { now.list = next.fresh }
+        let moves = repinned.map { one in next.threads.contains { $0.id == one.id && $0.pinned == one.pinned } } ?? false
+        if moves { repinned = nil }
+        if !keepsOrder || moves && next.settings.sortOrder != "stable" { now.list = next.fresh }
         let info = Dictionary(uniqueKeysWithValues: next.threads.map { ($0.id, $0) })
         now.threads = now.list.ids.compactMap { info[$0] }
         (snapshot, unseen) = (now, now.list.sections == next.fresh.sections ? nil : next)
