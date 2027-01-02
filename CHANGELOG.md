@@ -1,5 +1,30 @@
 # What is new
 
+## 0.4.0
+
+The list of threads does more, and is calmer. Most of it comes from Quiet Sidebar 0.2 and Quiet Input 0.1.5, made to fit the notch.
+
+**New**
+
+- **A menu for every thread.** Right-click a thread in the list: pin it, open it beside the chat, copy its link, rename it, let bb find a new
+  title, archive or delete it.
+- **Your buttons, up to three.** Point at a thread for a side chat, the pin and the archive. Drag any line of the menu to one of the places
+  at its foot, and it becomes a button, too. “Open in bb” is in the menu now.
+- **Subthreads.** “New subthread” in the menu opens the field for a new task, with the project and the files of the thread above it. You
+  choose whether that one hears how it ends.
+- **Fold a project** with a click on its name, or all of them with “Collapse all”. What is folded keeps a dot for each of its colours. A new
+  thread in a project begins with the + beside its name.
+- **Long projects start with five threads.** “30 more” shows the rest.
+- **Pins** have a sign and stay at the top of their project. **A clock** marks a thread with an automation: point at it for the next run.
+- **Where a task works.** “Join another worktree…” goes on in the files of another thread. With several machines in bb you choose one, in the
+  same menu.
+
+**Changed**
+
+- **What is new comes first** in the list, also while the window is open. Nothing moves while the pointer is there. Do you want the rows to stay
+  where they are, as before? Set “Order” to “Stable” in the window's settings.
+- The models to choose from are those of the machine the task runs on.
+
 ## 0.3.2
 
 **Changed**

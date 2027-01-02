@@ -75,7 +75,8 @@ drops out of it.
 
 It is never in the way: where the menus of an app or your icons come close, it gets shorter at once.
 
-Not now? Hold the dot down, and the thread is unread again, to come back to later.
+Not now? Hold the dot down, and the thread is unread again, to come back to later. Right-click a thread for all else: pin it, begin a
+subthread, rename or archive it. Click the name of a project to fold it; its colours stay in sight.
 
 ### Answer without leaving your app
 
@@ -132,12 +133,14 @@ has the same settings in the same order, and a few more.
 | Pull request in the field | off | a button for the pull request of the branch: how it stands, GitHub, merging |
 | Tell about all threads | on | a note drops out of the notch for every thread; off, only for those started in Psst |
 | Group by project | on | in the list |
+| Order | recent | what is new comes first; “Stable” keeps the threads in their places while the window is open |
 | Mark as read after | 5 s | that a finished thread was open; bb itself marks it at once |
 | Projects folder | `~/projects` | where a project you make in Psst gets its folder |
 | Send after a pause | off | sends a dictation without “send it” |
 | Sounds | on | |
 | Shortcuts | | all of them |
 | *In bb:* New threads work in | the project folder | the same choice as beside the field |
+| *In bb:* Buttons on a thread | side chat, pin, archive | easier in the window: right-click a thread, and drag a line of the menu to its foot |
 | *In bb:* Length of that pause | 2 s | |
 | *In bb:* Other names of projects | | what you call them when you speak |
 | *In bb:* Models that read your words | Sonnet 5.6, then GPT-6 Luna, then Gemini | the first one you have; without any, the default model of a provider you have |

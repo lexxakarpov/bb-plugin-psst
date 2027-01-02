@@ -9,7 +9,7 @@ Everything the window can do. See [Install](../README.md#install) or [connect yo
 ## Threads and chats
 
 **Threads.** At the left are all your threads, grouped by project unless you turn that off. Side chats and the threads an agent
-has started stand below the thread they belong to; the arrow behind its name folds them away. The chat shows pictures and
+has started stand below the thread they belong to; the arrow behind its name folds them away, and more than three are folded at first. The chat shows pictures and
 inline-vis pages, and you can answer the agent there. Scroll up, and older messages come by themselves, back to the first
 one. **⌘O** opens the thread in bb itself, or in your browser if this Mac has no bb app.
 
@@ -154,10 +154,30 @@ plan first, and in an open thread “/clear” and “/compact”, which go as s
 “Goal”. “Automation” and “Plugin” begin a message that asks for one, as long as these two plugins of bb run. Only here there is
 “Take a screenshot”, too. The arrows and Enter work in it, and Esc closes it. What other plugins add to the plus of bb stays in bb.
 
-**Beside a thread in the list.** Point at it, and three buttons appear: a side chat, “Archive” and “Open in bb”.
+**Folding projects.** Click the name of a project, and its threads fold away; a click with ⌥ held down folds all of them, and so does
+“Collapse all” above the sidebar. Beside what is folded stands how many threads there are, with a dot for each colour among them: one
+waits for you, has failed, works or is unread. Of a long project the list shows five threads, and “30 more” shows the rest until the
+window folds.
 
-**A new thread in a project.** Click the name of the project in the list; a plus appears at its end when you point at it. The
-field for a new task opens with this project chosen, and what you had already written there stays.
+**What a thread offers.** Right-click a thread in the list for all you can do with it: open it beside the chat, in a side chat or in bb, copy
+its link, pin it, mark it unread, rename it or let bb find a new title, begin a subthread, archive or delete it. Delete asks once more
+and says how many threads below it would go along. The arrows, Enter and Esc work there, too.
+
+**Your buttons, up to three.** Point at a thread, and the buttons for a side chat, the pin and the archive appear. Do you want others
+there? Drag a line of that menu to one of the places at its foot, or press 1, 2 or 3 while the line is lit. A click on a place removes its
+button.
+
+**Pins.** A pinned thread has a sign and stays at the top of its project, here and in bb. Click the sign to unpin it.
+
+**Automations.** A clock marks a thread with an automation. Point at it for the next run, and click it to open the automation in bb.
+
+**Subthreads.** “New subthread” in the menu of a thread opens the field for a new task with “Subthread of …” above it. It begins in the
+project and in the files of that thread. “Reports back” means that the thread above hears how it ends; a click changes that, and
+your choice stays for the next ones. The cross makes an ordinary thread of it. bb names a subthread after its first message, like
+any other, and you can rename it at any time.
+
+**A new thread in a project.** Point at the name of the project in the list and click the plus at its end. The field for a new task opens
+with this project chosen, and what you had already written there stays.
 
 **Archiving.** The box beside a thread in the list takes it away at once, and with it the threads below it, as in bb.
 For ten seconds “Undo” beside the logo brings it back to its place. The window goes back to the list, or to the other chats.
@@ -183,11 +203,14 @@ in Claude Code threads Psst takes it from the session log on the machine of the 
 **Sidebar.** The list of threads stands at the left of the window, beside an open chat, too. Turn off “Sidebar” in the
 window's settings, and it moves below the field of a new thread; the window is smaller then. It is the same list: the same
 dots, a click opens a thread, holding the button down on a name renames it and on a dot marks it unread. **⌥[** or the button beside the logo slides it out and back.
-The window keeps its size, and the lines of the chat are broken anew while the sidebar moves. As long as the window is open
-the threads keep their places, whatever happens in them; a new one comes in at the top of its project, or below the thread
-it belongs to. When you ask for a thread by voice, a hidden sidebar comes out with the numbers to choose from and goes back
+The window keeps its size, and the lines of the chat are broken anew while the sidebar moves. When you ask for a thread by voice, a hidden sidebar comes out with the numbers to choose from and goes back
 after that. bb can have the same sidebar: that is the plugin [Quiet
 Sidebar](https://github.com/lexxakarpov/bb-plugin-quiet-sidebar).
+
+**Order.** What is new comes first: a thread and its project move up when something happens in them. Opening, pinning or renaming one does
+not count. While the pointer is in the list nothing in it changes its place, so you always hit what you aim at. With “Order” in the
+window's settings on “Stable”, the threads keep their places for as long as the window is open; a new one comes in at the top of its
+project, or below the thread it belongs to.
 
 **Limits.** The sidebar ends in a thin line of light: one stretch for each limit of your Claude and ChatGPT accounts, lit as
 far as it is spent. It turns amber at 80 % and red at 95 %. Point at a stretch to read the number and when it starts over. With
@@ -233,7 +256,8 @@ new threads” in bb, under Settings → Psst, to “As last used in the project
 **Project folder or worktree.** For a project with Git the window also shows where the thread will work: in the project folder,
 right in your files, or in a new worktree, a copy of the project on a branch of its own. What you choose stays for the next
 task, too. A thread that works in a worktree has the name of its branch at the top, beside the name of the project. A project
-without Git always uses its folder.
+without Git always uses its folder. “Join another worktree…” lists the worktrees that other threads of the project work in, and the new
+one goes on in the same files.
 
 **A new project.** “Create a new project called sunflower and build a landing page”, or “New project” in the project picker.
 It gets a folder with its name in `~/projects`, on the machine where bb runs. “Projects folder” in the window's settings and in
@@ -321,7 +345,9 @@ Run `bb psst status` and `bb plugin logs psst` in a terminal **on the bb server*
 
 ### Working across machines
 
-- Models and agents are those of the machine a project is on. A task without a project goes to a machine that has its model.
+- With several machines in bb you choose where a new task runs, in the same button as “Project folder” and “New worktree”. It is kept for
+  each project. A machine that is offline, or has no folder of the project, cannot be chosen.
+- Models and agents are those of that machine. A task without a project goes to a machine that has its model.
 - Files open from there, too: text and pictures in the window, others as a copy in their app. Folders and very large files can
   be opened only on the machine they are on.
 - To update, use `bb plugin update psst` on the server. Removing Psst can lose the signing certificate that keeps macOS
