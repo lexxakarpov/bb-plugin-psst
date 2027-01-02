@@ -7,6 +7,8 @@ private struct Press: ViewModifier {
     let tap: () -> Void
     let hold: () -> Void
     let onDown: (Bool) -> Void
+    /// The other button, or a click with ⌃, and where.
+    let other: ((CGPoint) -> Void)?
     /// Taken somewhere with the button down.
     let carry: ((Carry) -> Void)?
     @GestureState private var down = false
@@ -20,7 +22,7 @@ private struct Press: ViewModifier {
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global).updating($down) { _, down, _ in down = true }
                 .onChanged { touch in
                     let way = hypot(touch.translation.width, touch.translation.height)
-                    if timer == nil { begin() } else if !over, way > (carry == nil ? 12 : 5) {
+                    if timer == nil { if let other, Self.isOther { (timer, over) = (Task {}, true); other(touch.location) } else { begin() } } else if !over, way > (carry == nil ? 12 : 5) {
                         cancel()
                         carrying = carry != nil
                     }
@@ -33,6 +35,10 @@ private struct Press: ViewModifier {
             // Taken away in the middle, a gesture ends only in its state.
             .onChange(of: down) { if !down { end(); letGo() } }
             .onDisappear { timer?.cancel(); letGo() }
+    }
+    private static var isOther: Bool {
+        guard let event = NSApp.currentEvent else { return false }
+        return [.rightMouseDown, .rightMouseDragged, .rightMouseUp].contains(event.type) || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
     }
     private func begin() {
         over = false
@@ -54,8 +60,8 @@ private struct Press: ViewModifier {
 }
 
 extension View {
-    func press(tap: @escaping () -> Void, hold: @escaping () -> Void, onDown: @escaping (Bool) -> Void = { _ in }, carry: ((Carry) -> Void)? = nil) -> some View {
-        modifier(Press(tap: tap, hold: hold, onDown: onDown, carry: carry))
+    func press(tap: @escaping () -> Void, hold: @escaping () -> Void, onDown: @escaping (Bool) -> Void = { _ in }, other: ((CGPoint) -> Void)? = nil, carry: ((Carry) -> Void)? = nil) -> some View {
+        modifier(Press(tap: tap, hold: hold, onDown: onDown, other: other, carry: carry))
     }
 }
 

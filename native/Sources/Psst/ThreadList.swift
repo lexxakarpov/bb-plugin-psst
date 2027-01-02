@@ -213,8 +213,8 @@ struct ThreadList: View {
         /// It is in the window, and the one in front there.
         private var open: Bool { beside && model.isOpen(thread.id) }
         private var front: Bool { model.pinnedId == thread.id }
-        /// The pointer is on it, or its menu is open.
-        private var lit: Bool { hovering || model.menu == .deeds(thread.id) }
+        /// Its menu is open, or the pointer is on it. While a menu is open, the pointer is there for that one.
+        private var lit: Bool { model.menu?.ofThread == true ? model.menu == .deeds(thread.id) : hovering }
         /// The name of the open thread is changed above its chat.
         private var renaming: Bool { !open && model.renaming?.id == thread.id }
         /// Its buttons are out, in place of what stands at its end.
@@ -224,7 +224,7 @@ struct ThreadList: View {
         var body: some View {
             let deeds = deeds
             Group {
-                if renaming { line(deeds) } else { line(deeds).press(tap: enter, hold: rename, carry: beside ? { model.carry(thread.id, $0, on: geometry.boards()) } : nil).help(beside ? "Hold to rename, drag it beside another chat, right-click for more" : "Hold to rename, right-click for more") }
+                if renaming { line(deeds) } else { line(deeds).press(tap: enter, hold: rename, other: { model.showDeeds(of: thread.id, at: $0) }, carry: beside ? { model.carry(thread.id, $0, on: geometry.boards()) } : nil).help(beside ? "Hold to rename, drag it beside another chat, right-click for more" : "Hold to rename, right-click for more") }
             }
             .opacity(model.carriedId == thread.id ? 0.4 : 1)
             .background(open ? front ? Ink.hover : Ink.fill : lit ? Ink.fill : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
